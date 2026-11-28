@@ -387,3 +387,56 @@ a.note-source:hover { color: var(--accent); text-decoration: underline; }
 :is(.note--generic[data-nest="1"]:has(+ .note--list-point:not([data-nest])),
     .note--generic[data-nest="2"]:has(+ .note--list-point:is(:not([data-nest]), [data-nest="1"])),
     .note--generic[data-nest="3"]:has(+ .note--list-point:is(:not([data-nest]), [data-nest="1"], [data-nest="2"]))) .note-text::after { content: none; }
+
+/* ── Reading look (LnReading in notes-render.js; Settings › Old ways ›
+   lnOldNoteLook turns it off). Notes drawn by who they sit under: the words
+   of one level line up whatever the type, 20px in per level; bullets hang
+   left of the words; a guide line under each owner. --rb = the page's own
+   left margin (12px here, 8px in the side panel). */
+.note { --rb: 12px; }
+:root:not(.ln-old-look) .note[data-vd] {
+  padding-left: calc(var(--rb) + 18px + var(--group-px, 0px) + var(--vd-px, 0px)) !important;
+  background-image: var(--vguides, none) !important;
+  background-position: var(--vgpos, 0 0) !important;
+  background-size: var(--vgsize, auto) !important;
+  background-repeat: no-repeat !important;
+  --guide: color-mix(in srgb, var(--dim) 42%, transparent);
+}
+:root:not(.ln-old-look) .note[data-vd].guide-on { --guide: var(--accent); }
+:root:not(.ln-old-look) .note--list-point[data-vd]::before {
+  left: calc(var(--rb) + 18px + var(--group-px, 0px) + var(--vd-px, 0px) - 13px) !important;
+  background: var(--sec) !important; box-shadow: none !important; border-radius: 50% !important;
+}
+:root:not(.ln-old-look) .note--list-point[data-vb="1"]::before { background: transparent !important; box-shadow: inset 0 0 0 1.3px var(--sec) !important; }
+:root:not(.ln-old-look) .note--list-point[data-vb="2"]::before { border-radius: 1px !important; }
+/* Typed "- " points: the dot hangs left of the words too. */
+:root:not(.ln-old-look) .note[data-vd] ul.tn-list li { padding-left: calc(var(--lvl, 0) * 20px); }
+:root:not(.ln-old-look) .note[data-vd] ul.tn-list li::before { left: calc(var(--lvl, 0) * 20px - 13px); }
+/* A small gap where a nest ends. */
+:root:not(.ln-old-look) .note.ln-after-nest { margin-top: 6px !important; }
+/* No source line under every note: a page tag on hover instead, and the
+   Sources list at the end. */
+:root:not(.ln-old-look) .note[data-vd] > .note-meta { display: none; }
+.note-page-tag {
+  position: absolute; top: 2px; right: 4px; z-index: 2;
+  padding: 0 6px; border-radius: 6px; font-size: 10.5px; line-height: 17px;
+  color: var(--dim); background: var(--surface, var(--bg)); border: 1px solid var(--border);
+  text-decoration: none; white-space: nowrap;
+  opacity: 0; pointer-events: none; transition: opacity 0.12s;
+}
+a.note-page-tag:hover { color: var(--accent); }
+:root:not(.ln-old-look) .note:hover > .note-page-tag { opacity: 1; pointer-events: auto; transition-delay: 0.5s; }
+:root:not(.ln-old-look) .note:focus-visible > .note-page-tag { opacity: 1; pointer-events: auto; }
+:root.ln-old-look .note-page-tag { display: none; }
+@media (hover: none) { :root:not(.ln-old-look) .note-page-tag { opacity: 0.8; pointer-events: auto; } }
+.ln-sources { margin: 18px 0 6px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 12px; color: var(--sec); }
+.ln-sources-h { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--dim); margin-bottom: 3px; }
+.ln-source { line-height: 1.6; overflow-wrap: anywhere; }
+.ln-source a { color: var(--sec); text-decoration: none; }
+.ln-source a:hover { color: var(--accent); text-decoration: underline; }
+:root.ln-old-look .ln-sources { display: none; }
+.ln-source-pages { white-space: nowrap; }
+/* Inside a nest, a list head's room goes inside the note so the guide lines
+   above it don't break. */
+:root:not(.ln-old-look) .note--list-head[data-vd]:not([data-vd="0"]) { margin-top: 0 !important; padding-top: 7px !important; }
+.note:has([contenteditable="true"], textarea) > .note-page-tag { display: none; }

@@ -429,6 +429,7 @@ const LnFold = (() => {
       const owner = parent.get(id);
       if (owner) el.dataset.parent = owner; else delete el.dataset.parent;
     });
+    LnReading.layout(container, notes, parent, els);
     els.forEach((el, id) => {
       el.querySelectorAll(".fold-btn, .fold-count").forEach((x) => x.remove());
       el.classList.toggle("note--folded-away", !!hiddenBy(id));
@@ -460,6 +461,7 @@ const LnFold = (() => {
         at.appendChild(c);
       }
     });
+    LnReading.layout(container, notes, parent, els, true);
   }
   function set(container, notes, id, fold) {
     id = String(id);
@@ -470,6 +472,151 @@ const LnFold = (() => {
   const isFolded = (id) => folded.has(String(id));
   return { apply, set, isFolded };
 })();
+
+// ---------------------------------------------------------------------------
+// Reading look: the topic reads as one written note (roadmap design A).
+// Display only: nothing saved changes, no note moves in order or level.
+// - Each note is drawn by who it sits under (noteParents), so the words of
+//   notes on one level line up whatever their type, one step (20px) in per
+//   level; bullets hang just left of the words; a guide line runs under each
+//   owner. (Before, a type's own margin was added to the indent level, so a
+//   list point one level out could still look one level in.)
+// - The source line under each note goes; a small page tag shows on hover,
+//   and a Sources list closes the topic (each document once, its pages).
+// - Highlight marker faint; a small gap where a nest ends.
+// Settings › Old ways › lnOldNoteLook brings the old look back.
+// ---------------------------------------------------------------------------
+const LnReading = (() => {
+  const STEP = 20;
+  const SECTION = new Set(["header", "sub topic"]);
+
+  // The page a note came from: anchor.page, #page=N in its link, or "p. N"
+  // in its title.
+  function pageOf(n) {
+    if (n.anchor?.page) return Number(n.anchor.page);
+    const m = String(n.sourceUrl || "").match(/#page=(\d+)/) || String(n.sourceTitle || "").match(/,\s*p\.\s*(\d+)\s*$/);
+    return m ? Number(m[1]) : null;
+  }
+  function docKey(n) {
+    const u = String(n.sourceUrl || "").replace(/#.*$/, "");
+    return u || String(n.sourceTitle || "").replace(/,\s*p\.\s*\d+\s*$/, "");
+  }
+  function docName(n) {
+    const t = sourceLabel(n) || "";
+    return String(t).replace(/,\s*p\.\s*\d+\s*$/, "");
+  }
+  // [3,4,5,7] → "pp. 3–5, 7"
+  function pagesText(pages) {
+    const p = [...new Set(pages)].sort((a, b) => a - b);
+    if (!p.length) return "";
+    const parts = [];
+    for (let i = 0; i < p.length; i++) {
+      let j = i;
+      while (j + 1 < p.length && p[j + 1] === p[j] + 1) j++;
+      parts.push(i === j ? `${p[i]}` : `${p[i]}–${p[j]}`);
+      i = j;
+    }
+    return (p.length === 1 ? "p. " : "pp. ") + parts.join(", ");
+  }
+
+  // Before the fold buttons go on (final = false): depth and guides. After
+  // (final = true): page tags, gaps and the Sources list.
+  function layout(container, notes, parent, els, final = false) {
+    const byId = new Map(notes.map((n) => [String(n.id), n]));
+    const isSection = (n) => n && n.kind !== "typed" && SECTION.has(n.category);
+    const lvl = (n) => Math.max(0, Math.min(3, n?.indent || 0));
+    if (!final) {
+      const vd = new Map();
+      notes.forEach((n) => {
+        const id = String(n.id), el = els.get(id);
+        if (isSection(n)) { vd.set(id, 0); if (el) { delete el.dataset.vd; el.style.removeProperty("--vd-px"); el.style.removeProperty("--vguides"); } return; }
+        const oid = parent.get(id), owner = byId.get(oid);
+        let d, bul = 0;
+        if (owner && !isSection(owner)) d = vd.get(oid) + 1 + Math.max(0, lvl(n) - lvl(owner) - 1);
+        else d = lvl(n);
+        vd.set(id, d);
+        if (!el) return;
+        // Owners above it (not sections), nearest first: guide lines under
+        // each, and the bullet shape (• ◦ ▪) counts points since the list head.
+        const xs = [];
+        let stop = false;
+        for (let a = oid; a; a = parent.get(a)) {
+          const o = byId.get(a);
+          if (!o || isSection(o)) break;
+          xs.push(vd.get(a) * STEP - 10);
+          if (o.kind !== "typed" && o.category === "list head") stop = true;
+          if (!stop && o.kind !== "typed" && o.category === "list point") bul++;
+        }
+        el.dataset.vd = String(d);
+        el.dataset.vb = String(Math.min(2, bul));
+        el.style.setProperty("--vd-px", `${d * STEP}px`);
+        const base = "calc(var(--rb) + 18px + var(--group-px, 0px) + ";
+        el.style.setProperty("--vguides", xs.length ? xs.map(() => "linear-gradient(var(--guide), var(--guide))").join(", ") : "none");
+        el.style.setProperty("--vgpos", xs.map((x) => `${base}${x}px) 0`).join(", ") || "0 0");
+        el.style.setProperty("--vgsize", xs.map(() => "1.5px 100%").join(", ") || "auto");
+      });
+      return;
+    }
+
+    // A small gap where a nest ends (the next note back at the left).
+    let prev = null;
+    els.forEach((el) => {
+      if (el.classList.contains("note--folded-away")) return;
+      el.classList.toggle("ln-after-nest", !!(prev && el.dataset.vd === "0" && Number(prev.dataset.vd) > 0));
+      prev = el;
+    });
+
+    // Page tag on each highlight (shown on hover): where it came from.
+    const docs = new Map();
+    notes.forEach((n) => {
+      const el = els.get(String(n.id));
+      if (n.kind === "typed" || !(n.sourceUrl || n.sourceTitle)) return;
+      const page = pageOf(n), key = docKey(n);
+      if (!docs.has(key)) docs.set(key, { name: docName(n), url: String(n.sourceUrl || "").replace(/#.*$/, ""), firstUrl: n.sourceUrl, pages: [] });
+      if (page) docs.get(key).pages.push(page);
+      if (!el || el.querySelector(":scope > .note-page-tag")) return;
+      const tag = document.createElement(n.sourceUrl ? "a" : "span");
+      tag.className = "note-page-tag";
+      tag.textContent = page ? `p. ${page}` : (docName(n).length > 22 ? docName(n).slice(0, 20) + "…" : docName(n));
+      tag.title = [CATEGORY_LABELS[n.category] || n.category, docName(n) + (page ? `, p. ${page}` : ""), formatWhen(n.timestamp) + (n.edited ? " · edited" : "")].filter(Boolean).join(" · ");
+      if (n.sourceUrl) {
+        tag.href = n.sourceUrl; tag.target = "_blank"; tag.rel = "noopener";
+        tag.addEventListener("click", (e) => e.stopPropagation());
+      }
+      tag.addEventListener("mousedown", (e) => e.stopPropagation());
+      el.appendChild(tag);
+    });
+
+    // Sources, once, at the end of the topic.
+    let box = container.nextElementSibling?.classList.contains("ln-sources") ? container.nextElementSibling : null;
+    if (!docs.size) { box?.remove(); return; }
+    if (!box) { box = document.createElement("div"); box.className = "ln-sources"; container.after(box); }
+    box.innerHTML = "";
+    const h = document.createElement("div");
+    h.className = "ln-sources-h";
+    h.textContent = "Sources";
+    box.appendChild(h);
+    docs.forEach((d) => {
+      const row = document.createElement("div");
+      row.className = "ln-source";
+      const a = document.createElement(d.url ? "a" : "span");
+      a.textContent = d.name || "Untitled";
+      if (d.url) { a.href = d.url; a.target = "_blank"; a.rel = "noopener"; }
+      row.appendChild(a);
+      const pp = pagesText(d.pages);
+      if (pp) { const s = document.createElement("span"); s.className = "ln-source-pages"; s.textContent = ` · ${pp}`; row.appendChild(s); }
+      box.appendChild(row);
+    });
+  }
+  return { layout, pageOf, pagesText };
+})();
+
+// Settings › Old ways › "Old note look" (lnOldNoteLook).
+if (globalThis.chrome?.storage?.local) {
+  const setOld = (on) => document.documentElement.classList.toggle("ln-old-look", on === true);
+  chrome.storage.local.get("lnOldNoteLook", (r) => setOld(r?.lnOldNoteLook));
+  chrome.storage.onChanged.addListener((c, area) => { if (area === "local" && c.lnOldNoteLook) setOld(c.lnOldNoteLook.newValue); });
+}
 
 // Settings › More options › "Indent notes under sub topics" (lnGroupIndent).
 if (globalThis.chrome?.storage?.local) {

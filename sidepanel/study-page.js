@@ -583,7 +583,7 @@ const StudyPage = (() => {
     const mine = new Set([el.dataset.id]);
     // Notes come in order, so owned notes follow their owner.
     noteList.querySelectorAll(".note[data-parent]").forEach((n) => {
-      if (mine.has(n.dataset.parent)) { mine.add(n.dataset.id); if (n.dataset.nest) { n.classList.add("guide-on"); guided.push(n); } }
+      if (mine.has(n.dataset.parent)) { mine.add(n.dataset.id); if (n.dataset.nest || Number(n.dataset.vd) > 0) { n.classList.add("guide-on"); guided.push(n); } }
     });
   });
   noteList.addEventListener("mouseleave", clearGuides);
