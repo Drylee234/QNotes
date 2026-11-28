@@ -62,6 +62,9 @@ Today a topic reads like a pile of highlights. The parts that already feel like 
 - 💡 **Investigate what makes notes feel "real"**: structure (head → items → explanations), spacing that follows meaning, fewer per-highlight seams, no edit-box jump. Show options as labelled images before building.
 - ✅ Tight spacing: separate notes 2px apart, like typed lines.
 - ✅ Nesting: ownership by indent, guide lines, folding.
+- 💡⚠️ **Indent you see ≠ indent it has** (owner screenshot, 2026-11-28: "the indenting doesn't match the visuals; if not for the lines I'd be confused"). Example: "Saturation" outdented to the level of "Characteristics of facilitated diffusion" still sat to the right of that heading, so it looked like it was still inside the list.
+  **Why:** where a note is drawn = its type's own margin (header 0, sub topic 8, plain 18, list point 36px) **plus** 18px per indent level. So two notes at the same level start at different places, a list point one level out can still look one level in, and only the guide lines tell the truth.
+  **Idea shown as Image 1 / Image 2 (waiting for the owner's yes):** draw every note by who owns it: words line up per level (20px a step, whatever the type), bullets hang just left of the words, guide line under the owner's bullet, bullet shape restarts at each list head (• ◦ ▪). Display only: nothing saved changes, no note moves in order or level. Old look as a switch. Part of design A (section 0).
 - ✅ **Done (2026-11-27):** Ctrl+↑ in an empty note box brings your last typed note back into the box ("Editing your last note · Enter saves · Esc stops"; the note dims in the list). Old way: `lnEditLastInList`.
   Was: 💡 Editing your most recent typed note happens back in the note box (where you type), not in place in the list.
   **Why:** you're usually still writing that thought; going back to the box feels like one continuous note, not editing a separate item.
@@ -93,6 +96,8 @@ Today a topic reads like a pile of highlights. The parts that already feel like 
   To investigate (show images first): tabs that stay pinned while the list scrolls, a switch in the bottom bar next to the note box, a key (e.g. Alt+1/2/3), or the title-bar view switcher the reader panel already has.
 
 ## 2b. Unclear to the owner (explain, or redesign)
+- 📘💡 **"Extension context invalidated"** (owner screenshot, 2026-11-28, extensions page errors): the old copy of Q-notes still running in an open tab after a reload/update tries to talk to the extension. Harmless; refresh the tab. Idea: catch it quietly in content scripts (and maybe show "Q-notes was updated, refresh this tab").
+  **Why:** a red error on the extensions page looks like something broke.
 - 📘 **Owner's own workaround (2026-11-27):** **Ctrl+B** to bold the item name at the start of each explanation ("**Voltage-gated channels** open based on…") makes the "list first, then explain" pattern readable. **Just a usage observation, not an official method**: don't teach it or build on it unless the owner decides later. Possibly a hint for the real-notes design (an explanation that starts with a bold term = a sub-head of that list item).
 - ✅ **Done (2026-11-27):** the bar now reads “~~word~~ Did you mean [fix] · Keep my spelling” (no key added: Tab is already Save as).
   Was: 💡 Spell bar under the note box ("~~Vltage~~ **Voltage** Add to dictionary"): the crossed-out word is your typo, click **Voltage** to replace it, **Add to dictionary** keeps your spelling. **Why:** the owner couldn't tell what the bar was or what to click → label it (e.g. "Did you mean: Voltage?"), add a key (Tab/→ accepts), and put it in the tour.

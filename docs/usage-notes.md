@@ -243,3 +243,10 @@ seen → cause → what changed (commit) or what's still open.
 - **"I said I don't want a bottom bar or a separate window"**: the Bottom and ⧉ buttons are gone from the panel bar (Bottom stays in Settings only).
 - Extension "less vibecoded" pass, part 1 (no colour change yet): no green halo or purple outline on the Highlighter switch and pill, plain green dot on the toolbar icon (no ring), no ✨/🆕/✎/❝ in labels, AI quick buttons as plain words in one row, no "AI" badge on every answer, quiet failed answers, plain footer buttons.
 - Colour + new logo: the main colour #4f46e5 is Tailwind's indigo-600, the default the articles name as the AI tell. Three directions shown (Ink / Library green / Red pen) for the owner to pick.
+
+## 2026-11-28 · "What happened to notes feel like one?" Indents that don't match the picture; "Extension context invalidated"
+
+- Owner screenshot (Study, BME213 › Transport of substances): just outdented "Saturation…" (toast "Outdented · Undo"), but it still looked like it sat inside the "Characteristics of facilitated diffusion" list; only the guide lines showed the real nesting. Whose: ours. Each type adds its own left margin on top of the indent level, so the picture and the level disagree. Reproduced in Chromium with the same shape of notes; Image 1 (now) / Image 2 (drawn by owner, words line up per level) shown. Not built: waiting for the owner's pick. Their notes' saved levels are right; only the drawing is off.
+- "Notes feel like one note": what's done so far is tight spacing, nesting + guide lines + folding, one bullet style, in-place editing, blank lines, edit-last-in-box. Design A (Reading look, sources at the end) was never built: it was waiting to be shown as images.
+- "Uncaught (in promise) Error: Extension context invalidated" on the extensions page: Chrome says this when a tab still runs the old copy of Q-notes after the extension was reloaded/updated. Harmless; refreshing those tabs clears it. Could be silenced in our code (idea, roadmap).
+
