@@ -103,6 +103,9 @@ Today a topic reads like a pile of highlights. The parts that already feel like 
   **Why:** switching views shouldn't depend on where you've scrolled to.
   To investigate (show images first): tabs that stay pinned while the list scrolls, a switch in the bottom bar next to the note box, a key (e.g. Alt+1/2/3), or the title-bar view switcher the reader panel already has.
 
+- 💡 **Tablets** (owner asked, 2026-11-29: "do Chrome extensions work on tabs, and is it built well for it?"). Answer: Chrome on Android tablets and iPads runs no extensions; Windows touch tablets (Surface etc.) and Chromebooks run full Chrome, so Q-notes works there. Checked the code: the web-page highlighter only reacts to `mouseup`, so a finger selection (long-press + handles) may never open the save pop-up; the PDF reader listens to `pointerup` + `selectionchange` (better). Much is hover-only (left-edge ⋮⋮ ⇤ ⇥, page tags, panel hover-open); some `hover: none` fallbacks exist. Never tested on a real touch screen.
+  **Why:** classmates may study on tablets. Fix when needed: listen to `selectionchange`/`pointerup` on pages too, and test on a touch Chromebook or Windows tablet. Phone/tablet without extensions = the phone site.
+
 ## 2b. Unclear to the owner (explain, or redesign)
 - 📘💡 **"Extension context invalidated"** (checked 2026-11-29: the highlighter script already goes quiet after a reload; the error the owner saw likely comes from another script sending a message without catching it) (owner screenshot, 2026-11-28, extensions page errors): the old copy of Q-notes still running in an open tab after a reload/update tries to talk to the extension. Harmless; refresh the tab. Idea: catch it quietly in content scripts (and maybe show "Q-notes was updated, refresh this tab").
   **Why:** a red error on the extensions page looks like something broke.
