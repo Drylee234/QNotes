@@ -61,8 +61,24 @@ own notes; a login gives a token that works everywhere the key does (sync, AI).
 
 Never give out `LAZYNOTES_KEY` as an invite: it opens the owner's own notes.
 
-Routes: `GET /api/signup-info`, `POST /api/signup {username, password, invite}` (only from the extension: `Origin: chrome-extension://…`; the phone site only logs in),
-`POST /api/login`, `POST /api/logout`, `GET /api/me`.
+Every account has a **username** (3–32 letters, numbers, `. _ -`, no `@`) **and an
+email** (unique; used for password resets, and for sharing). Logging in, Forgot
+password and "send to" all take either one.
+
+Routes: `GET /api/signup-info`, `POST /api/signup {username, email, password, invite}` (only from the extension: `Origin: chrome-extension://…`; the phone site only logs in;
+errors `BAD_USERNAME`, `BAD_EMAIL`, `USERNAME_TAKEN`, `EMAIL_TAKEN`, `SHORT_PASSWORD`),
+`POST /api/login {username (or email), password}`, `POST /api/logout`,
+`GET /api/me` → `{username, email, needsEmail, needsUsername, googleOnly}`,
+`POST /api/account/email {email, password}` (password not needed for Google-only accounts),
+`POST /api/account/username {username}` (only the name changes: notes, shares,
+inbox and documents are kept by account id).
+
+Older accounts: on start the server copies an email-shaped username into the
+empty email column (usernames are never changed). Username-only accounts get
+"Add your email" in the extension (`needsEmail`); email-as-username and old Google
+accounts get "Pick a username" (`needsUsername`). An old extension that sends only
+`{username, password}` to `/api/signup` still works (an email there becomes both).
+New Google accounts get a username made from the email (`sam.k`, `sam.k2`, …).
 Sharing: `POST /api/share {course, topic, notes, to?}` → `{url: /s/<id>}`, a
 read-only copy anyone with the link can open (`GET /api/share/<id>`); with
 `to`, it also lands in that account's inbox (`GET /api/inbox`). Accounts can use
@@ -72,7 +88,8 @@ the server's AI too.
 
 `/reset` is the "Forgot your password?" page (linked from the phone login and
 the extension's Account & sync). Routes: `POST /api/forgot {username}` (emails a
-30-minute, one-use link `…/reset#t=…` when the username is an email; always the
+30-minute, one-use link `…/reset#t=…` to the account's email (the request names
+the account by username or email); always the
 same answer, 5 an hour per IP and per username), `POST /api/reset {token, password}`
 (sets it, logs the account out everywhere, returns a new login token), and
 `POST /api/reset-link {username}` with the server key → `{link}` valid 24 h, to
@@ -99,7 +116,7 @@ whoever gave you Q-notes"):
 2. **Credentials › Create credentials › OAuth client ID** › Web application. Authorized redirect URI: `https://<your server>/auth/google/callback` (for Render: `https://lazy-notes-c07b.onrender.com/auth/google/callback`).
 3. On Render › Environment add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. The "Continue with Google" buttons appear by themselves (extension and phone).
 
-New Google accounts are only made from the extension; on the phone Google only logs in to an existing account. Email addresses work as usernames too.
+New Google accounts are only made from the extension; on the phone Google only logs in to an existing account. A Google sign-in logs in to the account with that email (its email, or an old account named by it).
 
 ## Many free AI services at once (auto-routing)
 

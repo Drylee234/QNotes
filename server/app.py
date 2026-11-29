@@ -128,6 +128,12 @@ class Store:
                 pass   # already there
             c.execute(f"CREATE TABLE IF NOT EXISTS users (id {serial}, username TEXT UNIQUE NOT NULL, "
                       "pass_hash TEXT NOT NULL, created_at TEXT NOT NULL)")
+            # Every account has a username AND an email (added later: old
+            # accounts have one of the two; see _backfill_emails).
+            try:
+                c.execute("ALTER TABLE users ADD COLUMN email TEXT")
+            except Exception:
+                pass   # already there
             c.execute("CREATE TABLE IF NOT EXISTS tokens (hash TEXT PRIMARY KEY, user_id BIGINT NOT NULL, created_at TEXT NOT NULL)")
             c.execute(f"CREATE TABLE IF NOT EXISTS shares (id TEXT PRIMARY KEY, owner_id BIGINT, to_user_id BIGINT, "
                       f"created_at TEXT NOT NULL, title TEXT, body {js} NOT NULL)")
@@ -148,6 +154,28 @@ class Store:
             c.execute("CREATE TABLE IF NOT EXISTS resets (hash TEXT PRIMARY KEY, user_id BIGINT NOT NULL, expires TEXT NOT NULL)")
             c.execute("CREATE TABLE IF NOT EXISTS doc_marks (sha TEXT NOT NULL, user_key TEXT NOT NULL, state TEXT NOT NULL, "
                       "name TEXT, kind TEXT, at TEXT NOT NULL, PRIMARY KEY (sha, user_key))")
+        self._backfill_emails()
+
+    def _backfill_emails(self):
+        """Old accounts whose username is an email get it as their email too
+        (the username itself never changes here). Then emails are made unique
+        (NULLs don't collide, in SQLite and Postgres)."""
+        with self._conn() as c:
+            rows = c.execute("SELECT id, username FROM users WHERE email IS NULL").fetchall()
+            for user_id, username in rows:
+                email = str(username or "").strip().lower()
+                if not EMAIL_RE.match(email):
+                    continue
+                if c.execute(self.q("SELECT 1 FROM users WHERE email = ? AND id <> ?"), (email, user_id)).fetchone():
+                    continue   # someone already has it: leave this one for the owner to look at
+                try:
+                    c.execute(self.q("UPDATE users SET email = ? WHERE id = ? AND email IS NULL"), (email, user_id))
+                except Exception:
+                    pass
+            try:
+                c.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_email_unique ON users (email)")
+            except Exception as e:   # never stop the server over it: the code checks too
+                print(f"  users.email unique index not made: {type(e).__name__}: {e}", flush=True)
 
     def q(self, sql):
         return sql.replace("?", "%s") if self.pg else sql
@@ -179,18 +207,56 @@ class Store:
         with self._conn() as c:
             return c.execute("SELECT COUNT(*) FROM snapshots").fetchone()[0]
 
-    # ── accounts ──
-    def add_user(self, username, pass_hash):
+    # ── accounts ── (usernames and emails are kept lowercase)
+    def add_user(self, username, pass_hash, email=None):
         with self._conn() as c:
             try:
-                c.execute(self.q("INSERT INTO users (username, pass_hash, created_at) VALUES (?, ?, ?)"), (username, pass_hash, now_iso()))
+                c.execute(self.q("INSERT INTO users (username, pass_hash, created_at, email) VALUES (?, ?, ?, ?)"),
+                          (username, pass_hash, now_iso(), email))
             except Exception:
                 return None   # taken
             return c.execute(self.q("SELECT id FROM users WHERE username = ?"), (username,)).fetchone()[0]
 
-    def user_by_name(self, username):
+    def user_find(self, ident):
+        """(id, pass_hash) for a username or an email (a username match first)."""
+        ident = str(ident or "").strip().lower()
+        if not ident:
+            return None
         with self._conn() as c:
-            return c.execute(self.q("SELECT id, pass_hash FROM users WHERE username = ?"), (username,)).fetchone()
+            row = c.execute(self.q("SELECT id, pass_hash FROM users WHERE username = ?"), (ident,)).fetchone()
+            return row or c.execute(self.q("SELECT id, pass_hash FROM users WHERE email = ? ORDER BY id LIMIT 1"), (ident,)).fetchone()
+
+    def username_taken(self, username, but=None):
+        with self._conn() as c:
+            return bool(c.execute(self.q("SELECT 1 FROM users WHERE username = ? AND id <> ?"), (username, but or -1)).fetchone())
+
+    def email_taken(self, email, but=None):
+        """Someone else has it, as their email or (old accounts) as their username."""
+        with self._conn() as c:
+            return bool(c.execute(self.q("SELECT 1 FROM users WHERE (email = ? OR username = ?) AND id <> ?"),
+                                  (email, email, but or -1)).fetchone())
+
+    def user_info(self, user_id):
+        """(username, email, pass_hash) or None."""
+        with self._conn() as c:
+            return c.execute(self.q("SELECT username, email, pass_hash FROM users WHERE id = ?"), (user_id,)).fetchone()
+
+    def set_email(self, user_id, email):
+        with self._conn() as c:
+            try:
+                c.execute(self.q("UPDATE users SET email = ? WHERE id = ?"), (email, user_id))
+                return True
+            except Exception:
+                return False
+
+    def set_username(self, user_id, username):
+        """Only the name changes: notes, shares, inbox and documents all point at the id."""
+        with self._conn() as c:
+            try:
+                c.execute(self.q("UPDATE users SET username = ? WHERE id = ?"), (username, user_id))
+                return True
+            except Exception:
+                return False
 
     def username(self, user_id):
         with self._conn() as c:
@@ -388,8 +454,26 @@ def check_password(password, stored):
         return False
 
 
-# A username (3–32 letters, numbers, . _ -) or an email address.
+# A username (3–32 letters, numbers, . _ -) or an email address. Old accounts
+# (and old extension versions) used either as the username; new ones have both.
+NAME_RE = re.compile(r"^[a-z0-9_.-]{3,32}$")
+EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[a-z]{2,24}$")
 USERNAME_RE = re.compile(r"^(?:[a-z0-9_.-]{3,32}|[^@\s]{1,64}@[^@\s]{1,190}\.[a-z]{2,24})$")
+BAD_USERNAME = "Pick a username of 3–32 letters, numbers, dots, dashes or underscores (no @)."
+BAD_EMAIL = "That doesn't look like an email address."
+EMAIL_TAKEN = "That email is already used by another account. Log in with it instead, or use Forgot password."
+
+
+def free_username(email):
+    """A free username from an email's first part (Google sign-up): sanitised,
+    3–32 characters, with digits added if it's taken."""
+    base = re.sub(r"[^a-z0-9_.-]", "", str(email or "").split("@")[0].lower())[:28].strip(".-_") or "user"
+    base = base.ljust(3, "0")   # "jo" → "jo0"
+    name, n = base, 1
+    while store.username_taken(name):
+        n += 1
+        name = f"{base[:32 - len(str(n))]}{n}"
+    return name
 
 
 # --------------------------------------------------------------------------
@@ -535,28 +619,46 @@ def signup():
         code = INVITE_CODE
         if not code or not hmac.compare_digest(str(body.get("invite") or "").strip().encode(), code.encode()):
             return jsonify(ok=False, code="INVITE_WRONG", reason="That invite code isn't right. Ask whoever runs this server."), 403
-    if not USERNAME_RE.match(username):
-        return jsonify(ok=False, code="BAD_USERNAME", reason="Use your email address, or a username of 3–32 letters, numbers, dots, dashes or underscores."), 400
+    if "email" in body:
+        # Current extension: a real username and an email, both needed.
+        email = str(body.get("email") or "").strip().lower()
+        if not NAME_RE.match(username):
+            return jsonify(ok=False, code="BAD_USERNAME", reason=BAD_USERNAME), 400
+        if not EMAIL_RE.match(email):
+            return jsonify(ok=False, code="BAD_EMAIL", reason=BAD_EMAIL), 400
+    else:
+        # Older extension versions send one name (an email or a username):
+        # still taken, so testers who haven't updated aren't stuck.
+        if not USERNAME_RE.match(username):
+            return jsonify(ok=False, code="BAD_USERNAME", reason="Use your email address, or a username of 3–32 letters, numbers, dots, dashes or underscores."), 400
+        email = username if EMAIL_RE.match(username) else None
     if len(password) < 8:
         return jsonify(ok=False, code="SHORT_PASSWORD", reason="Use a password of at least 8 characters."), 400
-    user_id = store.add_user(username, hash_password(password))
-    if user_id is None:
+    if store.username_taken(username) or (not email and store.email_taken(username)):
+        return jsonify(ok=False, code="USERNAME_TAKEN", reason="That username is taken."), 409
+    if email and store.email_taken(email):
+        return jsonify(ok=False, code="EMAIL_TAKEN", reason=EMAIL_TAKEN), 409
+    user_id = store.add_user(username, hash_password(password), email)
+    if user_id is None:   # taken at the same moment
+        if email and store.email_taken(email):
+            return jsonify(ok=False, code="EMAIL_TAKEN", reason=EMAIL_TAKEN), 409
         return jsonify(ok=False, code="USERNAME_TAKEN", reason="That username is taken."), 409
     token = secrets.token_urlsafe(32)
     store.add_token(token_hash(token), user_id)
-    return jsonify(ok=True, token=token, username=username)
+    return jsonify(ok=True, token=token, username=username, email=email)
 
 
 @app.post("/api/login")
 def login():
+    """By username or email (either works for every account)."""
     body = request.get_json(silent=True) or {}
-    username = str(body.get("username") or "").strip().lower()
-    row = store.user_by_name(username)
+    row = store.user_find(body.get("username") or body.get("email"))
     if not row or not check_password(str(body.get("password") or ""), row[1]):
-        return jsonify(ok=False, code="LOGIN_WRONG", reason="Wrong username or password."), 401
+        return jsonify(ok=False, code="LOGIN_WRONG", reason="Wrong email, username or password."), 401
     token = secrets.token_urlsafe(32)
     store.add_token(token_hash(token), row[0])
-    return jsonify(ok=True, token=token, username=username)
+    name, email, _ = store.user_info(row[0])
+    return jsonify(ok=True, token=token, username=name, email=email)
 
 
 @app.post("/api/logout")
@@ -566,12 +668,72 @@ def logout():
     return jsonify(ok=True)
 
 
+def _account_info(user_id):
+    name, email, pass_hash = store.user_info(user_id)
+    return {"username": name, "email": email,
+            "needsEmail": not email,               # old username-only accounts
+            "needsUsername": "@" in (name or ""),  # old email-as-username and Google accounts
+            "googleOnly": str(pass_hash).startswith("google$")}
+
+
 @app.get("/api/me")
 def me():
     w = who()
     if w is None:
         return jsonify(ok=False, reason="not logged in"), 401
-    return jsonify(ok=True, username=None if w == OWNER else store.username(w), owner=w == OWNER)
+    if w == OWNER:
+        return jsonify(ok=True, username=None, email=None, owner=True, needsEmail=False, needsUsername=False)
+    if not store.user_info(w):
+        return jsonify(ok=False, reason="not logged in"), 401
+    return jsonify(ok=True, owner=False, **_account_info(w))
+
+
+@app.post("/api/account/email")
+def account_email():
+    """Add (or change) the account's email. The password is asked, so a
+    borrowed logged-in computer can't move the reset emails elsewhere
+    (Google-only accounts have none to give)."""
+    w = who()
+    if w is None or w == OWNER:
+        return jsonify(ok=False, reason="log in to an account first"), 401
+    body = request.get_json(silent=True) or {}
+    email = str(body.get("email") or "").strip().lower()
+    info = store.user_info(w)
+    if not info:
+        return jsonify(ok=False, reason="not logged in"), 401
+    if not str(info[2]).startswith("google$") and not check_password(str(body.get("password") or ""), info[2]):
+        return jsonify(ok=False, code="LOGIN_WRONG", reason="That password isn't right."), 401
+    if not EMAIL_RE.match(email):
+        return jsonify(ok=False, code="BAD_EMAIL", reason=BAD_EMAIL), 400
+    if store.email_taken(email, but=w) or not store.set_email(w, email):
+        return jsonify(ok=False, code="EMAIL_TAKEN", reason="That email is already used by another account."), 409
+    return jsonify(ok=True, **_account_info(w))
+
+
+@app.post("/api/account/username")
+def account_username():
+    """Pick (or change) the username. Only the name changes: notes, shares,
+    inbox and documents are kept by account id."""
+    w = who()
+    if w is None or w == OWNER:
+        return jsonify(ok=False, reason="log in to an account first"), 401
+    body = request.get_json(silent=True) or {}
+    username = str(body.get("username") or "").strip().lower()
+    info = store.user_info(w)
+    if not info:
+        return jsonify(ok=False, reason="not logged in"), 401
+    if not NAME_RE.match(username):
+        return jsonify(ok=False, code="BAD_USERNAME", reason=BAD_USERNAME), 400
+    if username == info[0]:
+        return jsonify(ok=True, **_account_info(w))
+    if store.username_taken(username, but=w):
+        return jsonify(ok=False, code="USERNAME_TAKEN", reason="That username is taken."), 409
+    # An old email-as-username account keeps its email as the email.
+    if not info[1] and EMAIL_RE.match(info[0] or "") and not store.email_taken(info[0], but=w):
+        store.set_email(w, info[0])
+    if not store.set_username(w, username):
+        return jsonify(ok=False, code="USERNAME_TAKEN", reason="That username is taken."), 409
+    return jsonify(ok=True, **_account_info(w))
 
 
 # --------------------------------------------------------------------------
@@ -688,17 +850,19 @@ def forgot():
     if not mail_on():
         return jsonify(ok=False, code="NO_MAIL", reason=NO_MAIL)
     if not username:
-        return jsonify(ok=False, code="NO_USERNAME", reason="Type the email address of your account."), 400
+        return jsonify(ok=False, code="NO_USERNAME", reason="Type the email or username of your account."), 400
     if not _rate_ok(["ip:" + _client_ip(), "user:" + username, "all"], [5, 5, 60]):
         return jsonify(ok=False, code="TOO_MANY", reason="Too many reset requests. Try again in an hour."), 429
     # The same answer whether or not the account exists (and the email is
     # sent in the background, so the answer takes the same time too).
-    row = store.user_by_name(username)
-    if row and "@" in username and USERNAME_RE.match(username):
+    row = store.user_find(username)
+    email = store.user_info(row[0])[1] if row else None
+    if row and email and EMAIL_RE.match(email):
         link = _new_reset(row[0], RESET_MINUTES)
-        _send_in_background(username, f"Reset your {APP_NAME} password", (
+        name = store.username(row[0])
+        _send_in_background(email, f"Reset your {APP_NAME} password", (
             f"Hi,\n\n"
-            f"Someone (hopefully you) asked to reset the password of your {APP_NAME} account, {username}.\n\n"
+            f"Someone (hopefully you) asked to reset the password of your {APP_NAME} account, {name}.\n\n"
             f"Choose a new password here (the link works once, for {RESET_MINUTES} minutes):\n\n{link}\n\n"
             f"Didn't ask? Just ignore this email: your password stays as it is.\n\n"
             f"{APP_NAME}\n"))
@@ -730,10 +894,10 @@ def reset_link():
         return jsonify(ok=False, reason="only the server key can make reset links"), 403
     body = request.get_json(silent=True) or {}
     username = str(body.get("username") or "").strip().lower()
-    row = store.user_by_name(username) if username else None
+    row = store.user_find(username) if username else None
     if not row:
         return jsonify(ok=False, code="NO_ACCOUNT", reason=f"There's no account called '{username}'."), 404
-    return jsonify(ok=True, link=_new_reset(row[0], RESET_LINK_HOURS * 60), username=username, validHours=RESET_LINK_HOURS)
+    return jsonify(ok=True, link=_new_reset(row[0], RESET_LINK_HOURS * 60), username=store.username(row[0]), validHours=RESET_LINK_HOURS)
 
 
 # --------------------------------------------------------------------------
@@ -795,7 +959,7 @@ def google_callback():
     email = str(info.get("email") or "").strip().lower()
     if not email or info.get("email_verified") in (False, "false"):
         return _done({"error": "Google didn't give a verified email address.", "from": src})
-    row = store.user_by_name(email)
+    row = store.user_find(email)   # its email, or an old account named by it
     if row:
         user_id = row[0]
     elif src != "ext":
@@ -803,10 +967,18 @@ def google_callback():
     elif SIGNUPS != "open":
         return _done({"error": "This server only takes new accounts with an invite code: create yours with email + password in the extension.", "from": src})
     else:
-        user_id = store.add_user(email, "google$" + secrets.token_hex(16))   # no password: Google only (until one is set)
+        # No password: Google only (until one is set). A username is made
+        # from the email; it can be changed in the extension.
+        user_id = None
+        for _ in range(5):   # someone took the name at the same moment: try the next
+            user_id = store.add_user(free_username(email), "google$" + secrets.token_hex(16), email)
+            if user_id is not None:
+                break
+        if user_id is None:
+            return _done({"error": "Couldn't make the account. Try again.", "from": src})
     token = secrets.token_urlsafe(32)
     store.add_token(token_hash(token), user_id)
-    return _done({"token": token, "user": email, "from": src})
+    return _done({"token": token, "user": store.username(user_id), "from": src})
 
 
 @app.get("/auth/done")
@@ -837,7 +1009,7 @@ def share_topic():
     to_id = None
     to = str(body.get("to") or "").strip().lower()
     if to:
-        row = store.user_by_name(to)
+        row = store.user_find(to)   # a username or an email
         if not row:
             return jsonify(ok=False, code="NO_SUCH_USER", reason=f"There's no account called {to} on this server."), 404
         to_id = row[0]
