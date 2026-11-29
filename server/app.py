@@ -285,6 +285,22 @@ class Store:
         with self._conn() as c:
             c.execute(self.q("UPDATE users SET pass_hash = ? WHERE id = ?"), (pass_hash, user_id))
 
+    def delete_user(self, user_id):
+        """Deletes an account and everything the server keeps for it: logins,
+        reset links, synced notes, topics it shared (and copies sent to it),
+        documents, usage reports. Notes on the person's own computer stay."""
+        key = str(user_id)
+        with self._conn() as c:
+            for sql, arg in (("DELETE FROM tokens WHERE user_id = ?", user_id),
+                             ("DELETE FROM resets WHERE user_id = ?", user_id),
+                             ("DELETE FROM snapshots WHERE user_id = ?", user_id),
+                             ("DELETE FROM shares WHERE owner_id = ? OR to_user_id = ?", (user_id, user_id)),
+                             ("DELETE FROM docs WHERE user_key = ?", key),
+                             ("DELETE FROM doc_marks WHERE user_key = ?", key),
+                             ("DELETE FROM reports WHERE user_key = ?", key),
+                             ("DELETE FROM users WHERE id = ?", user_id)):
+                c.execute(self.q(sql), arg if isinstance(arg, tuple) else (arg,))
+
     # ── password resets ── (expires: now_iso() text, so it sorts as time)
     def add_reset(self, reset_hash, user_id, expires):
         with self._conn() as c:
@@ -885,6 +901,42 @@ def reset_password():
     login_token = secrets.token_urlsafe(32)
     store.add_token(token_hash(login_token), user_id)
     return jsonify(ok=True, token=login_token, username=username)
+
+
+@app.post("/api/account/delete")
+def account_delete():
+    """Delete my account (and everything the server keeps for it). The
+    password is asked; a Google-only account types DELETE instead."""
+    w = who()
+    if w is None or w == OWNER:
+        return jsonify(ok=False, reason="log in to an account first"), 401
+    info = store.user_info(w)
+    if not info:
+        return jsonify(ok=False, reason="not logged in"), 401
+    body = request.get_json(silent=True) or {}
+    if str(info[2]).startswith("google$"):
+        if str(body.get("confirm") or "").strip().upper() != "DELETE":
+            return jsonify(ok=False, code="CONFIRM", reason="Type DELETE to confirm."), 400
+    elif not check_password(str(body.get("password") or ""), info[2]):
+        return jsonify(ok=False, code="LOGIN_WRONG", reason="That password isn't right."), 401
+    store.delete_user(w)
+    app.logger.warning("account deleted by its owner: id %s", w)
+    return jsonify(ok=True)
+
+
+@app.post("/api/admin/delete-account")
+def admin_delete_account():
+    """The server owner (server key) deletes any account by username or email."""
+    if not _owner_only():
+        return jsonify(ok=False, reason="only the server key can delete other accounts"), 403
+    body = request.get_json(silent=True) or {}
+    name = str(body.get("username") or "").strip().lower()
+    row = store.user_find(name) if name else None
+    if not row:
+        return jsonify(ok=False, code="NO_ACCOUNT", reason=f"There's no account called '{name}'."), 404
+    store.delete_user(row[0])
+    app.logger.warning("account deleted by the server owner: id %s", row[0])
+    return jsonify(ok=True, deleted=name)
 
 
 @app.post("/api/reset-link")

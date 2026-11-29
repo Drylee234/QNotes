@@ -188,3 +188,7 @@ Every `/api/ai` failure returns `{ ok:false, code, reason }` and the extension s
 | AI_TOO_SHORT | A "thinking" model (gpt-oss…) used all its tokens thinking; the server now gives it room + reasoning_effort low |
 | AI_TIMEOUT / AI_UNREACHABLE | No answer / network from Render |
 | Extension only: SERVER_WAKING, SERVER_OLD, UNREACHABLE, TIMEOUT, OFFLINE, KEY_REFUSED, RATE_LIMIT… | Shown when the server can't answer, or on the direct route |
+
+### Deleting an account
+- `POST /api/account/delete {password}` (logged in; a Google-only account sends `{confirm: "DELETE"}`): deletes the account and everything the server keeps for it (logins, reset links, synced notes, topics it shared and copies sent to it, documents, usage reports). Notes on the person's computer stay. In the extension: Settings › Account & sync › "Delete my account…".
+- `POST /api/admin/delete-account {username}` with the server key: the owner deletes any account by username or email.

@@ -218,6 +218,11 @@ globalThis.LazySettings = (() => {
           <span class="set-key-row"><input type="text" class="set-acc-new-user" placeholder="e.g. sam_k" spellcheck="false" autocomplete="off" />
           <button type="button" class="set-btn set-acc-user-save">Save</button></span></div>
         <div class="set-acc-fix-status"></div>
+        <details class="set-acc-del" hidden><summary class="set-link">Delete my account…</summary>
+          <div class="set-acc-fix-why">Deletes your account and everything the server keeps for it: synced notes, shared topics, documents. The notes on this computer stay. This can't be undone.</div>
+          <span class="set-key-row"><input type="password" class="set-acc-del-pass" placeholder="your password" autocomplete="current-password" spellcheck="false" />
+          <button type="button" class="set-btn set-acc-del-go">Delete my account</button></span>
+          <div class="set-acc-del-status"></div></details>
         <div class="set-acc-form">
           <button type="button" class="set-btn set-acc-google" hidden><span aria-hidden="true">G</span> Continue with Google</button>
           <label class="set-field"><span class="set-acc-user-label">Email or username</span><input type="text" class="set-acc-user" autocomplete="username" spellcheck="false" placeholder="you@gmail.com or your username" /></label>
@@ -528,6 +533,8 @@ globalThis.LazySettings = (() => {
         acc(".set-key-field").hidden = !!lnSyncUser;
         acc(".set-key-gen").hidden = !!lnSyncUser;
         acc(".set-acc-name").textContent = lnSyncUser || "";
+        acc(".set-acc-del").hidden = !lnSyncUser;
+        if (!lnSyncUser) { acc(".set-acc-del").open = false; acc(".set-acc-del-status").textContent = ""; }
         if (lnSyncUser) { loadInbox(); checkAccount(); }
         else { acc(".set-acc-need-email").hidden = acc(".set-acc-need-user").hidden = true; fixStatus.textContent = ""; }
       });
@@ -539,6 +546,11 @@ globalThis.LazySettings = (() => {
       acc(".set-acc-need-email").hidden = !me?.needsEmail;
       acc(".set-acc-need-user").hidden = !me?.needsUsername;
       acc(".set-acc-email-pass").hidden = !!me?.googleOnly;
+      // Google-only accounts have no password: they type DELETE instead.
+      const del = acc(".set-acc-del-pass");
+      del.type = me?.googleOnly ? "text" : "password";
+      del.placeholder = me?.googleOnly ? "type DELETE" : "your password";
+      del.dataset.google = me?.googleOnly ? "1" : "";
     }
     async function checkAccount() {
       try { showFix(await api("/api/me", { headers: await authed() })); } catch (_) { showFix(null); }
@@ -660,6 +672,22 @@ globalThis.LazySettings = (() => {
       api("/api/logout", { method: "POST", headers: await authed() }).catch(() => {});
       // Your notes stay on this computer; only the link to the account goes.
       await chrome.storage.local.set({ lnSyncKey: "", lnSyncUser: "", lnSyncState: {} });
+    });
+
+    // Delete my account (server: /api/account/delete). Only the server copy
+    // goes; this computer's notes stay, and the extension logs out.
+    acc(".set-acc-del-go").addEventListener("click", async () => {
+      const box = acc(".set-acc-del-pass"), st = acc(".set-acc-del-status");
+      const v = box.value;
+      if (!v) { st.textContent = box.dataset.google ? "Type DELETE to confirm." : "Type your password to confirm."; return; }
+      st.textContent = "Deleting… (a sleeping server can take a minute)";
+      try {
+        await api("/api/account/delete", { method: "POST", headers: { ...(await authed()), "Content-Type": "application/json" },
+          body: JSON.stringify(box.dataset.google ? { confirm: v } : { password: v }) });
+        box.value = "";
+        await chrome.storage.local.set({ lnSyncKey: "", lnSyncUser: "", lnSyncState: {} });
+        accStatus.textContent = "Your account is deleted. Your notes are still on this computer.";
+      } catch (err) { st.textContent = err.message; }
     });
 
     // ── Shared with you ──
