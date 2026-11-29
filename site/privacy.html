@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#4f46e5" />
+<title>Q-notes privacy policy</title>
+<meta name="description" content="What Q-notes keeps, where it goes, and how to delete it. Your notes are never sold or used for ads." />
+<link rel="icon" type="image/svg+xml" href="logo.svg" />
+<link rel="stylesheet" href="site.css" />
+<style>
+  .policy h2 { margin-top: 32px; }
+  .policy ul { padding-left: 20px; margin: 8px 0 12px; }
+  .policy li { margin: 6px 0; line-height: 1.55; }
+  .policy p { line-height: 1.6; }
+  .policy .short { border: 1px solid var(--border, #e4e4e7); border-radius: 12px; padding: 14px 18px; margin: 18px 0 8px; }
+  .policy .short li { margin: 4px 0; }
+  .policy table { border-collapse: collapse; width: 100%; font-size: 14px; margin: 10px 0 14px; }
+  .policy th, .policy td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--border, #e4e4e7); }
+  .policy th { font-weight: 600; }
+  @media (max-width: 600px) { .policy table, .policy thead, .policy tbody, .policy tr, .policy th, .policy td { display: block; } .policy thead { display: none; } .policy td { border: 0; padding: 2px 0; } .policy tr { border-bottom: 1px solid var(--border, #e4e4e7); padding: 8px 0; } .policy td:first-child { font-weight: 600; } }
+</style>
+</head>
+<body>
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="logo.svg" alt="" />Q-notes</a>
+    <nav class="nav-links" aria-label="Site">
+      <a href="./#how">How it works</a>
+      <a href="./#features">Features</a>
+      <a href="./#faq">FAQ</a>
+    </nav>
+    <div class="nav-end">
+      <a class="btn btn-pri btn-sm" href="get.html">Get Q-notes</a>
+    </div>
+  </div>
+</header>
+
+<main class="get policy">
+  <h1>Privacy policy</h1>
+  <p class="small">Last updated 29 November 2026. Applies to the Q-notes browser extension, the Q-notes website and the phone site.</p>
+
+  <div class="short">
+    <b>The short version</b>
+    <ul>
+      <li>Your notes live on your computer. They're copied to our server only if you make an account, so you can read them on your phone and keep a backup.</li>
+      <li>We never sell your data, never show ads, and never use your notes to track you.</li>
+      <li>Q-notes only reads a page when you highlight or ask the AI about it.</li>
+      <li>When you use the AI, the text you ask about is sent to an AI service to get the answer.</li>
+      <li>You can delete your account, and everything our server keeps for it, at any time.</li>
+    </ul>
+  </div>
+
+  <h2>What Q-notes keeps on your computer</h2>
+  <p class="plain">Your courses, topics, highlights and typed notes; the documents you open in the Q-notes readers; and your settings. These stay in your browser's own storage on your computer. Without an account, nothing of yours leaves your computer, except text you send to an AI service (see below).</p>
+
+  <h2>What our server keeps (only if you make an account)</h2>
+  <table>
+    <thead><tr><th>What</th><th>Why</th><th>How long</th></tr></thead>
+    <tbody>
+      <tr><td>Username, email address, and your password in scrambled form (we can't read it). With Google sign-in: your Google email address only.</td><td>To log you in and send password-reset emails.</td><td>Until you delete your account.</td></tr>
+      <tr><td>A copy of your notes: courses, topics, highlights, typed notes, and the address and title of the page or document each one came from.</td><td>To show your notes on your phone and keep a backup.</td><td>Your latest copy and the 5 before it. All deleted with your account.</td></tr>
+      <tr><td>Documents you open (PDF, slides, Word), if "Copy the documents I open to my account" is on.</td><td>So your phone can open them.</td><td>Deleted from our server once your phone has kept its copy.</td></tr>
+      <tr><td>Topics you share.</td><td>A read-only link anyone you give it to can open, or a copy sent to another account.</td><td>Until you delete your account.</td></tr>
+      <tr><td>Usage and error reports: how many notes you have (counts, not the notes), which features and shortcuts get used, your Q-notes settings, browser version, and error messages.</td><td>To find bugs and see what's hard to use.</td><td>The last 30 reports. You can switch them off: Settings › "Send usage &amp; error reports".</td></tr>
+      <tr><td>Password-reset links.</td><td>To reset a forgotten password.</td><td>30 minutes (24 hours for a link the owner makes by hand), or until used.</td></tr>
+    </tbody>
+  </table>
+  <p class="plain">Error messages can sometimes include a few words of what was on screen when something broke. We only use them to fix the bug.</p>
+
+  <h2>AI help</h2>
+  <p class="plain">The AI only runs when you press an AI button or ask a question. The text it needs (a highlight, your note, the page or document you ask about) is sent to an AI service, which writes the answer.</p>
+  <ul>
+    <li><b>Through your account</b> (the usual way): our server passes your request to one of these services: Google Gemini, Groq, OpenRouter, Cloudflare Workers AI, Cerebras, Mistral, GitHub Models or SambaNova. Our server doesn't store or log what you ask.</li>
+    <li><b>With your own AI key</b> (Settings › AI): your request goes straight from your browser to the service you picked. Your key stays on your computer and is never sent to our server.</li>
+  </ul>
+  <p class="plain">These services have their own privacy rules. We use their free plans, and some free plans (Google Gemini's, for example, and some free models on OpenRouter) may keep requests and use them to improve their AI. So don't ask the AI about anything you wouldn't want to share. You can switch the AI off in Settings › AI; the offline helpers work without sending anything.</p>
+
+  <h2>What the extension's permissions are for</h2>
+  <ul>
+    <li><b>Read and change data on websites:</b> to show the highlighter and save pop-up when you select text, our own notes panel on pages, and the "highlight this PDF" offer. Q-notes doesn't read or send pages you don't highlight on.</li>
+    <li><b>Local files:</b> to open PDFs you already have on your computer in the Q-notes reader.</li>
+    <li><b>Tabs, side panel, scripting:</b> to open the readers and the notes panel in the right tab.</li>
+    <li><b>Storage:</b> to keep your notes on your computer. <b>Downloads:</b> for exports and backups you ask for. <b>Context menus, keyboard shortcuts, alarms:</b> right-click actions, shortcuts and syncing in the background.</li>
+  </ul>
+
+  <h2>Who else handles your data</h2>
+  <ul>
+    <li><b>Render</b> runs our server (in Frankfurt, Germany) and its database. Its database is moving to <b>Supabase</b> (Ireland).</li>
+    <li><b>Google</b>: Google sign-in, if you use it, and Gmail to send password-reset emails.</li>
+    <li><b>The AI services</b> listed above, only when you use the AI.</li>
+    <li><b>GitHub</b> hosts the website and the download.</li>
+  </ul>
+  <p class="plain">That's all. No advertising networks, no data brokers, no analytics trackers, no tracking cookies. The phone site keeps your login and a copy of your notes in your phone's browser so it opens quickly and works offline.</p>
+
+  <h2>Your choices</h2>
+  <ul>
+    <li><b>Use it without an account:</b> everything stays on your computer.</li>
+    <li><b>Switch off</b> usage reports, document copying or the AI in Settings.</li>
+    <li><b>Export</b> your notes at any time (Markdown, HTML, or a full backup file).</li>
+    <li><b>Delete your account:</b> Settings › Account &amp; sync › "Delete my account…". This deletes everything our server keeps for you: account, notes, shared topics, documents and reports. The notes on your computer stay until you remove the extension.</li>
+  </ul>
+
+  <h2>Students and age</h2>
+  <p class="plain">Q-notes is made for students aged 13 and over. If you're younger, please don't make an account. If you think a child under 13 has made one, tell us and we'll delete it.</p>
+
+  <h2>Security</h2>
+  <p class="plain">Connections to our server are encrypted (HTTPS), passwords are stored scrambled, and logins and reset links are stored only as one-way codes. No system is perfect, so keep your password to yourself.</p>
+
+  <h2>Changes</h2>
+  <p class="plain">If this policy changes, the date at the top changes, and anything important is announced in the extension.</p>
+
+  <h2>Contact</h2>
+  <p class="plain">Questions, or want something deleted? Open an issue on <a href="https://github.com/drylee234/QNotes/issues">GitHub</a>, or delete your account yourself from Settings.</p>
+</main>
+
+<footer class="site">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="logo.svg" alt="" />Q-notes</a>
+    <a href="./">Home</a>
+    <a href="get.html">Download</a>
+    <span class="end">Made for students, by a student.</span>
+  </div>
+</footer>
+<script src="site.js"></script>
+</body>
+</html>

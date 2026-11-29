@@ -1390,6 +1390,12 @@ def extension_zip():
 
 
 @app.get("/get")
+@app.get("/privacy")
+@app.get("/privacy.html")
+def privacy_page():
+    return _site("privacy.html", "text/html")
+
+
 @app.get("/get.html")
 def get_page():
     return _site("get.html", "text/html")
