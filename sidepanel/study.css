@@ -484,8 +484,8 @@ body.is-reordering, body.is-reordering * { cursor: grabbing !important; user-sel
 #study-picker { position: sticky; top: -14px; z-index: 6; background: var(--bg); padding-top: 4px; padding-bottom: 4px; box-shadow: 0 6px 6px -6px rgba(0, 0, 0, 0.12); }
 
 /* Reading look: the side panel's margin is 8px (see notes.css), and the
-   highlight marker goes faint so highlights and typed lines read as one. */
+   highlight marker goes away so highlights and typed lines read as one. */
 #note-list .note { --rb: 8px; }
-:root:not(.ln-old-look) .note--page .hl-mark {
-  background: linear-gradient(to top, color-mix(in srgb, var(--marker) 38%, transparent) 0, color-mix(in srgb, var(--marker) 38%, transparent) 45%, transparent 45%);
-}
+:root:not(.ln-old-look) .note--page .hl-mark { background: none; padding: 0; }
+/* The count line under the title repeats the picker and the footer. */
+:root:not(.ln-old-look) #page-subtitle { display: none; }

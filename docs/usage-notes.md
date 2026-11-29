@@ -251,3 +251,4 @@ seen → cause → what changed (commit) or what's still open.
 - "Uncaught (in promise) Error: Extension context invalidated" on the extensions page: Chrome says this when a tab still runs the old copy of Q-notes after the extension was reloaded/updated. Harmless; refreshing those tabs clears it. Could be silenced in our code (idea, roadmap).
 - Owner: "build the main design" → design A built (roadmap section 0 A). Display only: saved order and levels untouched (checked in Chromium: Alt+←/→ still change the stored indent; the drawing follows). Guide lines stay visible on purpose. Old look under Settings › Old ways.
 
+- 2026-11-29 "more cleaning can happen": shown Image 1/2; owner picked no highlight colour, lighter guide lines, no count line under the title, and said "the space between the first note and the line is too much" (read as: guide line too far from the words under it → line now under the owner's first letter). Fold-arrow fix not picked (unclear to them).

@@ -400,7 +400,7 @@ a.note-source:hover { color: var(--accent); text-decoration: underline; }
   background-position: var(--vgpos, 0 0) !important;
   background-size: var(--vgsize, auto) !important;
   background-repeat: no-repeat !important;
-  --guide: color-mix(in srgb, var(--dim) 42%, transparent);
+  --guide: color-mix(in srgb, var(--dim) 22%, transparent);
 }
 :root:not(.ln-old-look) .note[data-vd].guide-on { --guide: var(--accent); }
 :root:not(.ln-old-look) .note--list-point[data-vd]::before {

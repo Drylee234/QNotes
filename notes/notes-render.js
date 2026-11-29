@@ -543,7 +543,7 @@ const LnReading = (() => {
         for (let a = oid; a; a = parent.get(a)) {
           const o = byId.get(a);
           if (!o || isSection(o)) break;
-          xs.push(vd.get(a) * STEP - 10);
+          xs.push(vd.get(a) * STEP + 2);   // under the owner's first letter, close to the words under it
           if (o.kind !== "typed" && o.category === "list head") stop = true;
           if (!stop && o.kind !== "typed" && o.category === "list point") bul++;
         }
