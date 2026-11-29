@@ -853,7 +853,7 @@ shareBtn.addEventListener("click", () => {
   sharePop = document.createElement("form");
   sharePop.className = "share-pop";
   sharePop.innerHTML = `<div class="share-title"></div>
-    <label class="share-row"><span>Send to</span><input type="text" class="share-to" placeholder="username (optional)" spellcheck="false" autocomplete="off"></label>
+    <label class="share-row"><span>Send to</span><input type="text" class="share-to" placeholder="username or email (optional)" spellcheck="false" autocomplete="off"></label>
     <div class="share-row"><button type="submit" class="share-go">Make link</button><button type="button" class="share-cancel">Cancel</button></div>
     <div class="share-out" aria-live="polite"></div>`;
   sharePop.querySelector(".share-title").textContent = `Share “${t.topicName}” (a copy, as it is now)`;

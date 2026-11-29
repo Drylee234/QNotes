@@ -208,9 +208,25 @@ globalThis.LazySettings = (() => {
       <div class="set-account">
         <div class="set-acc-in" hidden>Logged in as <b class="set-acc-name"></b> · your notes sync to your account by themselves.
           <button type="button" class="set-btn set-acc-out">Log out</button></div>
+        <div class="set-acc-fix set-acc-need-email" hidden>
+          <div class="set-acc-fix-why">Add your email so you can reset your password.</div>
+          <span class="set-key-row"><input type="email" class="set-acc-new-email" placeholder="you@gmail.com" spellcheck="false" autocomplete="email" />
+          <input type="password" class="set-acc-email-pass" placeholder="your password" autocomplete="current-password" />
+          <button type="button" class="set-btn set-acc-email-save">Save</button></span></div>
+        <div class="set-acc-fix set-acc-need-user" hidden>
+          <div class="set-acc-fix-why">Pick a username (for sharing).</div>
+          <span class="set-key-row"><input type="text" class="set-acc-new-user" placeholder="e.g. sam_k" spellcheck="false" autocomplete="off" />
+          <button type="button" class="set-btn set-acc-user-save">Save</button></span></div>
+        <div class="set-acc-fix-status"></div>
+        <details class="set-acc-del" hidden><summary class="set-link">Delete my account…</summary>
+          <div class="set-acc-fix-why">Deletes your account and everything the server keeps for it: synced notes, shared topics, documents. The notes on this computer stay. This can't be undone.</div>
+          <span class="set-key-row"><input type="password" class="set-acc-del-pass" placeholder="your password" autocomplete="current-password" spellcheck="false" />
+          <button type="button" class="set-btn set-acc-del-go">Delete my account</button></span>
+          <div class="set-acc-del-status"></div></details>
         <div class="set-acc-form">
           <button type="button" class="set-btn set-acc-google" hidden><span aria-hidden="true">G</span> Continue with Google</button>
-          <label class="set-field"><span>Email or username</span><input type="text" class="set-acc-user" autocomplete="username" spellcheck="false" placeholder="you@gmail.com" /></label>
+          <label class="set-field"><span class="set-acc-user-label">Email or username</span><input type="text" class="set-acc-user" autocomplete="username" spellcheck="false" placeholder="you@gmail.com or your username" /></label>
+          <label class="set-field set-acc-email-row" hidden><span>Email</span><input type="email" class="set-acc-email" autocomplete="email" spellcheck="false" placeholder="you@gmail.com (for password resets)" /></label>
           <label class="set-field"><span>Password</span><input type="password" class="set-acc-pass" autocomplete="current-password" /></label>
           <label class="set-field set-acc-invite-row" hidden><span>Invite code</span><input type="text" class="set-acc-invite" spellcheck="false" placeholder="from the person who gave you Q-notes" /></label>
           <div class="set-backup">
@@ -517,8 +533,60 @@ globalThis.LazySettings = (() => {
         acc(".set-key-field").hidden = !!lnSyncUser;
         acc(".set-key-gen").hidden = !!lnSyncUser;
         acc(".set-acc-name").textContent = lnSyncUser || "";
-        if (lnSyncUser) loadInbox();
+        acc(".set-acc-del").hidden = !lnSyncUser;
+        if (!lnSyncUser) { acc(".set-acc-del").open = false; acc(".set-acc-del-status").textContent = ""; }
+        if (lnSyncUser) { loadInbox(); checkAccount(); }
+        else { acc(".set-acc-need-email").hidden = acc(".set-acc-need-user").hidden = true; fixStatus.textContent = ""; }
       });
+    }
+    // Old accounts have only a username, or only an email (as the username):
+    // a small line asks for the missing half (server: /api/me needsEmail, needsUsername).
+    const fixStatus = acc(".set-acc-fix-status");
+    function showFix(me) {
+      acc(".set-acc-need-email").hidden = !me?.needsEmail;
+      acc(".set-acc-need-user").hidden = !me?.needsUsername;
+      acc(".set-acc-email-pass").hidden = !!me?.googleOnly;
+      // Google-only accounts have no password: they type DELETE instead.
+      const del = acc(".set-acc-del-pass");
+      del.type = me?.googleOnly ? "text" : "password";
+      del.placeholder = me?.googleOnly ? "type DELETE" : "your password";
+      del.dataset.google = me?.googleOnly ? "1" : "";
+    }
+    async function checkAccount() {
+      try { showFix(await api("/api/me", { headers: await authed() })); } catch (_) { showFix(null); }
+    }
+    async function fixSave(path, body, done) {
+      fixStatus.textContent = "Saving…";
+      try {
+        const j = await api(path, { method: "POST", headers: { ...(await authed()), "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        showFix(j);
+        if (j.username) await chrome.storage.local.set({ lnSyncUser: j.username });
+        fixStatus.textContent = done(j);
+      } catch (err) { fixStatus.textContent = err.message; }
+    }
+    acc(".set-acc-email-save").addEventListener("click", () => {
+      const email = acc(".set-acc-new-email").value.trim(), password = acc(".set-acc-email-pass").value;
+      if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(email)) { fixStatus.textContent = "Type your email address."; return; }
+      fixSave("/api/account/email", { email, password }, (j) => { acc(".set-acc-email-pass").value = ""; return `Saved: password resets go to ${j.email}.`; });
+    });
+    acc(".set-acc-user-save").addEventListener("click", () => {
+      const username = acc(".set-acc-new-user").value.trim().toLowerCase();
+      if (!/^[a-z0-9_.-]{3,32}$/.test(username)) { fixStatus.textContent = "Use 3–32 letters, numbers, dots, dashes or underscores (no @)."; return; }
+      fixSave("/api/account/username", { username }, (j) => `Your username is now ${j.username}. Your notes stay as they are.`);
+    });
+    // Create account asks for a username AND an email; Log in takes either.
+    let signupMode = false;
+    function setSignupMode(on) {
+      signupMode = on;
+      acc(".set-acc-email-row").hidden = !on;
+      acc(".set-acc-user-label").textContent = on ? "Username" : "Email or username";
+      acc(".set-acc-user").placeholder = on ? "3–32 letters, numbers, . _ -" : "you@gmail.com or your username";
+      acc(".set-acc-pass").autocomplete = on ? "new-password" : "current-password";
+      if (on) {
+        // Typed an email in the first box? It belongs in the Email box now.
+        const u = acc(".set-acc-user");
+        if (u.value.includes("@") && !acc(".set-acc-email").value) { acc(".set-acc-email").value = u.value.trim(); u.value = ""; }
+      }
     }
     async function api(path, opts = {}) {
       const url = serverUrl();
@@ -530,13 +598,22 @@ globalThis.LazySettings = (() => {
     }
     const authed = async () => ({ Authorization: `Bearer ${(await chrome.storage.local.get("lnSyncKey")).lnSyncKey || ""}` });
     async function enter(path) {
-      const username = acc(".set-acc-user").value.trim(), password = acc(".set-acc-pass").value;
-      if (!username || !password) { accStatus.textContent = "Type a username and a password."; return; }
-      accStatus.textContent = path === "/api/signup" ? "Creating your account… (a sleeping server can take a minute)" : "Logging in… (a sleeping server can take a minute)";
+      const signup = path === "/api/signup";
+      let username = acc(".set-acc-user").value.trim();
+      const email = acc(".set-acc-email").value.trim(), password = acc(".set-acc-pass").value;
+      if (!signup && !username) username = email;
+      if (signup) {
+        if (!/^[a-z0-9_.-]{3,32}$/i.test(username)) { accStatus.textContent = "Pick a username of 3–32 letters, numbers, dots, dashes or underscores (no @)."; return; }
+        if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(email)) { accStatus.textContent = "Type your email address (for password resets)."; return; }
+        if (password.length < 8) { accStatus.textContent = "Use a password of at least 8 characters."; return; }
+      } else if (!username || !password) { accStatus.textContent = "Type your email or username and your password."; return; }
+      accStatus.textContent = signup ? "Creating your account… (a sleeping server can take a minute)" : "Logging in… (a sleeping server can take a minute)";
       try {
-        const j = await api(path, { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ username, password, invite: acc(".set-acc-invite").value.trim() }) });
+        const body = signup ? { username, email, password, invite: acc(".set-acc-invite").value.trim() } : { username, password };
+        const j = await api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
         acc(".set-acc-pass").value = "";
+        setSignupMode(false);
+        acc(".set-acc-user").value = ""; acc(".set-acc-email").value = "";
         await chrome.storage.local.set({ lnSyncUrl: serverUrl(), lnSyncKey: j.token, lnSyncUser: j.username, lnSyncState: {} });
         accStatus.textContent = "";
         // The AI comes with the account: if the server has it and you haven't
@@ -553,9 +630,19 @@ globalThis.LazySettings = (() => {
         if (/INVITE_WRONG/.test(err.message)) acc(".set-acc-invite-row").hidden = false;
       }
     }
-    acc(".set-acc-login").addEventListener("click", () => enter("/api/login"));
+    acc(".set-acc-login").addEventListener("click", () => { setSignupMode(false); enter("/api/login"); });
     acc(".set-acc-signup").addEventListener("click", async () => {
-      // Show the invite box first if this server wants one.
+      // First press: show the Username + Email boxes (and the invite box if
+      // this server wants one); the next press creates the account.
+      if (!signupMode) {
+        setSignupMode(true);
+        accStatus.textContent = "Choose a username, add your email and a password, then press Create account again.";
+        (acc(".set-acc-user").value ? acc(".set-acc-email") : acc(".set-acc-user")).focus();
+        const info = await api("/api/signup-info").catch(() => null);
+        if (info?.signups === "invite") acc(".set-acc-invite-row").hidden = false;
+        if (info?.signups === "closed") accStatus.textContent = "This server isn't taking new accounts.";
+        return;
+      }
       if (acc(".set-acc-invite-row").hidden) {
         const info = await api("/api/signup-info").catch(() => null);
         if (info?.signups === "invite") { acc(".set-acc-invite-row").hidden = false; if (!acc(".set-acc-invite").value) { accStatus.textContent = "This server needs an invite code."; return; } }
@@ -563,7 +650,7 @@ globalThis.LazySettings = (() => {
       }
       enter("/api/signup");
     });
-    acc(".set-acc-pass").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); enter("/api/login"); } });
+    acc(".set-acc-pass").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); enter(signupMode ? "/api/signup" : "/api/login"); } });
     // Google: only when the server has it set up. The sign-in runs in a tab;
     // the background picks the result up from its address (bg: auth watcher).
     chrome.storage.local.get("lnSyncUrl", ({ lnSyncUrl }) => {
@@ -585,6 +672,22 @@ globalThis.LazySettings = (() => {
       api("/api/logout", { method: "POST", headers: await authed() }).catch(() => {});
       // Your notes stay on this computer; only the link to the account goes.
       await chrome.storage.local.set({ lnSyncKey: "", lnSyncUser: "", lnSyncState: {} });
+    });
+
+    // Delete my account (server: /api/account/delete). Only the server copy
+    // goes; this computer's notes stay, and the extension logs out.
+    acc(".set-acc-del-go").addEventListener("click", async () => {
+      const box = acc(".set-acc-del-pass"), st = acc(".set-acc-del-status");
+      const v = box.value;
+      if (!v) { st.textContent = box.dataset.google ? "Type DELETE to confirm." : "Type your password to confirm."; return; }
+      st.textContent = "Deleting… (a sleeping server can take a minute)";
+      try {
+        await api("/api/account/delete", { method: "POST", headers: { ...(await authed()), "Content-Type": "application/json" },
+          body: JSON.stringify(box.dataset.google ? { confirm: v } : { password: v }) });
+        box.value = "";
+        await chrome.storage.local.set({ lnSyncKey: "", lnSyncUser: "", lnSyncState: {} });
+        accStatus.textContent = "Your account is deleted. Your notes are still on this computer.";
+      } catch (err) { st.textContent = err.message; }
     });
 
     // ── Shared with you ──

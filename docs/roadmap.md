@@ -265,3 +265,7 @@ Not built; ideas with their Why. ✔ = ChatGPT was right, ✘ = wrong about the 
 - ✘ "Add global search": exists (All notes › Search all notes). "Show Saving to … in the reader": the owner had it merged into the one notes button on purpose (2026-11-28).
 - ✘ It cited "bottom" panel mode as a feature; the owner rejected a bottom bar. Still in the code as an option (embedded-panel.js) — fine as long as it's off by default.
 - 📘 Rejected for now (agreed with ChatGPT): video/YouTube capture, public social discovery, RSS/read-later, fixed colour = meaning (note type carries the meaning).
+
+## 9. Accounts → people (owner, 2026-11-29)
+- 🔨 **Every account has a username AND an email** (being built 2026-11-29). **Why:** the login box says "Email or username", password resets need an email, and direct sharing needs a username.
+- 💡 **Direct sharing by username** (owner's original plan) → later **light social features** (classmates, study groups). **Why:** students share notes with coursemates; usernames make that personal without public links. Keep social restricted (no public feeds or discovery), see section 8.
