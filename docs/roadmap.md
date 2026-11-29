@@ -24,7 +24,7 @@ Owner: "think it up, don't build yet; tell and show me before doing it." Each ne
 
 **D. Bold inside highlights (roadmap 2 #13).** Highlights store the same light marks typed notes use (`**bold**`, `==mark==`, `*italic*`); Ctrl+B / Ctrl+I work in the save pop-up's text box and in the in-place editor (wrap the selection). Drawn with the typed-note formatter everywhere (Study, All notes, phone, export). Search and AI read the plain words (marks stripped). Risk: old exports/backups show the marks as plain text; the phone site already understands them.
 
-**E. Switching Home / Study without scrolling up (owner, roadmap 2).** Options for images: (1) the tab row stays pinned at the top while the list scrolls; (2) Alt+1 / Alt+2 / Alt+3 = Home / Study / AI from anywhere in the panel; (3) a small Home · Study · AI switch in the footer, next to the note box, where the eyes already are; (4) the reader panel's title-bar switcher used in the side panel too. Likely answer: (1) + (2).
+**E. Switching Home / Study without scrolling up (owner, roadmap 2).** ✅ Built 2026-11-27 (Alt+1/2/3, pinned Course › Topic). Options for images: (1) the tab row stays pinned at the top while the list scrolls; (2) Alt+1 / Alt+2 / Alt+3 = Home / Study / AI from anywhere in the panel; (3) a small Home · Study · AI switch in the footer, next to the note box, where the eyes already are; (4) the reader panel's title-bar switcher used in the side panel too. Likely answer: (1) + (2).
 
 **F. Settings redesign (roadmap 3).** A left column of sections (Everyday · Reading · Notes · AI · Sync & account · Problems · Old ways) with the search box on top; each section a card of plain rows (name, one-line what it does, control on the right); changed rows show ↺; "Old ways" stays separate. In the narrow side panel the sections become a dropdown at the top. Show 2 looks.
 
@@ -50,16 +50,16 @@ Owner: "think it up, don't build yet; tell and show me before doing it." Each ne
 
 ## 1. Notes feel like one note (owner's idea, 2026-11-27)
 Today a topic reads like a pile of highlights. The parts that already feel like real notes are heading → sub topic → list head with things nested under them.
-- 💡 Make the whole topic read as one written note: fewer visible seams between separate highlights (marker, gaps, hover boxes), with headings and nesting carrying the structure.
+- ✅ **Done by design A (2026-11-28).** Was: 💡 Make the whole topic read as one written note: fewer visible seams between separate highlights (marker, gaps, hover boxes), with headings and nesting carrying the structure.
 - 📘 ~~Same-indent notes closer together than the gap where an indent starts or ends.~~ Owner re-checked (2026-11-27): false alarm.
   **Why:** the spacing itself should show what belongs together; equal gaps everywhere hide the structure.
-- 💡 **"List first, then explain each item"** (owner screenshot, 2026-11-27): a head ("Protein channels are gated… through various methods:") → list points (Voltage / Liquid / Mechanically gated channels) → then a paragraph explaining each one ("Voltage-gated channels open based on…", "Liquid gated ion channels, also known as ionotropic receptors…").
+- ✅ **Done as design B2 (2026-11-27, "Explains: [point ▾]").** Was: 💡 **"List first, then explain each item"** (owner screenshot, 2026-11-27): a head ("Protein channels are gated… through various methods:") → list points (Voltage / Liquid / Mechanically gated channels) → then a paragraph explaining each one ("Voltage-gated channels open based on…", "Liquid gated ion channels, also known as ionotropic receptors…").
   **Why:** this is how real lecture notes are written; today the explanations are just lines in a typed note, not tied to their list item, and the structure doesn't show.
   To investigate: link each explanation to its list point (e.g. the explanation shows under a mini-heading of that item, or the list item becomes a jump link), and a "List → explain" layout.
 - ✅ **Done (2026-11-27):** an empty line typed in a note now shows as one empty line (`tn-blank`, utils.js).
   Was: 💡 **Can't separate with blank lines** (same screenshot): extra empty lines in a typed note are squashed, so the owner can't space blocks apart.
   **Why:** a blank line is the natural way to separate thoughts. Check `trimBlankLines` / typed-note rendering; keep one blank line between blocks as a visible gap.
-- 💡 **Investigate what makes notes feel "real"**: structure (head → items → explanations), spacing that follows meaning, fewer per-highlight seams, no edit-box jump. Show options as labelled images before building.
+- ✅ **Done by design A (2026-11-28).** Was: 💡 **Investigate what makes notes feel "real"**: structure (head → items → explanations), spacing that follows meaning, fewer per-highlight seams, no edit-box jump. Show options as labelled images before building.
 - ✅ Tight spacing: separate notes 2px apart, like typed lines.
 - ✅ Nesting: ownership by indent, guide lines, folding.
 - 💡⚠️ **List points always share one indent** (owner, 2026-11-29, "perhaps"). Today indenting a list head takes its points along, but indenting one point moves only that point (and what's under it), which is how a point gets nested under another point (Saturation → Competition).
@@ -99,12 +99,12 @@ Today a topic reads like a pile of highlights. The parts that already feel like 
   **Why:** you're still writing inside that nest; jumping out breaks it and you have to indent by hand.
   Possible fixes: every new note takes the last note's indent (Alt+← to leave), or a setting for that. Or it's a habit change: press Alt+→ / ⇥ after saving.
 
-- 💡 **Another way to switch Home / Study** (owner, 2026-11-27): the Home · Study · AI tabs sit at the top, so after scrolling down a long topic you have to scroll back up to switch ("i … will find it hard to be scrolling up").
+- ✅ **Done as design E (2026-11-27: Alt+1/2/3, pinned Course › Topic).** Was: 💡 **Another way to switch Home / Study** (owner, 2026-11-27): the Home · Study · AI tabs sit at the top, so after scrolling down a long topic you have to scroll back up to switch ("i … will find it hard to be scrolling up").
   **Why:** switching views shouldn't depend on where you've scrolled to.
   To investigate (show images first): tabs that stay pinned while the list scrolls, a switch in the bottom bar next to the note box, a key (e.g. Alt+1/2/3), or the title-bar view switcher the reader panel already has.
 
 ## 2b. Unclear to the owner (explain, or redesign)
-- 📘💡 **"Extension context invalidated"** (owner screenshot, 2026-11-28, extensions page errors): the old copy of Q-notes still running in an open tab after a reload/update tries to talk to the extension. Harmless; refresh the tab. Idea: catch it quietly in content scripts (and maybe show "Q-notes was updated, refresh this tab").
+- 📘💡 **"Extension context invalidated"** (checked 2026-11-29: the highlighter script already goes quiet after a reload; the error the owner saw likely comes from another script sending a message without catching it) (owner screenshot, 2026-11-28, extensions page errors): the old copy of Q-notes still running in an open tab after a reload/update tries to talk to the extension. Harmless; refresh the tab. Idea: catch it quietly in content scripts (and maybe show "Q-notes was updated, refresh this tab").
   **Why:** a red error on the extensions page looks like something broke.
 - 📘 **Owner's own workaround (2026-11-27):** **Ctrl+B** to bold the item name at the start of each explanation ("**Voltage-gated channels** open based on…") makes the "list first, then explain" pattern readable. **Just a usage observation, not an official method**: don't teach it or build on it unless the owner decides later. Possibly a hint for the real-notes design (an explanation that starts with a bold term = a sub-head of that list item).
 - ✅ **Done (2026-11-27):** the bar now reads “~~word~~ Did you mean [fix] · Keep my spelling” (no key added: Tab is already Save as).
@@ -247,7 +247,7 @@ Today a topic reads like a pile of highlights. The parts that already feel like 
 - ✅ **Reload Q-notes from the update notice** (2026-11-28). **Why:** updating meant a trip to chrome://extensions. Still needs the files replaced by hand (Chrome rule for unpacked extensions); the real fix is the Chrome Web Store, which updates by itself. 💡 Publish on the Chrome Web Store.
 - 💡 **The same "less vibe-coded" pass on the extension's own panels** (2026-11-28). **Why:** owner found boxed icons and template-looking UI; the site got the pass first. Candidates: chips and pills, boxed buttons, emoji in labels, too many borders.
 
-- 💡 **Edge users** (owner, 2026-11-28). **Why:** some classmates use Edge. Edge runs the same extension (Load unpacked works there too); needs a test of the side panel and the PDF prompt in Edge. Best route later: publish once on the Chrome Web Store ($5), which Edge can install from; Edge Add-ons is free but slower to review. Store IDs differ from the unpacked one, so notes need moving (sync/export) when switching.
+- ✅ **Done 2026-11-28 (see 2. UX "Works in Microsoft Edge"; tested with an Edge user-agent, not real Edge).** Was: 💡 **Edge users** (owner, 2026-11-28). **Why:** some classmates use Edge. Edge runs the same extension (Load unpacked works there too); needs a test of the side panel and the PDF prompt in Edge. Best route later: publish once on the Chrome Web Store ($5), which Edge can install from; Edge Add-ons is free but slower to review. Store IDs differ from the unpacked one, so notes need moving (sync/export) when switching.
 - 💡 **PDF editing** (owner, 2026-11-28). **Why:** asked how it would fit. Chrome and Edge's own viewers now draw/highlight/save; what Q-notes adds is notes organised by course. Fits: drawing/typed comments kept as notes on the page, plus "Download an annotated copy". Avoid: saving into the original file, form filling, a full editor.
 
 ## 7. Learning / onboarding
