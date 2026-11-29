@@ -257,4 +257,5 @@ seen → cause → what changed (commit) or what's still open.
 - Owner ("perhaps"): list points could always share one indent. Alerted: automatic would cost nesting a point under a point; logged with options (roadmap 1).
 - Owner: no way to see what indent a new note will get until it's saved; then Alt+← (or →) to fix. Not a slip: the new-note indent copies the last note (since 2026-11-27). Image of a "lands here" line + "Goes under …" over the note box shown; not built.
 - Owner asked the trade-offs of moving the server from Render to Vercel: answered in chat (main blockers: 4.5 MB request limit vs 30 MB sync snapshots, in-memory AI caps/rate limits and the e-mail thread don't suit serverless, needs an outside Postgres). Nothing changed.
+- Owner (follow-up): never nests a list point under another list point; what goes under a point is typed. Both ideas parked. Wanted the next-note indent mainly to outdent before saving.
 
