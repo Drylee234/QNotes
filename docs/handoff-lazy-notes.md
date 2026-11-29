@@ -178,6 +178,10 @@ Tests: Playwright scripts lived in the session scratchpad (gone). Pattern: `chro
   - Optional: `AI_DAILY_CAP` (questions per account per day, default 40; the owner has no cap).
 - [ ] **Email for password resets**: SMTP settings on Render (Gmail app password or Brevo free), see server/README.md.
 - [ ] **Gmail connector for Claude** (owner asked, 2026-11-28): note a Gmail connector already showed up in Claude's tools on 2026-11-28; check it's the Q-notes/support Gmail. It lets Claude read/draft mail in chats (e.g. testers' replies, Web Store emails). It does NOT send the server's reset emails: those need the SMTP settings above.
+- [ ] **After 25 March 2027** (reminder set): create a dedicated Gmail for Q-notes (search the name first), then move GEMINI_KEY, Google sign-in keys and reset-email settings to that account.
+- [ ] **Google sign-in**: publish the OAuth consent screen (Testing mode only lets listed test users in). Keys are on Render (2026-11-29, "Web application" type = correct).
+- [ ] **Supabase**: project "QNotes" exists (2026-11-28) but the server only reads DATABASE_URL (a "Supabase" variable with the project URL does nothing). Plan: one-time copier (OLD_DATABASE_URL = Render internal URL, DATABASE_URL = Supabase session-pooler string) so accounts and notes aren't lost. Render's DB blocks outside connections, so Claude can't copy it directly.
+- Status 2026-11-29: done = Gemini, Groq, OpenRouter, Cloudflare keys, Google keys, reset email (SMTP), UptimeRobot. Skipped for now: SambaNova, GitHub Models, Mistral, Cerebras.
 - [ ] **Chrome Web Store**: $5 developer account, support email, privacy policy (Claude drafts), 30–60s demo video. One listing also serves Edge users.
 
 0. **Since #6:** show the owner the designs in `docs/roadmap.md` section 0 (A–J) with labelled images before building any; J (two-ways simulation) last. Check Render redeployed fine (accounts migrate the snapshots table; tested on SQLite only).
