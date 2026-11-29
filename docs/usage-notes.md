@@ -252,3 +252,9 @@ seen → cause → what changed (commit) or what's still open.
 - Owner: "build the main design" → design A built (roadmap section 0 A). Display only: saved order and levels untouched (checked in Chromium: Alt+←/→ still change the stored indent; the drawing follows). Guide lines stay visible on purpose. Old look under Settings › Old ways.
 
 - 2026-11-29 "more cleaning can happen": shown Image 1/2; owner picked no highlight colour, lighter guide lines, no count line under the title, and said "the space between the first note and the line is too much" (read as: guide line too far from the words under it → line now under the owner's first letter). Fold-arrow fix not picked (unclear to them).
+
+## 2026-11-29 · List points sharing indent; can't see where a new note lands; Vercel vs Render
+- Owner ("perhaps"): list points could always share one indent. Alerted: automatic would cost nesting a point under a point; logged with options (roadmap 1).
+- Owner: no way to see what indent a new note will get until it's saved; then Alt+← (or →) to fix. Not a slip: the new-note indent copies the last note (since 2026-11-27). Image of a "lands here" line + "Goes under …" over the note box shown; not built.
+- Owner asked the trade-offs of moving the server from Render to Vercel: answered in chat (main blockers: 4.5 MB request limit vs 30 MB sync snapshots, in-memory AI caps/rate limits and the e-mail thread don't suit serverless, needs an outside Postgres). Nothing changed.
+
