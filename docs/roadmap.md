@@ -258,6 +258,9 @@ Today a topic reads like a pile of highlights. The parts that already feel like 
 - ✅ (2026-12-01: sidebar icon + pencil new-chat icon, list slides in from the left, answers with no box, rounded box with + and send; + menu = Document / Page / My notes + Summarise / Quiz me / Mnemonics / Find topics; an added item shows as a tag, × = plain) **AI tab redesign, like ChatGPT / Claude's own side panels** (owner: "obviously vibe coded"): a clean chat look, half-open panel, answers written straight on the page (**no box around the AI's answer**), input at the bottom with the + for attachments. ⚠️ Show image options first.
   **Why:** the current AI tab looks unfinished next to the tools the owner uses daily.
 
+- ✅ (2026-12-01) **AI maths readable** (owner pasted an answer full of `\frac{v_1}{R_{\text{eq}}}`, `\[ \]`, `###`, `**`): answers render LaTeX as stacked fractions / sub- and superscripts / symbols, Markdown as headings, bullets and lines (`shared/ai-format.js`); Copy and Keep as note get the readable plain version; the AI is also told to write maths as plain text. Answers got room on the right edge.
+  **Why:** raw LaTeX is unreadable in a study app.
+
 ## 7. Learning / onboarding
 - ✅ How to use page, ? key, tour.
 - ✅ **Test bench** (2026-11-27): `node tools/make-test-bench.js <dir>` builds the real extension pages + a stand-in for Chrome's APIs (`tools/test-bench/`) as one web page: lecture page with the highlighter on the left, side panel on the right, All notes, pretend AI. For trying changes without reloading the extension. No PDF/slides/Word readers.

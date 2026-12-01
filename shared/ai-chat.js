@@ -147,11 +147,15 @@ globalThis.LazyAIChat = (() => {
         tag.title = m.offline ? "Picked from your own text by the offline helper (no AI)" : "Written by AI, not by you";
         b.append(tag);
       }
-      b.append(el("div", "aic-text", m.pending ? "Thinking…" : m.text));
+      // The AI's answers: maths and headings made readable (shared/ai-format.js).
+      const F = globalThis.LnAiFormat;
+      if (m.role === "ai" && !m.pending && !m.failed && F) { const tx = el("div", "aic-text aic-rich"); tx.append(F.render(m.text)); b.append(tx); }
+      else b.append(el("div", "aic-text", m.pending ? "Thinking…" : m.text));
+      const readable = () => (m.role === "ai" && F ? F.plain(m.text) : m.text);
       if (m.role === "ai" && !m.pending && !m.failed) {
         const acts = el("div", "aic-acts");
         const copy = el("button", null, "Copy"); copy.type = "button";
-        copy.addEventListener("click", async () => { try { await navigator.clipboard.writeText(m.text); copy.textContent = "Copied"; } catch (_) { copy.textContent = "Couldn't copy"; } });
+        copy.addEventListener("click", async () => { try { await navigator.clipboard.writeText(readable()); copy.textContent = "Copied"; } catch (_) { copy.textContent = "Couldn't copy"; } });
         acts.append(copy);
         // A "Find topics" answer: make them topics in the course, one click.
         const found = m.job === "topics" ? String(m.text).split("\n").map((l) => l.match(/^\s*(?:\d+[.)]\s*)?(.{2,60}?)\s*\|\s*([\d\s,–-]+)\s*$/)).filter(Boolean) : [];
@@ -171,7 +175,7 @@ globalThis.LazyAIChat = (() => {
           const keep = el("button", null, m.kept ? "Kept ✓" : "Keep as note"); keep.type = "button"; keep.disabled = !!m.kept;
           keep.addEventListener("click", async () => {
             keep.disabled = true;
-            const ok = (await onKeep({ text: m.text, task: m.job || "ask" })) === true;
+            const ok = (await onKeep({ text: readable(), task: m.job || "ask" })) === true;
             if (ok) { m.kept = true; save(); keep.textContent = "Kept ✓"; } else { keep.disabled = false; keep.textContent = "Not saved: pick a topic"; }
           });
           acts.append(keep);

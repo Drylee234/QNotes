@@ -97,3 +97,24 @@
 #ai-view.visible.ln-ai-chat { flex: 1; min-height: 0; }
 /* The box itself shows focus; the text field inside stays borderless. */
 .ln-ai-chat .aic-input, .ln-ai-chat .aic-input:focus, .ln-ai-chat .aic-input:focus-visible { outline: none; border: 0; box-shadow: none; background: transparent; }
+
+/* Answers made readable (shared/ai-format.js): maths, headings, lists. */
+.aic-ai { padding: 0 14px 0 4px; }                 /* room before the edge, though there's no box */
+.aic-rich { white-space: normal; }
+.aic-rich .aif-p { white-space: pre-wrap; }
+.aic-rich .aif-gap { height: 8px; }
+.aic-rich .aif-h { font-weight: 700; margin: 10px 0 2px; }
+.aic-rich .aif-h:first-child { margin-top: 0; }
+.aic-rich .aif-hr { border: 0; border-top: 1px solid var(--border); margin: 10px 0; }
+.aic-rich .aif-ul, .aic-rich .aif-ol { margin: 2px 0; padding-left: 20px; }
+.aic-rich .aif-ul li.aif-in { margin-left: 16px; }
+.aic-rich li + li { margin-top: 2px; }
+.aic-rich code { font: 12px ui-monospace, monospace; background: var(--surface); padding: 0 3px; border-radius: 3px; }
+.aic-rich .mblock { margin: 6px 0; padding: 4px 0; text-align: center; overflow-x: auto; font-family: "Cambria Math", "STIX Two Math", Georgia, serif; font-size: 14.5px; }
+.aic-rich .minline { font-family: "Cambria Math", "STIX Two Math", Georgia, serif; font-size: 1.04em; }
+.aic-rich .mf { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; margin: 0 2px; line-height: 1.15; }
+.aic-rich .mf-n { padding: 0 2px; border-bottom: 1px solid currentColor; }
+.aic-rich .mf-d { padding: 0 2px; }
+.aic-rich .msq { border-top: 1px solid currentColor; padding: 0 1px; }
+.aic-rich .mbox { border: 1.5px solid var(--accent); border-radius: 4px; padding: 1px 6px; }
+.aic-rich sub, .aic-rich sup { font-size: .72em; line-height: 0; }
