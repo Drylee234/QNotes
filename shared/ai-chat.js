@@ -6,9 +6,13 @@
 // open) so the list can be grouped by course or by document (owner to pick:
 // the switch in the thread list, lnAiGroup = "course" | "doc" | "none").
 //
-// Each question reads what you choose under the box: the open Document, the
-// Page you're on, or My notes on this topic (shared/ai-ask.js sources()), plus
-// the last messages of the thread. Summarise / Quiz me are messages too.
+// A question goes plain (nothing attached) unless you press + and add the
+// open Document, the Page you're on, or My notes on this topic (shared/ai-ask.js
+// sources()); what's added shows as a tag in the box (× = plain again) and goes
+// with each message of that chat. The last messages of the thread go too.
+// + also has the quick jobs (Summarise / Quiz me / Mnemonics / Find topics).
+// Looks like ChatGPT / Claude: answers are plain text (no box), your messages
+// are soft bubbles, the chat list slides in from the left.
 // Answers only reach your notes through "Keep as note".
 //
 // Threads: chrome.storage.local "lnAiThreads" = { [id]: { id, title, course,
@@ -30,39 +34,52 @@ globalThis.LazyAIChat = (() => {
   };
 
   function mount(container, { onKeep } = {}) {
-    let threads = {}, openId = null, scope = "notes", group = "course", now = null, busy = false;
+    let threads = {}, openId = null, scope = "none", group = "course", now = null, busy = false;
     container.classList.add("ln-ai-chat");
     container.innerHTML = `
       <div class="aic-head">
-        <button type="button" class="aic-list-btn" aria-expanded="false" title="All threads">☰</button>
+        <button type="button" class="aic-icon aic-list-btn" aria-expanded="false" title="Chats" aria-label="Chats"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/><path d="M7.5 3.5v13"/></svg></button>
         <span class="aic-title">New chat</span>
-        <button type="button" class="aic-new" title="Start a new thread">+ New</button>
+        <button type="button" class="aic-icon aic-new" title="New chat" aria-label="New chat"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3.5H5.5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V11"/><path d="M14.3 2.9a1.6 1.6 0 0 1 2.3 2.3L10 11.8l-3 .7.7-3z"/></svg></button>
       </div>
-      <div class="aic-drawer" hidden>
-        <div class="aic-group" role="radiogroup" aria-label="Group threads by">
+      <div class="aic-scrim" hidden></div>
+      <nav class="aic-drawer" hidden aria-label="Chats">
+        <div class="aic-drawer-head">
+          <button type="button" class="aic-icon aic-drawer-close" title="Close" aria-label="Close chats"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/><path d="M7.5 3.5v13"/></svg></button>
+        </div>
+        <button type="button" class="aic-new-row"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3.5H5.5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V11"/><path d="M14.3 2.9a1.6 1.6 0 0 1 2.3 2.3L10 11.8l-3 .7.7-3z"/></svg><span>New chat</span></button>
+        <div class="aic-group" role="radiogroup" aria-label="Group chats by">
           <span>Group by</span>
           <button type="button" data-g="course" role="radio">Course</button>
           <button type="button" data-g="doc" role="radio">Document</button>
           <button type="button" data-g="none" role="radio">None</button>
         </div>
         <div class="aic-threads"></div>
-      </div>
+      </nav>
       <div class="aic-msgs" aria-live="polite"></div>
       <form class="aic-form" autocomplete="off">
-        <div class="aic-scopes" role="radiogroup" aria-label="What the AI reads">
-          <button type="button" data-scope="doc" role="radio">Document</button>
-          <button type="button" data-scope="page" role="radio">This page</button>
-          <button type="button" data-scope="notes" role="radio">My notes</button>
+        <div class="aic-menu" role="menu" hidden>
+          <div class="aic-menu-label">Add to your message</div>
+          <button type="button" role="menuitem" data-scope="doc"><span class="aic-mi">📄</span><span class="aic-mt">Document</span></button>
+          <button type="button" role="menuitem" data-scope="page"><span class="aic-mi">🗐</span><span class="aic-mt">This page</span></button>
+          <button type="button" role="menuitem" data-scope="notes"><span class="aic-mi">✎</span><span class="aic-mt">My notes</span></button>
+          <div class="aic-menu-label">Quick</div>
+          <button type="button" role="menuitem" data-job="summarise"><span class="aic-mi">Σ</span><span class="aic-mt">Summarise</span></button>
+          <button type="button" role="menuitem" data-job="quiz"><span class="aic-mi">?</span><span class="aic-mt">Quiz me</span></button>
+          <button type="button" role="menuitem" data-job="mnemonic" title="Memory aids: acronyms, catchy sentences, little images"><span class="aic-mi">✦</span><span class="aic-mt">Mnemonics</span></button>
+          <button type="button" role="menuitem" data-job="topics" class="aic-doc-only" title="The separate topics in this document, with their pages"><span class="aic-mi">≡</span><span class="aic-mt">Find topics</span></button>
         </div>
-        <div class="aic-row">
-          <textarea class="aic-input" rows="1" placeholder="Ask anything…" aria-label="Message"></textarea>
-          <button type="submit" class="aic-send" title="Send (Enter)">↑</button>
-        </div>
-        <div class="aic-quick"><button type="button" data-job="summarise">Summarise</button><button type="button" data-job="quiz">Quiz me</button><button type="button" data-job="mnemonic" title="Memory aids: acronyms, catchy sentences, little images">Mnemonics</button><button type="button" data-job="topics" class="aic-doc-only" title="The separate topics in this document, with their pages">Find topics</button>
+        <div class="aic-box">
+          <div class="aic-chips"></div>
+          <textarea class="aic-input" rows="1" placeholder="Ask anything" aria-label="Message"></textarea>
+          <div class="aic-tools">
+            <button type="button" class="aic-plus" aria-haspopup="menu" aria-expanded="false" title="Add the document, a page or your notes · quick jobs" aria-label="Add">+</button>
+            <button type="submit" class="aic-send" title="Send (Enter)" aria-label="Send"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 16V4M5 9l5-5 5 5"/></svg></button>
           </div>
+        </div>
       </form>`;
     const $ = (c) => container.querySelector(c);
-    const msgsEl = $(".aic-msgs"), input = $(".aic-input"), drawer = $(".aic-drawer");
+    const msgsEl = $(".aic-msgs"), input = $(".aic-input"), drawer = $(".aic-drawer"), menu = $(".aic-menu"), plus = $(".aic-plus"), chips = $(".aic-chips"), scrim = $(".aic-scrim");
     const scopeBtns = [...container.querySelectorAll("[data-scope]")];
 
     const save = () => {
@@ -81,12 +98,30 @@ globalThis.LazyAIChat = (() => {
         b.disabled = !can[s];
         b.title = can[s] ? (s === "doc" ? `Reads all of “${now.doc.title}”` : s === "page" ? `Reads page ${now.page}` : `Reads your notes on ${now.course} › ${now.topicName}`)
           : (s === "notes" ? "Pick a topic first" : "Open a document in the reader first");
-        if (s === "page") b.textContent = can.page ? `Page ${now.page}` : "This page";
+        b.querySelector(".aic-mt").textContent = s === "doc" ? (can.doc ? now.doc.title : "Document") : s === "page" ? (can.page ? `Page ${now.page}` : "This page") : (can.notes ? `My notes · ${now.topicName}` : "My notes");
+        b.classList.toggle("on", s === scope);
       });
-      if (!can[scope]) scope = ["doc", "notes", "page"].find((s) => can[s]) || scope;
+      // What's attached went away (document closed, topic changed): send plain.
+      if (scope !== "none" && !can[scope]) scope = "none";
       container.querySelectorAll(".aic-doc-only").forEach((b) => { b.hidden = !can.doc; });
-      scopeBtns.forEach((b) => { b.classList.toggle("on", b.dataset.scope === scope); b.setAttribute("aria-checked", String(b.dataset.scope === scope)); });
-      input.placeholder = scope === "notes" ? `Ask about your notes${now.topicName ? ` on ${now.topicName}` : ""}…` : scope === "page" ? `Ask about page ${now.page}…` : "Ask about this document…";
+      chips.replaceChildren();
+      if (scope !== "none") {
+        const chip = el("span", "aic-chip");
+        const what = scope === "doc" ? now.doc.title : scope === "page" ? `Page ${now.page} · ${now.doc.title}` : `My notes · ${now.course} › ${now.topicName}`;
+        chip.append(el("span", "aic-chip-i", { doc: "📄", page: "🗐", notes: "✎" }[scope]), el("span", "aic-chip-t", what));
+        chip.title = "Sent with each message in this chat. × to send plain again.";
+        const x = el("button", "aic-chip-x", "×"); x.type = "button"; x.title = "Remove (send plain)"; x.setAttribute("aria-label", "Remove attachment");
+        x.addEventListener("click", () => { scope = "none"; refresh(); input.focus(); });
+        chip.append(x);
+        chips.append(chip);
+      }
+      input.placeholder = scope === "none" ? "Ask anything" : scope === "notes" ? `Ask about your notes on ${now.topicName}` : scope === "page" ? `Ask about page ${now.page}` : "Ask about this document";
+    }
+
+    function showMenu(on) {
+      menu.hidden = !on;
+      plus.setAttribute("aria-expanded", String(on));
+      if (on) menu.querySelector("button:not(:disabled):not([hidden])")?.focus();
     }
 
     // ── drawing ──
@@ -97,7 +132,7 @@ globalThis.LazyAIChat = (() => {
       msgsEl.replaceChildren();
       if (!t) {
         const e = el("div", "aic-empty");
-        e.append(el("b", null, "Ask about what you're studying."), el("span", null, " Pick what the AI reads below: the document, the page you're on, or your notes. Each chat is kept in ☰ so you can come back to it."));
+        e.append(el("div", "aic-hello", "What are we studying?"), el("div", "aic-hello-sub", "Ask anything. Press + to add the document, the page you're on, or your notes."));
         msgsEl.append(e);
         return;
       }
@@ -174,6 +209,7 @@ globalThis.LazyAIChat = (() => {
     }
     function showList(on) {
       drawer.hidden = !on;
+      scrim.hidden = !on;
       $(".aic-list-btn").setAttribute("aria-expanded", String(on));
       if (on) drawList();
     }
@@ -182,10 +218,16 @@ globalThis.LazyAIChat = (() => {
     async function ask(question, job = "ask") {
       if (busy || !question) return;
       await refresh();
-      if (scopeBtns.find((b) => b.dataset.scope === scope)?.disabled) return;
+      if (scope !== "none" && scopeBtns.find((b) => b.dataset.scope === scope)?.disabled) scope = "none";
       if (job === "topics") {
         if (!now.doc) return;
-        if (scope === "notes") scope = "doc";
+        if (scope !== "doc" && scope !== "page") scope = "doc";
+        refresh();
+      } else if (job !== "ask" && scope === "none") {
+        // A quick job needs something to work on: the document, else your notes.
+        scope = now.doc ? "doc" : now.topic ? "notes" : "none";
+        if (scope === "none") { input.placeholder = "Open a document or pick a topic first"; return; }
+        refresh();
       }
       let t = threads[openId];
       if (!t) {
@@ -223,16 +265,30 @@ globalThis.LazyAIChat = (() => {
     input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $(".aic-form").requestSubmit(); } });
     input.addEventListener("input", grow);
     const QUICK = { summarise: "Summarise", quiz: "Quiz me", mnemonic: "Mnemonics", topics: "Find the topics in this document" };
-    container.querySelectorAll(".aic-quick [data-job]").forEach((b) => b.addEventListener("click", () => ask(QUICK[b.dataset.job], b.dataset.job)));
-    scopeBtns.forEach((b) => b.addEventListener("click", () => { scope = b.dataset.scope; try { chrome.storage.local.set({ lnAiAskScope: scope }); } catch (_) {} refresh(); input.focus(); }));
-    $(".aic-new").addEventListener("click", () => { openId = null; showList(false); drawThread(); input.focus(); });
+    menu.querySelectorAll("[data-job]").forEach((b) => b.addEventListener("click", () => { showMenu(false); ask(QUICK[b.dataset.job], b.dataset.job); }));
+    scopeBtns.forEach((b) => b.addEventListener("click", () => { scope = b.dataset.scope; showMenu(false); refresh(); input.focus(); }));
+    plus.addEventListener("click", async () => { if (menu.hidden) await refresh(); showMenu(menu.hidden); });
+    menu.addEventListener("keydown", (e) => {
+      const items = [...menu.querySelectorAll("button:not(:disabled):not([hidden])")];
+      const i = items.indexOf(document.activeElement);
+      if (e.key === "ArrowDown") { e.preventDefault(); items[(i + 1) % items.length]?.focus(); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); items[(i - 1 + items.length) % items.length]?.focus(); }
+      else if (e.key === "Escape") { e.preventDefault(); showMenu(false); input.focus(); }
+    });
+    document.addEventListener("pointerdown", (e) => { if (!menu.hidden && !menu.contains(e.target) && !plus.contains(e.target)) showMenu(false); }, true);
+    const newChat = () => { openId = null; scope = "none"; showList(false); drawThread(); refresh(); input.focus(); };
+    $(".aic-new").addEventListener("click", newChat);
+    $(".aic-new-row").addEventListener("click", newChat);
     $(".aic-list-btn").addEventListener("click", () => showList(drawer.hidden));
+    $(".aic-drawer-close").addEventListener("click", () => showList(false));
+    scrim.addEventListener("click", () => showList(false));
+    drawer.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); showList(false); input.focus(); } });
     $(".aic-group").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { group = b.dataset.g; try { chrome.storage.local.set({ lnAiGroup: group }); } catch (_) {} drawList(); }));
 
     chrome.storage.local.get([KEY, "lnAiGroup", "lnAiAskScope"], (r) => {
       threads = r?.[KEY] || {};
       group = r?.lnAiGroup || "course";
-      if (r?.lnAiAskScope) scope = r.lnAiAskScope;
+      // Every visit starts plain: nothing attached until you press +.
       // Open the newest thread about what you're studying now, if any.
       LazyAIAsk.sources().then((s) => {
         now = s;

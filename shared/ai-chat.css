@@ -1,54 +1,99 @@
-/* Q-notes — the AI view as a chat with threads (shared/ai-chat.js). */
-.ln-ai-chat { --aic-purple: #d8b4fe; display: flex; flex-direction: column; min-height: 0; flex: 1; position: relative; font-size: 13px; color: var(--pri); }
-.aic-head { display: flex; align-items: center; gap: 6px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
-.aic-list-btn, .aic-new { border: 1px solid var(--border); background: var(--surface); color: var(--sec); border-radius: var(--radius-sm); font: inherit; font-size: 12px; padding: 3px 8px; cursor: pointer; }
-.aic-list-btn:hover, .aic-new:hover { border-color: var(--border-strong); color: var(--pri); }
-.aic-list-btn[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
-.aic-title { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.aic-drawer { position: absolute; z-index: 20; top: 34px; left: 0; right: 0; max-height: 70%; overflow-y: auto; background: var(--bg);
-  border: 1px solid var(--border-strong); border-radius: var(--radius); box-shadow: 0 10px 28px rgba(0, 0, 0, .18); padding: 8px; }
+/* Q-notes — the AI view as a chat (shared/ai-chat.js). Laid out like the
+   ChatGPT / Claude side panels: a quiet header (chats · title · new chat),
+   answers written straight on the page, your messages as soft bubbles, and
+   one rounded message box with + (add material / quick jobs) and send. */
+.ln-ai-chat { display: flex; flex-direction: column; min-height: 0; flex: 1; position: relative; font-size: 13.5px; color: var(--pri); }
+
+/* Header */
+.aic-head { display: flex; align-items: center; gap: 4px; padding: 0 0 6px; }
+.aic-icon { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px;
+  background: transparent; color: var(--sec); cursor: pointer; flex: none; }
+.aic-icon:hover { background: var(--hover); color: var(--pri); }
+.aic-list-btn[aria-expanded="true"] { background: var(--hover); color: var(--pri); }
+.aic-title { flex: 1; min-width: 0; text-align: center; font-weight: 600; font-size: 13px; color: var(--sec); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Chat list: slides in from the left over the chat, like a sidebar */
+.aic-scrim { position: absolute; inset: 0; z-index: 19; background: rgba(0, 0, 0, .22); }
+.aic-scrim[hidden] { display: none; }
+.aic-drawer { position: absolute; z-index: 20; top: 0; bottom: 0; left: 0; width: min(280px, 86%); overflow-y: auto; box-sizing: border-box;
+  background: var(--surface); border-right: 1px solid var(--border); box-shadow: 8px 0 28px rgba(0, 0, 0, .16); padding: 0 8px 10px;
+  animation: aic-slide .16s ease-out; }
 .aic-drawer[hidden] { display: none; }
-.aic-group { display: flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--dim); margin-bottom: 6px; }
-.aic-group button { border: 1px solid var(--border); background: transparent; color: var(--sec); border-radius: 999px; padding: 1px 9px; font: inherit; cursor: pointer; }
-.aic-group button.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
-.aic-group-name { margin: 8px 2px 2px; font-size: 10.5px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--dim); }
-.aic-thread { display: flex; align-items: center; border-radius: var(--radius-sm); }
+@keyframes aic-slide { from { transform: translateX(-24px); opacity: .4; } }
+.aic-drawer-head { display: flex; align-items: center; height: 38px; }
+.aic-new-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 8px; margin-bottom: 6px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--pri); font: inherit; font-weight: 600; cursor: pointer; text-align: left; }
+.aic-new-row:hover { background: var(--hover); }
+.aic-group { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--dim); margin: 2px 4px 4px; }
+.aic-group button { border: 0; background: transparent; color: var(--sec); border-radius: 999px; padding: 1px 8px; font: inherit; cursor: pointer; }
+.aic-group button.on { color: var(--pri); background: var(--hover); font-weight: 600; }
+.aic-group-name { margin: 10px 8px 2px; font-size: 11px; font-weight: 600; color: var(--dim); }
+.aic-thread { display: flex; align-items: center; border-radius: 8px; }
 .aic-thread.on, .aic-thread:hover { background: var(--hover); }
-.aic-thread-open { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 5px 6px; border: 0; background: none; color: var(--pri); font: inherit; text-align: left; cursor: pointer; }
+.aic-thread-open { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 6px 8px; border: 0; background: none; color: var(--pri); font: inherit; text-align: left; cursor: pointer; }
 .aic-thread-title { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .aic-thread-meta { font-size: 11px; color: var(--dim); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.aic-thread-del { border: 0; background: none; color: var(--dim); cursor: pointer; font: inherit; padding: 2px 8px; border-radius: 4px; }
+.aic-thread-del { border: 0; background: none; color: var(--dim); cursor: pointer; font: inherit; padding: 2px 8px; border-radius: 6px; opacity: 0; }
+.aic-thread:hover .aic-thread-del, .aic-thread-del:focus-visible, .aic-thread-del[data-armed="1"] { opacity: 1; }
 .aic-thread-del:hover, .aic-thread-del[data-armed="1"] { color: #fff; background: var(--danger, #c0392b); }
-.aic-none { color: var(--dim); padding: 6px; }
-.aic-msgs { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 10px 2px; }
-.aic-empty { color: var(--sec); line-height: 1.5; padding: 14px 6px; }
-.aic-empty b { color: var(--pri); }
-.aic-msg { max-width: 92%; padding: 7px 10px; border-radius: 12px; line-height: 1.45; }
-.aic-user { align-self: flex-end; background: var(--accent); color: var(--on-accent, #fff); border-bottom-right-radius: 4px; }
-.aic-ai { align-self: flex-start; background: var(--surface); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
-.aic-ai.aic-failed { color: var(--sec); }   /* a quiet "couldn't answer", not an alarm */
+.aic-none { color: var(--dim); padding: 8px; }
+
+/* Messages */
+.aic-msgs { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 8px 2px 12px; }
+.aic-empty { margin: auto 0; padding: 0 8px 30px; text-align: center; }
+.aic-hello { font-size: 19px; font-weight: 600; letter-spacing: -0.01em; color: var(--pri); }
+.aic-hello-sub { margin-top: 6px; color: var(--sec); line-height: 1.5; font-size: 13px; }
+.aic-msg { line-height: 1.6; }
+.aic-user { align-self: flex-end; max-width: 85%; padding: 7px 12px; border-radius: 16px; background: var(--hover); color: var(--pri); }
+/* The AI's answer: no box, just text on the page */
+.aic-ai { align-self: stretch; padding: 0 2px; }
+.aic-ai.aic-failed { color: var(--sec); }
 .aic-text { white-space: pre-wrap; word-wrap: break-word; }
+.aic-ai .aic-text { font-size: 13.5px; }
 .aic-badge { display: inline-block; font-size: 10px; font-weight: 700; color: #6b21a8; background: #f3e8ff; border-radius: 4px; padding: 0 4px; margin-bottom: 3px; }
 :root[data-theme="dark"] .aic-badge { color: #e9d5ff; background: #3b2a55; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .aic-badge { color: #e9d5ff; background: #3b2a55; } }
-.aic-acts { display: flex; gap: 4px; margin-top: 5px; }
-.aic-acts button { border: 1px solid var(--border); background: var(--bg); color: var(--sec); border-radius: 6px; padding: 1px 8px; font: inherit; font-size: 11px; cursor: pointer; }
-.aic-acts button:hover:not(:disabled) { color: var(--pri); border-color: var(--border-strong); }
-.aic-form { border-top: 1px solid var(--border); padding-top: 8px; display: grid; gap: 6px; }
-.aic-scopes { display: flex; gap: 4px; }
-.aic-scopes { background: var(--surface); border-radius: var(--radius-sm); padding: 2px; }
-.aic-scopes button { flex: 1 1 0; min-width: 0; padding: 3px 6px; border: 0; border-radius: calc(var(--radius-sm) - 1px); background: none; color: var(--sec); font: inherit; font-size: 11.5px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.aic-scopes button.on { color: var(--pri); background: var(--bg); box-shadow: 0 1px 2px rgba(0,0,0,.12); font-weight: 600; }
-.aic-scopes button:disabled { opacity: .45; cursor: default; }
-.aic-row { display: flex; gap: 6px; align-items: flex-end; }
-.aic-input { flex: 1; min-width: 0; resize: none; min-height: 34px; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--pri); font: inherit; font-size: 13px; line-height: 1.35; }
-.aic-input:focus { outline: none; border-color: var(--accent); }
-.aic-send { width: 34px; height: 34px; border: 0; border-radius: 10px; background: var(--accent); color: var(--on-accent, #fff); font-size: 16px; font-weight: 700; cursor: pointer; }
-/* Quick jobs: plain words in one row, no pills. */
-.aic-quick { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; }
-.aic-quick button { border: 0; background: none; color: var(--sec); border-radius: var(--radius-sm); padding: 3px 7px; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
-.aic-quick button:hover { color: var(--pri); background: var(--hover); }
-.aic-hint { margin-left: auto; font-size: 10.5px; color: var(--dim); }
+/* Copy / Keep as note: quiet words under the answer, clearer on hover */
+.aic-acts { display: flex; gap: 2px; margin-top: 4px; margin-left: -6px; opacity: .55; transition: opacity .12s; }
+.aic-ai:hover .aic-acts, .aic-acts:focus-within, .aic-ai:last-child .aic-acts { opacity: 1; }
+.aic-acts button { border: 0; background: transparent; color: var(--sec); border-radius: 6px; padding: 2px 7px; font: inherit; font-size: 11.5px; cursor: pointer; }
+.aic-acts button:hover:not(:disabled) { color: var(--pri); background: var(--hover); }
+
+/* The message box: one rounded field, + on the left, send on the right */
+.aic-form { position: relative; padding-top: 4px; }
+.aic-box { border: 1px solid var(--border); border-radius: 18px; background: var(--bg); padding: 6px 6px 6px 10px; box-shadow: 0 1px 6px rgba(0, 0, 0, .06); }
+.aic-box:focus-within { border-color: var(--border-strong); box-shadow: 0 2px 12px rgba(0, 0, 0, .10); }
+.aic-input { display: block; width: 100%; box-sizing: border-box; resize: none; min-height: 24px; max-height: 140px; padding: 4px 2px; border: 0; outline: none;
+  background: transparent; color: var(--pri); font: inherit; font-size: 13.5px; line-height: 1.45; }
+.aic-tools { display: flex; align-items: center; justify-content: space-between; margin-top: 2px; }
+.aic-plus { width: 30px; height: 30px; border: 1px solid var(--border); border-radius: 50%; background: transparent; color: var(--sec);
+  font: 400 19px/1 system-ui, sans-serif; cursor: pointer; margin-left: -4px; }
+.aic-plus:hover, .aic-plus[aria-expanded="true"] { background: var(--hover); color: var(--pri); }
+.aic-send { display: inline-grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 50%; background: var(--pri); color: var(--bg); cursor: pointer; }
+.aic-box:has(.aic-input:placeholder-shown) .aic-send { opacity: .3; }
+/* What's added (document / page / notes): a tag above the text, × removes it */
+.aic-chips:empty { display: none; }
+.aic-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 4px -4px; }
+.aic-chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 3px 4px 3px 8px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); font-size: 12px; color: var(--pri); }
+.aic-chip-t { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aic-chip-x { border: 0; background: transparent; color: var(--dim); width: 18px; height: 18px; border-radius: 50%; padding: 0; font: inherit; line-height: 1; cursor: pointer; }
+.aic-chip-x:hover { background: var(--hover); color: var(--pri); }
+/* The + menu opens above the box */
+.aic-menu { position: absolute; z-index: 25; left: 0; bottom: calc(100% + 2px); min-width: 220px; max-width: 100%; padding: 6px; box-sizing: border-box;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, .18); }
+.aic-menu[hidden] { display: none; }
+.aic-menu-label { padding: 6px 8px 2px; font-size: 11px; color: var(--dim); }
+.aic-menu button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 6px 8px; border: 0; border-radius: 8px; background: transparent;
+  color: var(--pri); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.aic-menu button[hidden] { display: none; }
+.aic-menu button:hover:not(:disabled), .aic-menu button:focus-visible { background: var(--hover); outline: none; }
+.aic-menu button:disabled { opacity: .4; cursor: default; }
+.aic-menu button.on { color: var(--accent); font-weight: 600; }
+.aic-mi { width: 18px; text-align: center; color: var(--sec); flex: none; }
+.aic-mt { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
 /* The chat fills the panel: only its messages scroll, the box stays at the bottom. */
 #body:has(> #ai-view.visible.ln-ai-chat) { display: flex; flex-direction: column; overflow: hidden; min-height: 0; padding-bottom: 8px; }
 #ai-view.visible.ln-ai-chat { flex: 1; min-height: 0; }
+/* The box itself shows focus; the text field inside stays borderless. */
+.ln-ai-chat .aic-input, .ln-ai-chat .aic-input:focus, .ln-ai-chat .aic-input:focus-visible { outline: none; border: 0; box-shadow: none; background: transparent; }

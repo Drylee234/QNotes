@@ -346,6 +346,9 @@ export async function handleAiRun(message) {
   const offlineOn = await offlineHelpers();
   const aiReady = cfg.on && !!cfg.key;
   // No AI set up, or no internet: the offline helpers answer from your own text.
+  if (plain && (!aiReady || !navigator.onLine)) {
+    return { ok: false, reason: aiReady ? "You're offline. Without the AI, attach something with + and the offline helper can search it." : "The AI isn't set up yet (Settings › AI help). Without it, attach something with + and the offline helper can search it." };
+  }
   if (offlineOn && (!aiReady || !navigator.onLine)) {
     return offline(message.task, text, message.extra, note,
       aiReady ? "You're offline, so this is the offline helper (no AI)." : "Offline helper (no AI set up): picked from your own text.");
@@ -358,7 +361,7 @@ export async function handleAiRun(message) {
     maxTokens: job.maxTokens
   });
   // The AI couldn't be reached (asleep server, no network): fall back.
-  if (!out.ok && offlineOn && /\[(UNREACHABLE|OFFLINE|TIMEOUT|SERVER_WAKING)/.test(out.reason || "")) {
+  if (!out.ok && offlineOn && !plain && /\[(UNREACHABLE|OFFLINE|TIMEOUT|SERVER_WAKING)/.test(out.reason || "")) {
     return offline(message.task, text, message.extra, note, "Couldn't reach the AI, so this is the offline helper (no AI).");
   }
   // Say so when we couldn't send the whole document: a summary of half a
@@ -382,7 +385,9 @@ export async function handleAiChat(m) {
     ctx = doc.text;
     note = doc.note;
   }
-  if (!ctx) return { ok: false, reason: m.scope === "notes" ? "That topic has no notes yet." : "Nothing to read." };
+  // scope "none": a plain question, nothing attached (the + in the box adds things).
+  const plain = m.scope === "none";
+  if (!ctx && !plain) return { ok: false, reason: m.scope === "notes" ? "That topic has no notes yet." : "Nothing to read." };
   if (ctx.length > 240000) return { ok: false, reason: "That document is too long to send in one go. Use Page instead." };
 
   const cfg = await config();
@@ -396,7 +401,8 @@ export async function handleAiChat(m) {
 
   const history = (Array.isArray(m.history) ? m.history : []).slice(-8)
     .map((x) => `${x.role === "user" ? "Student" : "You"}: ${String(x.text || "").slice(0, 2000)}`).join("\n\n");
-  const prompt = `For reference, what the student is studying${m.title ? ` (${m.title})` : ""}:\n--- material ---\n${ctx}\n--- end of material ---\n\n` +
+  const prompt = (plain ? (m.title ? `(The student is studying ${m.title}.)\n\n` : "")
+    : `For reference, what the student is studying${m.title ? ` (${m.title})` : ""}:\n--- material ---\n${ctx}\n--- end of material ---\n\n`) +
     (history ? `The conversation so far:\n${history}\n\n` : "") +
     `Student: ${question}\n\nReply to the student's last message naturally. Their material is there to help when it's relevant; you don't have to stick to it.`;
   const out = await ask(cfg, { system: CHAT_SYSTEM, prompt, maxTokens: 1500 });
