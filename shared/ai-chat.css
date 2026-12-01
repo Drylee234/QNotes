@@ -118,3 +118,8 @@
 .aic-rich .msq { border-top: 1px solid currentColor; padding: 0 1px; }
 .aic-rich .mbox { border: 1.5px solid var(--accent); border-radius: 4px; padding: 1px 6px; }
 .aic-rich sub, .aic-rich sup { font-size: .72em; line-height: 0; }
+/* Drawings in answers: text-art lines up; SVG pictures on a white card */
+.aic-rich .aif-pre { margin: 6px 0; padding: 8px 10px; overflow-x: auto; background: var(--surface); border-radius: 8px;
+  font: 12.5px/1.35 ui-monospace, "Cascadia Mono", Consolas, monospace; white-space: pre; tab-size: 4; }
+.aic-rich .aif-svg { margin: 8px 0; padding: 8px; background: #fff; border-radius: 10px; border: 1px solid var(--border); text-align: center; }
+.aic-rich .aif-svg img { max-width: 100%; height: auto; max-height: 360px; }

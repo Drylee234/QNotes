@@ -98,9 +98,34 @@ globalThis.LnAiFormat = (() => {
   // the Markdown pass can't touch it; it goes back in at the end.
   const MATH = /\\\[([\s\S]+?)\\\]|\$\$([\s\S]+?)\$\$|\\\(([\s\S]+?)\\\)|\$(?=\S)([^$\n]*?[\\^_][^$\n]*?)(?<=\S)\$/g;
 
+  // Drawings: a ```svg block becomes a real picture (shown as an image, so
+  // nothing in it can run); other ``` blocks and text-art (lines of | + - ─)
+  // keep a fixed-width font so the lines line up.
+  const FENCE = /```([\w-]*)[ \t]*\n([\s\S]*?)```/g;
+  const ARTY = (l) => /[|+│─┌┐└┘├┤┬┴┼╭╮╯╰═║]/.test(l) && (/\S\s{3,}\S/.test(l) || /[-─=]{3,}|^\s*[|│+]/.test(l));
+  function svgImg(code) {
+    const svg = code.trim();
+    if (!/^<svg[\s>]/i.test(svg) || /<script|on\w+\s*=|<foreignObject|href\s*=\s*["']\s*(javascript|https?:)/i.test(svg)) return null;
+    const withNs = /xmlns=/.test(svg) ? svg : svg.replace(/^<svg/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+    return `<div class="aif-svg"><img alt="Diagram drawn by the AI" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(withNs)}"></div>`;
+  }
   function render(text) {
     const parts = [];
-    let src = String(text ?? "").replace(MATH, (all, d1, d2, i1, i2) => {
+    const pre = (code) => `<pre class="aif-pre">${esc(code.replace(/\s+$/, ""))}</pre>`;
+    let raw = String(text ?? "").replace(FENCE, (all, lang, code) => {
+      parts.push((/svg|xml|html/i.test(lang) || /^\s*<svg/i.test(code)) && svgImg(code) || pre(code));
+      return `\n\u0001${parts.length - 1}\u0001\n`;
+    });
+    // Unfenced text-art: 3+ lines in a row that look like a drawing.
+    const lines = raw.split("\n"), kept = [];
+    for (let i = 0; i < lines.length;) {
+      let j = i;
+      while (j < lines.length && ARTY(lines[j]) && !lines[j].includes("\u0001")) j++;
+      if (j - i >= 3) { parts.push(pre(lines.slice(i, j).join("\n"))); kept.push(`\u0001${parts.length - 1}\u0001`); i = j; }
+      else { kept.push(lines[i]); i++; }
+    }
+    raw = kept.join("\n");
+    let src = raw.replace(MATH, (all, d1, d2, i1, i2) => {
       const block = d1 != null || d2 != null;
       parts.push(block ? `<div class="mblock">${math((d1 ?? d2).trim(), true)}</div>` : `<span class="minline">${math((i1 ?? i2).trim(), true)}</span>`);
       return `\u0001${parts.length - 1}\u0001`;
@@ -138,6 +163,7 @@ globalThis.LnAiFormat = (() => {
   // Readable plain text (Copy, Keep as note).
   function plain(text) {
     return String(text ?? "")
+      .replace(FENCE, (all, lang, code) => (/^\s*<svg/i.test(code) ? "[diagram]" : code.replace(/\s+$/, "")))
       .replace(MATH, (all, d1, d2, i1, i2) => math((d1 ?? d2 ?? i1 ?? i2).trim(), false))
       .replace(/^\s*#{1,6}\s+/gm, "")
       .replace(/^\s*(-{3,}|\*{3,}|_{3,})\s*$/gm, "")

@@ -261,6 +261,9 @@ Today a topic reads like a pile of highlights. The parts that already feel like 
 - ✅ (2026-12-01) **AI maths readable** (owner pasted an answer full of `\frac{v_1}{R_{\text{eq}}}`, `\[ \]`, `###`, `**`): answers render LaTeX as stacked fractions / sub- and superscripts / symbols, Markdown as headings, bullets and lines (`shared/ai-format.js`); Copy and Keep as note get the readable plain version; the AI is also told to write maths as plain text. Answers got room on the right edge.
   **Why:** raw LaTeX is unreadable in a study app.
 
+- ✅ (2026-12-01) **Diagrams in AI answers** (owner screenshot of a text-drawn circuit, "cant we do better"): the AI is told to draw circuits/graphs as a small SVG in a ```svg block → shown as a real picture (as an image, so nothing in it runs; scripts/links refused). Text drawings it still sends (lines of | + - ─) keep a fixed-width font so they line up.
+  **Why:** text-drawn circuits in a normal font are unreadable. Picture quality depends on the model (gpt-oss draws simple ones); watch real answers.
+
 ## 7. Learning / onboarding
 - ✅ How to use page, ? key, tour.
 - ✅ **Test bench** (2026-11-27): `node tools/make-test-bench.js <dir>` builds the real extension pages + a stand-in for Chrome's APIs (`tools/test-bench/`) as one web page: lecture page with the highlighter on the left, side panel on the right, All notes, pretend AI. For trying changes without reloading the extension. No PDF/slides/Word readers.
