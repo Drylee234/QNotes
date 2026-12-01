@@ -264,6 +264,11 @@ Today a topic reads like a pile of highlights. The parts that already feel like 
 - ✅ (2026-12-01) **Diagrams in AI answers** (owner screenshot of a text-drawn circuit, "cant we do better"): the AI is told to draw circuits/graphs as a small SVG in a ```svg block → shown as a real picture (as an image, so nothing in it runs; scripts/links refused). Text drawings it still sends (lines of | + - ─) keep a fixed-width font so they line up.
   **Why:** text-drawn circuits in a normal font are unreadable. Picture quality depends on the model (gpt-oss draws simple ones); watch real answers.
 
+- 🐞 **AI read a 2 as a 3** (owner, 2026-12-01). Not checked yet: either the document's text layer has a wrong digit (scanned PDF / odd font → check what `lnDocPages` holds for that page), or the model misread. Ask the owner which document/page.
+  **Why:** a wrong number in maths = a wrong answer; trust in the AI drops.
+- 💡 **Show which model answered each message, and let me switch it** (owner, 2026-12-01): a small grey label under each answer ("gpt-oss-120b · Groq" / "via your server"), and a model picker (e.g. in the chat header or the + menu) to change it for the next question. The server already returns `model`; the extension knows the provider.
+  **Why:** when an answer is wrong (2 read as 3), you want to know who answered and try a stronger model.
+
 ## 7. Learning / onboarding
 - ✅ How to use page, ? key, tour.
 - ✅ **Test bench** (2026-11-27): `node tools/make-test-bench.js <dir>` builds the real extension pages + a stand-in for Chrome's APIs (`tools/test-bench/`) as one web page: lecture page with the highlighter on the left, side panel on the right, All notes, pretend AI. For trying changes without reloading the extension. No PDF/slides/Word readers.
