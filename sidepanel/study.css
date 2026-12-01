@@ -489,3 +489,21 @@ body.is-reordering, body.is-reordering * { cursor: grabbing !important; user-sel
 :root:not(.ln-old-look) .note--page .hl-mark { background: none; padding: 0; }
 /* The count line under the title repeats the picker and the footer. */
 :root:not(.ln-old-look) #page-subtitle { display: none; }
+
+/* ── Custom background on the Study page (shared/bg.js) ──
+   Only on Study; Home and AI keep the plain look. Notes sit on a readable card. */
+.bg-layer { position: fixed; inset: 0; z-index: -1; pointer-events: none; display: none; }
+html.has-bg body:has(#study-view.visible) .bg-layer { display: block; }
+html.has-bg body:has(#study-view.visible) { background: transparent; }
+html.has-bg body:has(#study-view.visible) :is(#header, #study-dock) {
+  background: color-mix(in srgb, var(--bg) 85%, transparent);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+}
+html.has-bg #study-view.visible {
+  padding: 10px 12px 14px; border-radius: 14px;
+  background: color-mix(in srgb, var(--bg) 90%, transparent);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  box-shadow: 0 4px 24px rgba(0,0,0,.12);
+}
+@media (min-width: 900px) { html.has-bg #study-view.visible { max-width: 860px; margin: 20px auto; padding: 18px 26px 24px; } }
+#study-picker .bg-open-btn { margin-left: auto; }

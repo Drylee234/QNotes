@@ -274,3 +274,4 @@ Not built; ideas with their Why. ✔ = ChatGPT was right, ✘ = wrong about the 
 - 💡 **Direct sharing by username** (owner's original plan) → later **light social features** (classmates, study groups). **Why:** students share notes with coursemates; usernames make that personal without public links. Keep social restricted (no public feeds or discovery), see section 8.
 
 - ✅ Web app: custom background (Menu ⋯ → Background…): 12 built-in looks, your own 2-colour gradient with angle, or your own picture (with blur). Saved per device. **Why:** owner wanted the web app to feel personal.
+- ✅ Extension Study page: same Background picker (picture icon next to Course › Topic). Shows only on Study; Home/AI stay plain. **Why:** owner wanted it there too.

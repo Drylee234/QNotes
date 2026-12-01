@@ -1,6 +1,11 @@
-/* Q-notes web app: custom background (built-in presets, your own gradient, or your own picture).
-   Saved per device in localStorage; notes stay on a readable card over it. */
+/* Q-notes: custom background (built-in presets, your own gradient, or your own picture).
+   Used by the web app (server/static/bg.js, a copy) and the extension's Study page
+   (shared/bg.js). Keep the two copies the same.
+   Saved per device in localStorage; the page's own CSS keeps notes on a readable card.
+   Where the button goes: <script src="bg.js" data-mount="#some-el"> puts a button in
+   that element; with no data-mount it adds "Background…" to the web app's ⋯ menu. */
 (() => {
+  const MOUNT = document.currentScript && document.currentScript.dataset.mount;
   const KEY = "qn-bg";
   const PRESETS = [
     { id: "none", name: "None", css: "" },
@@ -58,18 +63,18 @@
   sheet.className = "bg-sheet"; sheet.hidden = true;
   sheet.setAttribute("role", "dialog"); sheet.setAttribute("aria-label", "Background");
   sheet.innerHTML = `
-    <div class="bg-head"><strong>Background</strong><button type="button" class="sel-x bg-close" aria-label="Close">✕</button></div>
-    <div class="section-title">Built-in</div>
+    <div class="bg-head"><strong>Background</strong><button type="button" class="bg-close" aria-label="Close">✕</button></div>
+    <div class="bg-title">Built-in</div>
     <div class="bg-grid"></div>
-    <div class="section-title">Your gradient</div>
+    <div class="bg-title">Your gradient</div>
     <div class="bg-grad">
       <label>From <input type="color" class="g-from" value="#4f46e5"></label>
       <label>To <input type="color" class="g-to" value="#ec4899"></label>
       <label class="g-ang-l">Angle <input type="range" class="g-ang" min="0" max="360" step="5" value="135"><span class="g-ang-v">135°</span></label>
       <div class="bg-prev"></div>
-      <button type="button" class="ai-go g-use">Use gradient</button>
+      <button type="button" class="bg-btn g-use">Use gradient</button>
     </div>
-    <div class="section-title">Your picture</div>
+    <div class="bg-title">Your picture</div>
     <div class="bg-img">
       <label class="bg-pick">Choose a picture…<input type="file" accept="image/*" hidden></label>
       <label class="g-ang-l">Blur <input type="range" class="i-blur" min="0" max="20" value="0"><span class="i-blur-v">0px</span></label>
@@ -123,8 +128,17 @@
   $s(".bg-close").addEventListener("click", () => { sheet.hidden = true; });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") sheet.hidden = true; });
 
-  // Menu entry
-  const menu = document.getElementById("menu");
+  // Where the button lives
+  const mountEl = MOUNT && document.querySelector(MOUNT);
+  if (mountEl) {
+    const b = document.createElement("button");
+    b.type = "button"; b.id = "bg-open"; b.className = "bg-open-btn";
+    b.title = "Background"; b.setAttribute("aria-label", "Background");
+    b.innerHTML = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M2.5 11l3.5-3.5 3 3 2-2 2.5 2.5"/><circle cx="10.5" cy="5.5" r="1"/></svg>';
+    mountEl.append(b);
+    b.addEventListener("click", (e) => { e.stopPropagation(); open(); });
+  }
+  const menu = !MOUNT && document.getElementById("menu");
   if (menu) {
     const b = document.createElement("button");
     b.type = "button"; b.id = "bg-open"; b.textContent = "Background…";
