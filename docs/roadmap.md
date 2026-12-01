@@ -253,6 +253,11 @@ Today a topic reads like a pile of highlights. The parts that already feel like 
 - ✅ **Done 2026-11-28 (see 2. UX "Works in Microsoft Edge"; tested with an Edge user-agent, not real Edge).** Was: 💡 **Edge users** (owner, 2026-11-28). **Why:** some classmates use Edge. Edge runs the same extension (Load unpacked works there too); needs a test of the side panel and the PDF prompt in Edge. Best route later: publish once on the Chrome Web Store ($5), which Edge can install from; Edge Add-ons is free but slower to review. Store IDs differ from the unpacked one, so notes need moving (sync/export) when switching.
 - 💡 **PDF editing** (owner, 2026-11-28). **Why:** asked how it would fit. Chrome and Edge's own viewers now draw/highlight/save; what Q-notes adds is notes organised by course. Fits: drawing/typed comments kept as notes on the page, plus "Download an annotated copy". Avoid: saving into the original file, form filling, a full editor.
 
+- 💡 **AI tab: plain question by default, attach with +** (owner, 2026-12-01): don't always attach something (selection / document) to a question; send it plain, and a **+** button adds the selection, the page or the document only when wanted.
+  **Why:** the auto-attached context gets in the way of simple questions.
+- 💡 **AI tab redesign, like ChatGPT / Claude's own side panels** (owner: "obviously vibe coded"): a clean chat look, half-open panel, answers written straight on the page (**no box around the AI's answer**), input at the bottom with the + for attachments. ⚠️ Show image options first.
+  **Why:** the current AI tab looks unfinished next to the tools the owner uses daily.
+
 ## 7. Learning / onboarding
 - ✅ How to use page, ? key, tour.
 - ✅ **Test bench** (2026-11-27): `node tools/make-test-bench.js <dir>` builds the real extension pages + a stand-in for Chrome's APIs (`tools/test-bench/`) as one web page: lecture page with the highlighter on the left, side panel on the right, All notes, pretend AI. For trying changes without reloading the extension. No PDF/slides/Word readers.
