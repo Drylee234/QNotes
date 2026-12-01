@@ -272,3 +272,5 @@ Not built; ideas with their Why. ✔ = ChatGPT was right, ✘ = wrong about the 
 ## 9. Accounts → people (owner, 2026-11-29)
 - 🔨 **Every account has a username AND an email** (being built 2026-11-29). **Why:** the login box says "Email or username", password resets need an email, and direct sharing needs a username.
 - 💡 **Direct sharing by username** (owner's original plan) → later **light social features** (classmates, study groups). **Why:** students share notes with coursemates; usernames make that personal without public links. Keep social restricted (no public feeds or discovery), see section 8.
+
+- ✅ Web app: custom background (Menu ⋯ → Background…): 12 built-in looks, your own 2-colour gradient with angle, or your own picture (with blur). Saved per device. **Why:** owner wanted the web app to feel personal.
