@@ -124,3 +124,17 @@
   font: 12.5px/1.35 ui-monospace, "Cascadia Mono", Consolas, monospace; white-space: pre; tab-size: 4; }
 .aic-rich .aif-svg { margin: 8px 0; padding: 8px; background: #fff; border-radius: 10px; border: 1px solid var(--border); text-align: center; }
 .aic-rich .aif-svg img { max-width: 100%; height: auto; max-height: 360px; }
+
+/* The model picker (next to +) */
+.aic-tools { gap: 6px; }
+.aic-tools .aic-send { margin-left: auto; }
+.aic-model { border: 0; background: transparent; color: var(--sec); font: inherit; font-size: 11.5px; padding: 4px 8px; border-radius: 8px; cursor: pointer; max-width: 55%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aic-model:hover, .aic-model[aria-expanded="true"] { background: var(--hover); color: var(--pri); }
+.aic-model.on { color: var(--accent); }
+.aic-model-menu { left: auto; right: 0; max-height: 60vh; overflow-y: auto; }
+.aic-model-menu .aic-menu-label { margin-top: 4px; }
+.aic-ms { margin-left: auto; font-size: 10.5px; color: var(--sec); font-weight: 400; }
+.aic-model-menu .aic-mi { width: 14px; }
+.aic-warn { margin-top: 6px; font-size: 11.5px; color: #92400e; background: #fef3c7; border-radius: 6px; padding: 3px 8px; display: inline-block; }
+:root[data-theme="dark"] .aic-warn { color: #fde68a; background: #3b2f12; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .aic-warn { color: #fde68a; background: #3b2f12; } }

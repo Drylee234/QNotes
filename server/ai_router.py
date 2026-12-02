@@ -217,6 +217,10 @@ class Router:
                 routes.append(Route(prov, model or "default", 1, 30, 1000, old_key, "openai", base, None))
         return routes
 
+    def catalog(self):
+        """The models a student can choose from (names only, nothing secret)."""
+        return [{"id": r.name, "model": r.model, "service": r.service, "tier": r.tier} for r in self.routes]
+
     def services(self):
         return sorted({r.service for r in self.routes})
 
@@ -240,8 +244,29 @@ class Router:
         self.minute[r.name] = recent
         return len(recent) < r.rpm
 
-    def _pick(self, tried):
+    def _unusable(self, prefer):
+        """Why a chosen model can't be used right now, or None if it can."""
         now = time.time()
+        r = next((x for x in self.routes if x.name == prefer), None)
+        if r is None:
+            return "it isn't on the server any more"
+        if self._ok_now(r, now):
+            return None
+        why = self.why.get(r.name) or self.why.get(f"svc:{r.service}")
+        if self.rest.get(r.name, 0) > now or self.rest.get(f"svc:{r.service}", 0) > now:
+            return {"used up": "its allowance is used up for now", "model not found": "it doesn't exist any more",
+                    "key refused": "its key was refused", "blocked": "its service blocked the server"}.get(why, "it had a problem a moment ago")
+        if self._count(r) >= self._limit_of(r):
+            return "today's allowance for it is used up"
+        return "it has had too many questions this minute"
+
+    def _pick(self, tried, prefer=None):
+        now = time.time()
+        # A model the student chose: use it if it has room; else carry on as usual.
+        if prefer:
+            for r in self.routes:
+                if r.name == prefer and r.name not in tried and self._ok_now(r, now):
+                    return r
         free = [r for r in self.routes if r.name not in tried and self._ok_now(r, now)]
         if not free:
             return None
@@ -272,7 +297,7 @@ class Router:
             self.users[user_key] = self.users.get(user_key, 0) + 1
 
     # ── asking ──
-    def ask(self, system, prompt, max_tokens, user_key=None, opener=None):
+    def ask(self, system, prompt, max_tokens, user_key=None, opener=None, prefer=None):
         """→ (True, {text, model, provider}) or (False, (code, reason, status, upstream))."""
         opener = opener or urllib.request.urlopen
         if not self.routes:
@@ -281,10 +306,15 @@ class Router:
             return False, ("AI_DAILY_CAP", f"You've used today's {self.cap} AI questions. They come back at midnight (UTC). The offline helpers still work.", 429, None)
         start = time.time()
         tried, last = set(), None
+        wanted_why = None   # why the model the student picked wasn't the one used
+        if prefer:
+            with self.lock:
+                self._roll()
+                wanted_why = self._unusable(prefer)
         while len(tried) < MAX_TRIES and time.time() - start < TOTAL_SECONDS - 3:
             with self.lock:
                 self._roll()
-                r = self._pick(tried)
+                r = self._pick(tried, prefer)
                 if r is None:
                     break
                 self._note_use(r)
@@ -294,8 +324,15 @@ class Router:
             if ok:
                 with self.lock:
                     self._count_user(user_key)
-                return True, {"text": out, "model": r.model, "provider": r.service}
+                res = {"text": out, "model": r.model, "provider": r.service}
+                if prefer and r.name != prefer and wanted_why:
+                    res["wanted"], res["wanted_why"] = prefer, wanted_why
+                return True, res
             code, reason, status, upstream, rest = out
+            if prefer and r.name == prefer:
+                wanted_why = {"AI_RATE_LIMIT": "its allowance is used up", "AI_MODEL_NOT_FOUND": "it doesn't exist any more",
+                              "AI_TIMEOUT": "it took too long", "AI_KEY_REFUSED": "its key was refused",
+                              "AI_BLOCKED": "its service blocked the server"}.get(code, "it had a problem")
             last = (code, reason, status, upstream)
             with self.lock:
                 if rest:

@@ -226,7 +226,8 @@ async function ask(cfg, { system, prompt, maxTokens }) {
     const usedModel = String(data?.model || (viaServer ? "" : cfg.model) || "");
     const usedService = String(data?.provider || (viaServer ? "" : cfg.provider) || "");
     await setState({ lastOkAt: Date.now(), lastError: "", provider: cfg.provider, model: cfg.model });
-    return { ok: true, text, ms: Date.now() - started, model: cfg.model, usedModel, usedService };
+    return { ok: true, text, ms: Date.now() - started, model: cfg.model, usedModel, usedService,
+      ...(data?.wanted_why ? { wanted: String(data.wanted || ""), wantedWhy: String(data.wanted_why) } : {}) };
   } catch (err) {
     // Say which address couldn't be reached and why, as far as the browser tells us.
     let host = "";
@@ -394,6 +395,7 @@ export async function handleAiChat(m) {
   if (ctx.length > 240000) return { ok: false, reason: "That document is too long to send in one go. Use Page instead." };
 
   const cfg = await config();
+  if (AI.get(cfg.provider).needsServer && m.prefer) cfg.prefer = String(m.prefer);   // a model picked in the chat
   const offlineOn = await offlineHelpers();
   const aiReady = cfg.on && !!cfg.key;
   const task = m.scope === "notes" ? "ask" : "askDoc";
@@ -442,6 +444,18 @@ async function offline(task, text, extra, note, why) {
   }
   const out = offlineJob(task, text, extra, corpus);
   return out.ok ? { ...out, offline: true, note: [note, why].filter(Boolean).join(" ") } : { ...out, offline: true };
+}
+
+// AI_MODELS → { ok, models: [{ id, model, service, tier }] } for the chat's picker.
+// Only the Q-notes server routes between models; with your own key there's one.
+export async function handleAiModels() {
+  const cfg = await config();
+  if (!AI.get(cfg.provider).needsServer || !cfg.base || !cfg.key) return { ok: true, models: [] };
+  try {
+    const res = await fetch(`${cfg.base}/api/ai/models`, { headers: { Authorization: `Bearer ${cfg.key}` } });
+    const data = await res.json().catch(() => ({}));
+    return res.ok && Array.isArray(data.models) ? { ok: true, models: data.models } : { ok: true, models: [] };
+  } catch (_) { return { ok: true, models: [] }; }
 }
 
 // So a page can grey out its AI buttons without doing a request. With the

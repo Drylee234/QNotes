@@ -112,7 +112,7 @@ globalThis.LazyAIProviders = (() => {
 
   // Build the request: { url, headers, body }. One place, so a fix to a
   // service's quirks is a fix everywhere.
-  function buildRequest(id, { base, key, model, system, prompt, maxTokens = 2000 }) {
+  function buildRequest(id, { base, key, model, system, prompt, maxTokens = 2000, prefer }) {
     const p = get(id);
     const root = String(base || p.base || "").trim().replace(/\/+$/, "");
     const name = String(model || p.defaultModel || "").trim();
@@ -135,7 +135,7 @@ globalThis.LazyAIProviders = (() => {
       return {
         url: `${root}/api/ai`,
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-        body: { system: system || "", prompt, max_tokens: maxTokens }
+        body: { system: system || "", prompt, max_tokens: maxTokens, ...(prefer ? { prefer } : {}) }
       };
     }
 
@@ -191,7 +191,7 @@ globalThis.LazyAIProviders = (() => {
       return {
         url: `${root}/api/ai`,
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-        body: { system: system || "", prompt, max_tokens: maxTokens }
+        body: { system: system || "", prompt, max_tokens: maxTokens, ...(prefer ? { prefer } : {}) }
       };
     }
 

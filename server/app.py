@@ -1251,6 +1251,14 @@ def ai_status():
                    base=AI_BASE or service.get("base", ""), routing=AI_ROUTER.status(detail=True))
 
 
+@app.get("/api/ai/models")
+def ai_models():
+    """The models the chat's picker offers (model and service names only)."""
+    if not authorized():
+        return ai_fail("SYNC_KEY_WRONG", "Your server refused the sync key (LAZYNOTES_KEY).", 401)
+    return jsonify(ok=True, models=AI_ROUTER.catalog())
+
+
 @app.post("/api/ai")
 def ask_ai():
     """Relay one question to the AI service, adding our own AI key.
@@ -1274,8 +1282,9 @@ def ask_ai():
     except (TypeError, ValueError):
         max_tokens = 1000
 
+    prefer = str(body.get("prefer") or "").strip()[:160] or None   # "service:model" chosen in the chat, else auto
     w = who()
-    ok, out = AI_ROUTER.ask(system, prompt, max_tokens, user_key=None if w == OWNER else w)
+    ok, out = AI_ROUTER.ask(system, prompt, max_tokens, user_key=None if w == OWNER else w, prefer=prefer)
     if not ok:
         return ai_fail(*out)
     # No prompt, no key, no note text is stored or logged here.

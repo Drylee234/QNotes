@@ -36,7 +36,7 @@ globalThis.LazyAIChat = (() => {
   };
 
   function mount(container, { onKeep } = {}) {
-    let threads = {}, openId = null, scope = "none", group = "course", now = null, busy = false, showModel = true;
+    let threads = {}, openId = null, scope = "none", group = "course", now = null, busy = false, showModel = true, picker = true, prefer = "", models = [];
     container.classList.add("ln-ai-chat");
     container.innerHTML = `
       <div class="aic-head">
@@ -71,11 +71,13 @@ globalThis.LazyAIChat = (() => {
           <button type="button" role="menuitem" data-job="mnemonic" title="Memory aids: acronyms, catchy sentences, little images"><span class="aic-mi">✦</span><span class="aic-mt">Mnemonics</span></button>
           <button type="button" role="menuitem" data-job="topics" class="aic-doc-only" title="The separate topics in this document, with their pages"><span class="aic-mi">≡</span><span class="aic-mt">Find topics</span></button>
         </div>
+        <div class="aic-menu aic-model-menu" role="menu" hidden></div>
         <div class="aic-box">
           <div class="aic-chips"></div>
           <textarea class="aic-input" rows="1" placeholder="Ask anything" aria-label="Message"></textarea>
           <div class="aic-tools">
             <button type="button" class="aic-plus" aria-haspopup="menu" aria-expanded="false" title="Add the document, a page or your notes · quick jobs" aria-label="Add">+</button>
+            <button type="button" class="aic-model" aria-haspopup="menu" aria-expanded="false" hidden title="Which AI answers the next question"><span class="aic-model-t">Auto</span> ▾</button>
             <button type="submit" class="aic-send" title="Send (Enter)" aria-label="Send"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 16V4M5 9l5-5 5 5"/></svg></button>
           </div>
         </div>
@@ -125,6 +127,49 @@ globalThis.LazyAIChat = (() => {
       plus.setAttribute("aria-expanded", String(on));
       if (on) menu.querySelector("button:not(:disabled):not([hidden])")?.focus();
     }
+
+    // ── which AI answers (Settings › AI help › lnAiPicker; only through the Q-notes server) ──
+    const modelBtn = $(".aic-model"), modelMenu = $(".aic-model-menu");
+    const short = (m) => m.model.replace(/^.*\//, "").replace(/^@cf\//, "");
+    function drawPicker() {
+      const known = prefer && models.some((m) => m.id === prefer);
+      if (prefer && models.length && !known) prefer = "";   // that model is gone from the server
+      modelBtn.hidden = !picker || !models.length;
+      const cur = models.find((m) => m.id === prefer);
+      modelBtn.querySelector(".aic-model-t").textContent = cur ? short(cur) : "Auto";
+      modelBtn.classList.toggle("on", !!cur);
+      modelMenu.replaceChildren();
+      const item = (id, label, sub) => {
+        const b = el("button", prefer === id ? "on" : null); b.type = "button"; b.setAttribute("role", "menuitemradio"); b.setAttribute("aria-checked", String(prefer === id));
+        b.append(el("span", "aic-mi", prefer === id ? "✓" : ""), el("span", "aic-mt", label));
+        if (sub) b.append(el("span", "aic-ms", sub));
+        b.addEventListener("click", () => { prefer = id; try { chrome.storage.local.set({ lnAiPrefer: id }); } catch (_) {} showModelMenu(false); drawPicker(); input.focus(); });
+        modelMenu.append(b);
+      };
+      modelMenu.append(el("div", "aic-menu-label", "Which AI answers"));
+      item("", "Auto", "best one with room left");
+      const byService = new Map();
+      models.forEach((m) => { if (!byService.has(m.service)) byService.set(m.service, []); byService.get(m.service).push(m); });
+      byService.forEach((ms, svc) => {
+        modelMenu.append(el("div", "aic-menu-label", SERVICE_NAMES[svc] || svc));
+        ms.forEach((m) => item(m.id, short(m), m.tier === 1 ? "strongest" : m.tier === 3 ? "quick, light" : ""));
+      });
+    }
+    function showModelMenu(on) {
+      modelMenu.hidden = !on;
+      modelBtn.setAttribute("aria-expanded", String(on));
+      if (on) (modelMenu.querySelector("button.on") || modelMenu.querySelector("button"))?.focus();
+    }
+    modelBtn.addEventListener("click", () => showModelMenu(modelMenu.hidden));
+    modelMenu.addEventListener("keydown", (e) => {
+      const items = [...modelMenu.querySelectorAll("button")];
+      const i = items.indexOf(document.activeElement);
+      if (e.key === "ArrowDown") { e.preventDefault(); items[(i + 1) % items.length]?.focus(); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); items[(i - 1 + items.length) % items.length]?.focus(); }
+      else if (e.key === "Escape") { e.preventDefault(); showModelMenu(false); input.focus(); }
+    });
+    document.addEventListener("pointerdown", (e) => { if (!modelMenu.hidden && !modelMenu.contains(e.target) && !modelBtn.contains(e.target)) showModelMenu(false); }, true);
+    const loadModels = async () => { const r = await send({ type: "AI_MODELS" }); models = r?.ok ? r.models || [] : []; drawPicker(); };
 
     // ── drawing ──
     function drawThread() {
@@ -181,6 +226,12 @@ globalThis.LazyAIChat = (() => {
             if (ok) { m.kept = true; save(); keep.textContent = "Kept ✓"; } else { keep.disabled = false; keep.textContent = "Not saved: pick a topic"; }
           });
           acts.append(keep);
+        }
+        // The model you picked couldn't answer (limit, gone…): say so, whatever the label setting.
+        if (m.wantedWhy) {
+          const pick = (m.wanted || "").replace(/^[^:]*:/, "").replace(/^.*\//, "");
+          const n = el("div", "aic-warn", `${pick || "The AI you picked"} couldn't answer (${m.wantedWhy}), so ${(m.model || "").replace(/^.*\//, "") || "another AI"} did.`);
+          b.append(n);
         }
         // Which AI answered (Settings › AI help › lnAiShowModel, on by default).
         if (showModel && m.model && !m.offline) {
@@ -259,13 +310,13 @@ globalThis.LazyAIChat = (() => {
       const notes = scope === "notes" ? LazyAIAsk.notesText(now.topic) : "";
       let r;
       if (job === "ask") {
-        r = await send({ type: "AI_CHAT", question, scope, page: now.page, text: notes, history, title: [t.course, t.topic].filter(Boolean).join(" › ") });
+        r = await send({ type: "AI_CHAT", prefer, question, scope, page: now.page, text: notes, history, title: [t.course, t.topic].filter(Boolean).join(" › ") });
       } else {
         const task = job === "topics" ? "topicsDoc" : scope === "notes" ? job : `${job}Doc`;
         r = await send({ type: "AI_RUN", task, text: notes || undefined, scope: scope === "page" ? "page" : "all", page: now.page });
       }
       delete reply.pending;
-      if (r?.ok) { reply.text = r.note ? `${r.text}\n\n(${r.note})` : r.text; reply.offline = !!r.offline; reply.model = r.usedModel || ""; reply.service = r.usedService || ""; }
+      if (r?.ok) { reply.text = r.note ? `${r.text}\n\n(${r.note})` : r.text; reply.offline = !!r.offline; reply.model = r.usedModel || ""; reply.service = r.usedService || ""; reply.wanted = r.wanted || ""; reply.wantedWhy = r.wantedWhy || ""; }
       else { reply.failed = true; reply.text = r?.reason || "That didn't work. Try again."; }
       t.updatedAt = Date.now();
       busy = false;
@@ -297,9 +348,12 @@ globalThis.LazyAIChat = (() => {
     drawer.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); showList(false); input.focus(); } });
     $(".aic-group").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { group = b.dataset.g; try { chrome.storage.local.set({ lnAiGroup: group }); } catch (_) {} drawList(); }));
 
-    chrome.storage.local.get([KEY, "lnAiGroup", "lnAiAskScope", "lnAiShowModel"], (r) => {
+    chrome.storage.local.get([KEY, "lnAiGroup", "lnAiAskScope", "lnAiShowModel", "lnAiPicker", "lnAiPrefer"], (r) => {
       threads = r?.[KEY] || {};
       showModel = r?.lnAiShowModel !== false;
+      picker = r?.lnAiPicker !== false;
+      prefer = String(r?.lnAiPrefer || "");
+      loadModels();
       group = r?.lnAiGroup || "course";
       // Every visit starts plain: nothing attached until you press +.
       // Open the newest thread about what you're studying now, if any.
@@ -313,6 +367,7 @@ globalThis.LazyAIChat = (() => {
     });
     chrome.storage.onChanged.addListener((c, area) => {
       if (area === "session" && c.lnDocPages) refresh();
+      if (area === "local" && (c.lnAiPicker || c.lnSyncKey || c.lnAiProvider)) { if (c.lnAiPicker) picker = c.lnAiPicker.newValue !== false; loadModels(); }
       if (area === "local" && c.lnAiShowModel) { showModel = c.lnAiShowModel.newValue !== false; drawThread(); }
       if (area === "local" && (c.activeCourse || c.activeTopic || c.lnDocs)) refresh();
       if (area === "local" && c[KEY] && !busy) { threads = c[KEY].newValue || {}; if (!threads[openId]) openId = null; drawThread(); if (!drawer.hidden) drawList(); }
