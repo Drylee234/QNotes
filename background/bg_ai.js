@@ -222,8 +222,11 @@ async function ask(cfg, { system, prompt, maxTokens }) {
       return { ok: false, reason };
     }
 
+    // Through the server the router picks the model: it says which one answered.
+    const usedModel = String(data?.model || (viaServer ? "" : cfg.model) || "");
+    const usedService = String(data?.provider || (viaServer ? "" : cfg.provider) || "");
     await setState({ lastOkAt: Date.now(), lastError: "", provider: cfg.provider, model: cfg.model });
-    return { ok: true, text, ms: Date.now() - started, model: cfg.model };
+    return { ok: true, text, ms: Date.now() - started, model: cfg.model, usedModel, usedService };
   } catch (err) {
     // Say which address couldn't be reached and why, as far as the browser tells us.
     let host = "";

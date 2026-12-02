@@ -259,3 +259,7 @@ seen → cause → what changed (commit) or what's still open.
 - Owner asked the trade-offs of moving the server from Render to Vercel: answered in chat (main blockers: 4.5 MB request limit vs 30 MB sync snapshots, in-memory AI caps/rate limits and the e-mail thread don't suit serverless, needs an outside Postgres). Nothing changed.
 - Owner (follow-up): never nests a list point under another list point; what goes under a point is typed. Both ideas parked. Wanted the next-note indent mainly to outdent before saving.
 
+
+## 2026-12-02 · AI couldn't see a circuit figure; wanted to see which AI answered
+- Owner pasted an AI answer to "problem 13 … Fig. 4.39, find v₅ across the 5 Ω resistor and the power in the 7 Ω resistor". It said it couldn't see the figure and gave a generic nodal-analysis recipe. Whose: ours/the model's limit: the AI only receives the document's text, not pictures, and nothing told it to say "I can't see the figure" up front. Logged in roadmap (AI can't see figures: say so + route images to a vision model); not built beyond that.
+- Owner asked to show which AI answered: built (Settings › AI help › "Show which AI answered", on by default). The model picker is still an idea.

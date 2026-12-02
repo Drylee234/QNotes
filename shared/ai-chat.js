@@ -23,6 +23,8 @@
 globalThis.LazyAIChat = (() => {
   "use strict";
   const KEY = "lnAiThreads", MAX_THREADS = 60, MAX_MSGS = 80;
+  const SERVICE_NAMES = { groq: "Groq", gemini: "Gemini", cerebras: "Cerebras", openrouter: "OpenRouter", mistral: "Mistral",
+    github: "GitHub Models", cloudflare: "Cloudflare", sambanova: "SambaNova", anthropic: "Claude" };
   const send = (msg) => new Promise((resolve) => {
     try { chrome.runtime.sendMessage(msg, (r) => { void chrome.runtime.lastError; resolve(r || { ok: false, reason: "Q-notes didn't answer. Reload the panel." }); }); }
     catch (_) { resolve({ ok: false, reason: "Q-notes didn't answer. Reload the panel." }); }
@@ -34,7 +36,7 @@ globalThis.LazyAIChat = (() => {
   };
 
   function mount(container, { onKeep } = {}) {
-    let threads = {}, openId = null, scope = "none", group = "course", now = null, busy = false;
+    let threads = {}, openId = null, scope = "none", group = "course", now = null, busy = false, showModel = true;
     container.classList.add("ln-ai-chat");
     container.innerHTML = `
       <div class="aic-head">
@@ -180,6 +182,12 @@ globalThis.LazyAIChat = (() => {
           });
           acts.append(keep);
         }
+        // Which AI answered (Settings › AI help › lnAiShowModel, on by default).
+        if (showModel && m.model && !m.offline) {
+          const who = el("span", "aic-who", [m.model.replace(/^.*\//, ""), SERVICE_NAMES[m.service] || m.service].filter(Boolean).join(" · "));
+          who.title = `Answered by ${m.model}${m.service ? ` (${SERVICE_NAMES[m.service] || m.service})` : ""}. If an answer looks wrong, ask again: another model may take it.`;
+          acts.append(who);
+        }
         b.append(acts);
       }
       return b;
@@ -257,7 +265,7 @@ globalThis.LazyAIChat = (() => {
         r = await send({ type: "AI_RUN", task, text: notes || undefined, scope: scope === "page" ? "page" : "all", page: now.page });
       }
       delete reply.pending;
-      if (r?.ok) { reply.text = r.note ? `${r.text}\n\n(${r.note})` : r.text; reply.offline = !!r.offline; }
+      if (r?.ok) { reply.text = r.note ? `${r.text}\n\n(${r.note})` : r.text; reply.offline = !!r.offline; reply.model = r.usedModel || ""; reply.service = r.usedService || ""; }
       else { reply.failed = true; reply.text = r?.reason || "That didn't work. Try again."; }
       t.updatedAt = Date.now();
       busy = false;
@@ -289,8 +297,9 @@ globalThis.LazyAIChat = (() => {
     drawer.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); showList(false); input.focus(); } });
     $(".aic-group").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { group = b.dataset.g; try { chrome.storage.local.set({ lnAiGroup: group }); } catch (_) {} drawList(); }));
 
-    chrome.storage.local.get([KEY, "lnAiGroup", "lnAiAskScope"], (r) => {
+    chrome.storage.local.get([KEY, "lnAiGroup", "lnAiAskScope", "lnAiShowModel"], (r) => {
       threads = r?.[KEY] || {};
+      showModel = r?.lnAiShowModel !== false;
       group = r?.lnAiGroup || "course";
       // Every visit starts plain: nothing attached until you press +.
       // Open the newest thread about what you're studying now, if any.
@@ -304,6 +313,7 @@ globalThis.LazyAIChat = (() => {
     });
     chrome.storage.onChanged.addListener((c, area) => {
       if (area === "session" && c.lnDocPages) refresh();
+      if (area === "local" && c.lnAiShowModel) { showModel = c.lnAiShowModel.newValue !== false; drawThread(); }
       if (area === "local" && (c.activeCourse || c.activeTopic || c.lnDocs)) refresh();
       if (area === "local" && c[KEY] && !busy) { threads = c[KEY].newValue || {}; if (!threads[openId]) openId = null; drawThread(); if (!drawer.hidden) drawList(); }
     });

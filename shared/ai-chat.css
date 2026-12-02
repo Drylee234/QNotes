@@ -56,6 +56,7 @@
 /* Copy / Keep as note: quiet words under the answer, clearer on hover */
 .aic-acts { display: flex; gap: 2px; margin-top: 4px; margin-left: -6px; opacity: .55; transition: opacity .12s; }
 .aic-ai:hover .aic-acts, .aic-acts:focus-within, .aic-ai:last-child .aic-acts { opacity: 1; }
+.aic-who { align-self: center; margin-left: 6px; font-size: 11px; color: var(--sec); opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .aic-acts button { border: 0; background: transparent; color: var(--sec); border-radius: 6px; padding: 2px 7px; font: inherit; font-size: 11.5px; cursor: pointer; }
 .aic-acts button:hover:not(:disabled) { color: var(--pri); background: var(--hover); }
 
