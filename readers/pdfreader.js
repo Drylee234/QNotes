@@ -11,6 +11,7 @@
 // with an optional #page=N.
 
 import * as pdfjsLib from "../lib/pdfjs/pdf.min.mjs";
+import { rawPage } from "../shared/pdf-raw.js";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = "lib/pdfjs/pdf.worker.min.mjs";
 
@@ -1514,6 +1515,16 @@ chrome.storage.onChanged.addListener((changes, area) => {
 // so a figure the text layer can't carry (a circuit, a graph) can be shown to it.
 // Cut from the page's own canvas, shrunk to 1600px wide. Non-async on purpose.
 chrome.runtime.onMessage.addListener((m, _sender, sendResponse) => {
+  // The page as the PDF itself encodes it (writing with places, lines, shapes), as text for the AI.
+  if (m?.type === "LN_PAGE_RAW") {
+    const want = [...new Set((Array.isArray(m.pages) ? m.pages : [m.page]).map((n) => Math.floor(Number(n))).filter((n) => n >= 1))].slice(0, 12);
+    const have = want.filter((n) => pages[n - 1]?.page);
+    if (!have.length) { sendResponse({ ok: false, reason: `Page ${want[0] || "?"} isn't in the reader.` }); return false; }
+    Promise.all(have.map((n) => rawPage(pages[n - 1].page, pdfjsLib.OPS, { rotation, number: n })))
+      .then((texts) => sendResponse({ ok: true, pages: have, text: texts.join("\n\n"), missing: want.filter((n) => !have.includes(n)) }))
+      .catch(() => sendResponse({ ok: false, reason: "Couldn't read the page's own data." }));
+    return true;
+  }
   if (m?.type !== "LN_PAGE_PICTURE") return false;
   const n = Math.max(1, Number(m.page) || 1);
   const pg = pages[n - 1];

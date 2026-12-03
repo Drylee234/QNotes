@@ -167,3 +167,15 @@
 .aic-rich .aif-table th { background: var(--surface); font-weight: 600; }
 .aic-chip-hint { flex-basis: 100%; font-size: 12px; color: var(--sec); padding: 2px 4px; }
 .aic-chip-hint button { border: 0; background: none; padding: 0; font: inherit; color: var(--accent); cursor: pointer; text-decoration: underline; }
+
+/* ── several pages at once (+ › Several pages…) ── */
+.aic-multi { border: 1px solid var(--border); border-radius: 14px; background: var(--bg); padding: 8px 10px; margin: 0 0 6px; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 1px 6px rgba(0, 0, 0, .06); }
+.aic-multi[hidden] { display: none; }
+.aic-multi-l { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted, inherit); }
+.aic-range { flex: 1; min-width: 0; font: inherit; font-size: 14px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: inherit; }
+.aic-multi-b { display: flex; flex-wrap: wrap; gap: 6px; }
+.aic-multi-b button { font: inherit; font-size: 12.5px; padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg); color: inherit; cursor: pointer; }
+.aic-multi-b button:hover:not(:disabled) { border-color: var(--border-strong); }
+.aic-multi-b button:disabled { opacity: .5; cursor: default; }
+.aic-multi-b .aic-multi-x { margin-left: auto; padding: 4px 9px; }
+.aic-multi-note { font-size: 12px; color: var(--muted, inherit); min-height: 1em; }

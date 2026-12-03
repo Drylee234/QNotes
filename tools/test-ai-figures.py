@@ -78,8 +78,20 @@ def ask_server(args, system, prompt, images):
     body = {"system": system, "prompt": prompt, "max_tokens": 2500, **({"images": images} if images else {})}
     req = urllib.request.Request(args.server.rstrip("/") + "/api/ai", data=json.dumps(body).encode(),
                                  headers={"Authorization": f"Bearer {args.key}", "Content-Type": "application/json"})
-    out = json.loads(urllib.request.urlopen(req, timeout=90).read())
+    out = post(req)
     return out["text"], f"{out.get('model')} · {out.get('provider')}"
+
+
+def post(req, tries=5):
+    """Free tiers answer 429 (too fast) and 503 (busy) now and then: wait and retry."""
+    import time
+    for i in range(tries):
+        try:
+            return json.loads(urllib.request.urlopen(req, timeout=120).read())
+        except urllib.error.HTTPError as e:
+            if e.code not in (429, 500, 502, 503, 504) or i == tries - 1:
+                raise
+            time.sleep(6 * (i + 1))
 
 
 def ask_gemini(args, system, prompt, images):
@@ -89,7 +101,7 @@ def ask_gemini(args, system, prompt, images):
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": content}]}
     req = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", data=json.dumps(body).encode(),
                                  headers={"Authorization": f"Bearer {os.environ['GEMINI_KEY']}", "Content-Type": "application/json"})
-    out = json.loads(urllib.request.urlopen(req, timeout=90).read())
+    out = post(req)
     return out["choices"][0]["message"]["content"], model
 
 
@@ -107,7 +119,7 @@ def selftest():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--server"); ap.add_argument("--key"); ap.add_argument("--gemini", action="store_true")
-    ap.add_argument("--model", default="gemini-2.5-flash"); ap.add_argument("--runs", type=int, default=1)
+    ap.add_argument("--model", default="gemini-flash-latest"); ap.add_argument("--runs", type=int, default=1)
     ap.add_argument("--hayt"); ap.add_argument("--selftest", action="store_true")
     args = ap.parse_args()
     if args.selftest:
@@ -130,7 +142,7 @@ def main():
         for run in range(args.runs):
             try:
                 text, who = ask(args, system, wrap(question, 1), [pic])
-            except (urllib.error.URLError, KeyError, ValueError) as e:
+            except (urllib.error.URLError, KeyError, ValueError, TimeoutError) as e:
                 print(f"ERROR {name}: {e}"); total += 1; continue
             ok, miss = score(text, must, forbid)
             total += 1; passed += ok

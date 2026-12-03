@@ -38,7 +38,11 @@ ok, out = r.ask("sys", "q", 300, images=[PIC], opener=fake())
 check("picture → a vision model", ok and out["model"].startswith("gemini"))
 parts = calls[-1][2]["contents"][0]["parts"]
 check("gemini gets inline_data", parts[1]["inline_data"] == {"mime_type": "image/jpeg", "data": "QUJD"})
-check("gemini thinks a little for pictures", calls[-1][2]["generationConfig"]["thinkingConfig"]["thinkingBudget"] == 1024)
+check("newer Gemini (thinks by itself) gets extra room for pictures", "thinkingConfig" not in calls[-1][2]["generationConfig"] and calls[-1][2]["generationConfig"]["maxOutputTokens"] >= 600)
+calls.clear()
+r = ai_router.Router({"GEMINI_KEY": "m", "AI_MODELS_GEMINI": "gemini-2.5-flash", "AI_DAILY_CAP": "0"})
+r.ask("sys", "q", 300, images=[PIC], opener=fake())
+check("Gemini 2.5 thinks a little for pictures", calls[-1][2]["generationConfig"]["thinkingConfig"]["thinkingBudget"] == 1024)
 
 # 2. Groq only: Llama 4 Scout, OpenAI image_url shape.
 calls.clear()
@@ -73,5 +77,17 @@ check("falls through to the next vision model", ok and "llama-4-scout" in out["m
 # 7. AI_VISION_MODELS adds your own.
 r = ai_router.Router({"CEREBRAS_KEY": "c", "AI_VISION_MODELS": "llama-3.3-70b", "AI_DAILY_CAP": "0"})
 check("AI_VISION_MODELS marks a model", [x.model for x in r.routes if x.vision] == ["llama-3.3-70b"])
+
+# 11. Several pages: Llama 4 Scout takes 5 pictures; more go to Gemini, and with Groq alone they're refused clearly.
+calls.clear()
+r = ai_router.Router({"GROQ_KEY": "g", "GEMINI_KEY": "m", "AI_DAILY_CAP": "0"})
+ok, out = r.ask("sys", "q", 300, images=[PIC] * 6, opener=fake())
+check("6 pictures → a route that takes 6 (Gemini)", ok and out["provider"] == "gemini")
+r = ai_router.Router({"GROQ_KEY": "g", "AI_DAILY_CAP": "0"})
+calls.clear()
+ok, out = r.ask("sys", "q", 300, images=[PIC] * 6, opener=fake())
+check("Groq alone: 6 pictures refused, nothing sent", (not ok) and out[0] == "AI_NO_VISION" and not calls)
+ok, out = r.ask("sys", "q", 300, images=[PIC] * 5, opener=fake())
+check("Groq alone: 5 pictures fine", ok)
 
 sys.exit(1 if check.bad else 0)

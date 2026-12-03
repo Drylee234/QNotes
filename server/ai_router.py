@@ -75,10 +75,12 @@ SERVICES = {
     "gemini": {
         "env": "GEMINI_KEY", "shape": "gemini", "base": "https://generativelanguage.googleapis.com/v1beta",
         "models": [
-            ("gemini-2.5-flash", 1, 10, 20),
             ("gemini-flash-latest", 1, 10, 20),
-            ("gemini-2.5-flash-lite", 2, 15, 1000),
+            ("gemini-3.5-flash", 1, 10, 20),
+            ("gemini-2.5-flash", 1, 10, 20),   # retired for new keys (404): the server then skips it for a day
+            ("gemini-3.5-flash-lite", 2, 15, 1000),
             ("gemini-flash-lite-latest", 2, 15, 1000),
+            ("gemini-2.5-flash-lite", 2, 15, 1000),
             ("gemini-2.0-flash", 2, 15, 200),
         ],
     },
@@ -145,13 +147,16 @@ LEGACY = {"groq": "groq", "gemini": "gemini", "openrouter": "openrouter", "anthr
 VISION = {
     "groq:meta-llama/llama-4-scout-17b-16e-instruct",
     "gemini:gemini-2.5-flash", "gemini:gemini-flash-latest", "gemini:gemini-2.5-flash-lite",
+    "gemini:gemini-3.5-flash", "gemini:gemini-3.5-flash-lite",
     "gemini:gemini-flash-lite-latest", "gemini:gemini-2.0-flash",
     "github:openai/gpt-4.1-mini", "github:openai/gpt-4o-mini",
     "mistral:mistral-medium-latest", "mistral:mistral-small-latest",
     "openrouter:mistralai/mistral-small-3.2-24b-instruct:free",
     "anthropic:*",
 }
-MAX_IMAGES = 4
+MAX_IMAGES = 8   # several pages of a book at once
+# Some services take fewer pictures per question than the server allows ("service:model" → most).
+IMAGE_CAP = {"groq:meta-llama/llama-4-scout-17b-16e-instruct": 5}
 IMAGE_TYPES = ("image/png", "image/jpeg", "image/webp", "image/gif")
 MAX_IMAGE_B64 = 7_000_000   # ~5 MB each
 
@@ -266,7 +271,11 @@ class Router:
         self.minute[r.name] = recent
         return len(recent) < r.rpm
 
-    def _unusable(self, prefer, pictures=False):
+    def _sees(self, r, pictures):
+        """Can this route take that many pictures (0 = no pictures: any route)?"""
+        return not pictures or (r.vision and pictures <= IMAGE_CAP.get(r.name, MAX_IMAGES))
+
+    def _unusable(self, prefer, pictures=0):
         """Why a chosen model can't be used right now, or None if it can."""
         now = time.time()
         r = next((x for x in self.routes if x.name == prefer), None)
@@ -274,6 +283,8 @@ class Router:
             return "it isn't on the server any more"
         if pictures and not r.vision:
             return "it can't read pictures"
+        if not self._sees(r, pictures):
+            return f"it takes at most {IMAGE_CAP.get(r.name, MAX_IMAGES)} pictures"
         if self._ok_now(r, now):
             return None
         why = self.why.get(r.name) or self.why.get(f"svc:{r.service}")
@@ -284,14 +295,14 @@ class Router:
             return "today's allowance for it is used up"
         return "it has had too many questions this minute"
 
-    def _pick(self, tried, prefer=None, pictures=False):
+    def _pick(self, tried, prefer=None, pictures=0):
         now = time.time()
         # A model the student chose: use it if it has room; else carry on as usual.
         if prefer:
             for r in self.routes:
-                if r.name == prefer and r.name not in tried and self._ok_now(r, now) and (r.vision or not pictures):
+                if r.name == prefer and r.name not in tried and self._ok_now(r, now) and self._sees(r, pictures):
                     return r
-        free = [r for r in self.routes if r.name not in tried and self._ok_now(r, now) and (r.vision or not pictures)]
+        free = [r for r in self.routes if r.name not in tried and self._ok_now(r, now) and self._sees(r, pictures)]
         if not free:
             return None
         best_tier = min(r.tier for r in free)
@@ -328,6 +339,9 @@ class Router:
         images = images or []
         if images and self.routes and not any(r.vision for r in self.routes):
             return False, ("AI_NO_VISION", "None of this server's AI models can read pictures. Add GEMINI_KEY (or GROQ_KEY with the Llama 4 Scout model) in Render › lazy-notes › Environment, or type the figure's values instead.", 503, None)
+        if images and self.routes and not any(self._sees(r, len(images)) for r in self.routes):
+            most = max(IMAGE_CAP.get(r.name, MAX_IMAGES) for r in self.routes if r.vision)
+            return False, ("AI_NO_VISION", f"None of this server's AI models take {len(images)} pictures at once (the most is {most}). Send fewer pages, or add GEMINI_KEY for more.", 503, None)
         if not self.routes:
             return False, ("NO_AI_KEY", "This server has no AI key: add GROQ_KEY or GEMINI_KEY (or another service's key) in Render › lazy-notes › Environment.", 503, None)
         if self.over_cap(user_key):
@@ -338,11 +352,11 @@ class Router:
         if prefer:
             with self.lock:
                 self._roll()
-                wanted_why = self._unusable(prefer, bool(images))
+                wanted_why = self._unusable(prefer, len(images))
         while len(tried) < MAX_TRIES and time.time() - start < TOTAL_SECONDS - 3:
             with self.lock:
                 self._roll()
-                r = self._pick(tried, prefer, bool(images))
+                r = self._pick(tried, prefer, len(images))
                 if r is None:
                     break
                 self._note_use(r)

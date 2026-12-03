@@ -82,7 +82,7 @@ AI_SERVICES = {
     "groq":       {"shape": "openai",    "base": "https://api.groq.com/openai/v1",
                    "model": "openai/gpt-oss-120b"},
     "gemini":     {"shape": "gemini",    "base": "https://generativelanguage.googleapis.com/v1beta",
-                   "model": "gemini-2.5-flash"},
+                   "model": "gemini-flash-latest"},
     "anthropic":  {"shape": "anthropic", "base": "https://api.anthropic.com/v1",
                    "model": "claude-opus-5-5"},
     "openrouter": {"shape": "openai",    "base": "https://openrouter.ai/api/v1",

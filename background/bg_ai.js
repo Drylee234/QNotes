@@ -285,7 +285,7 @@ export async function handleAiTest(message) {
 // chrome.storage.session.lnDocPages). A "…Doc" job can leave `text` out and
 // name a scope instead, and we fetch it here — one place, so every caller
 // gets the same honest message when a document is too big to hold whole.
-async function documentText({ scope = "all", page = 1 } = {}) {
+async function documentText({ scope = "all", page = 1, list = [] } = {}) {
   let store = null;
   try {
     ({ lnDocPages: store } = await chrome.storage.session.get("lnDocPages"));
@@ -326,6 +326,16 @@ async function documentText({ scope = "all", page = 1 } = {}) {
     note = `This document is too big to send all of it, so this is pages ${from}–${to} of ${total}.`;
   }
 
+  // Several pages the student named (3-5, 8): just those, in order.
+  if (scope === "range") {
+    const want = [...new Set((Array.isArray(list) ? list : []).map((n) => Math.floor(Number(n))).filter((n) => n >= 1))].sort((a, b) => a - b).slice(0, 60);
+    const have = want.filter((n) => n <= pages.length);
+    if (!have.length) return { ok: false, reason: `Those pages aren't in what we could read (${pages.length} of ${total} pages are available).` };
+    const miss = want.filter((n) => n > pages.length);
+    return { ok: true, text: have.map((n) => `[Page ${n}]\n${pages[n - 1]}`).join("\n\n"), title: store.title || "", from: have[0], to: have[have.length - 1], total,
+      note: miss.length ? `Page${miss.length === 1 ? "" : "s"} ${miss.join(", ")} ${miss.length === 1 ? "isn't" : "aren't"} in what we could read, so ${miss.length === 1 ? "it was" : "they were"} left out.` : "" };
+  }
+
   const picked = pages.slice(from - 1, to);
   const text = pages.length > 1
     ? picked.map((t, i) => `[Page ${from + i}]\n${t}`).join("\n\n")
@@ -342,7 +352,7 @@ export async function handleAiRun(message) {
   let note = "";
   let text = String(message.text || "").trim();
   if (!text && /Doc$/.test(message.task)) {
-    const doc = await documentText({ scope: message.scope, page: message.page });
+    const doc = await documentText({ scope: message.scope, page: message.page, list: message.pages });
     if (!doc.ok) return doc;
     text = doc.text;
     note = doc.note;
@@ -378,24 +388,26 @@ export async function handleAiRun(message) {
 }
 
 // ── Chat (the AI view's threads, shared/ai-chat.js) ──────────────────────────
-// AI_CHAT { question, scope: "doc"|"page"|"notes", page?, text? (notes),
+// AI_CHAT { question, scope: "doc"|"page"|"range"|"notes"|"none", page?, pages? (range), text? (notes), raw? (the pages' own data), images? (data URLs),
 //           history: [{ role: "user"|"ai", text }], title? }
 //   → { ok, text, offline?, note? } | { ok: false, reason }
-const CHAT_SYSTEM = "You are a friendly, natural study buddy inside a student's note-taking app. Talk like a helpful classmate who knows the subject well: reply to greetings and small talk normally, keep answers short and clear, and use plain text (short dashed or numbered lists are fine; no markdown headings or tables). Write maths so it reads well as plain text, never LaTeX or $ signs: v1/R, i = 3·i1, x², R_eq, ⇒, Ω. When a picture helps (a circuit, a graph, a cycle, a structure), draw it as a small clean SVG in a ```svg code block (viewBox about 320 wide, black lines stroke-width 2, labels with <text> font-size 14, standard symbols: zigzag resistors, circled sources with arrows, ground symbol), then explain it in words. Never draw with text characters. Use the student's material when it's relevant, and freely add what you know to explain, give examples or fill gaps. Only point out a difference when your knowledge disagrees with their notes. FIGURES: you can only see a figure, circuit, graph or table if a picture of it is attached or its values are written in the text. If the question points at one you can't see (\"Fig. 4.40\", \"the circuit shown\", \"this graph\") say so in your FIRST sentence, say what you'd need (add a picture with + › Picture or Page as picture, or type the components, values and connections), and do NOT invent its components, values, node names or layout, and do not give a generic template as if it were the answer. If a picture IS attached: first write one short line, \"I read:\", listing what you can see (every component and value, the direction of each source arrow, the node or reference marks); say plainly which part is blurry or unreadable instead of guessing; then solve using only what you read, and check the result (units, KCL at a node) before answering. Several figures on one page: answer only the one the student names.";
+const CHAT_SYSTEM = "You are a friendly, natural study buddy inside a student's note-taking app. Talk like a helpful classmate who knows the subject well: reply to greetings and small talk normally, keep answers short and clear, and use plain text (short dashed or numbered lists are fine; no markdown headings or tables). Write maths so it reads well as plain text, never LaTeX or $ signs: v1/R, i = 3·i1, x², R_eq, ⇒, Ω. When a picture helps (a circuit, a graph, a cycle, a structure), draw it as a small clean SVG in a ```svg code block (viewBox about 320 wide, black lines stroke-width 2, labels with <text> font-size 14, standard symbols: zigzag resistors, circled sources with arrows, ground symbol), then explain it in words. Never draw with text characters. Use the student's material when it's relevant, and freely add what you know to explain, give examples or fill gaps. Only point out a difference when your knowledge disagrees with their notes. FIGURES: you can only see a figure, circuit, graph or table if a picture of it is attached or its values are written in the text. If the question points at one you can't see (\"Fig. 4.40\", \"the circuit shown\", \"this graph\") say so in your FIRST sentence, say what you'd need (add a picture with + › Picture or Page as picture, or type the components, values and connections), and do NOT invent its components, values, node names or layout, and do not give a generic template as if it were the answer. If a picture IS attached: first write one short line, \"I read:\", listing what you can see (every component and value, the direction of each source arrow, the node or reference marks); say plainly which part is blurry or unreadable instead of guessing; then solve using only what you read, and check the result (units, KCL at a node) before answering. Several figures on one page: answer only the one the student names. Do NOT redraw a figure the student sent (they already have it): give the numbers first, and draw an SVG only for something new, such as a redrawn circuit they asked for or a node-voltage setup, after the answer.";
 
 export async function handleAiChat(m) {
   const question = String(m?.question || "").trim();
   if (!question) return { ok: false, reason: "Type a question first." };
   let ctx = String(m.text || "").trim(), note = "";
-  if (m.scope === "doc" || m.scope === "page") {
-    const doc = await documentText({ scope: m.scope === "page" ? "page" : "all", page: m.page });
+  if (m.scope === "doc" || m.scope === "page" || m.scope === "range") {
+    const doc = await documentText({ scope: m.scope === "doc" ? "all" : m.scope, page: m.page, list: m.pages });
     if (!doc.ok) return doc;
     ctx = doc.text;
     note = doc.note;
   }
   // scope "none": a plain question, nothing attached (the + in the box adds things).
   const plain = m.scope === "none";
-  const images = (Array.isArray(m.images) ? m.images : []).filter((u) => /^data:image\/(png|jpeg|webp|gif);base64,/.test(String(u))).slice(0, 4);
+  const images = (Array.isArray(m.images) ? m.images : []).filter((u) => /^data:image\/(png|jpeg|webp|gif);base64,/.test(String(u))).slice(0, 8);
+  // What the PDF itself says is on the page(s): writing with places, lines, shapes (readers/pdfreader.js, shared/pdf-raw.js).
+  const raw = String(m.raw || "").slice(0, 90000);
   if (!ctx && !plain) return { ok: false, reason: m.scope === "notes" ? "That topic has no notes yet." : "Nothing to read." };
   if (ctx.length > 240000) return { ok: false, reason: "That document is too long to send in one go. Use Page instead." };
 
@@ -419,13 +431,30 @@ export async function handleAiChat(m) {
   const prompt = (plain ? (m.title ? `(The student is studying ${m.title}.)\n\n` : "")
     : `For reference, what the student is studying${m.title ? ` (${m.title})` : ""}:\n--- material ---\n${ctx}\n--- end of material ---\n\n`) +
     (history ? `The conversation so far:\n${history}\n\n` : "") +
-    (images.length ? `${images.length === 1 ? "A picture is" : `${images.length} pictures are`} attached to this message (a figure from the student's book or notes). Read it carefully.\n\n` : "") +
+    (images.length ? `${images.length === 1 ? "A picture is" : `${images.length} pictures are`} attached to this message (a figure from the student's book or notes). Read ${images.length === 1 ? "it" : "them"} carefully.\n\n` : "") +
+    (raw ? `The student also sent the raw data of the page${/\nPAGE \d+[^\n]*\n[\s\S]*\nPAGE \d+/.test(`\n${raw}`) ? "s" : ""}: the PDF's own instructions turned into text: every piece of writing with its position, and every line and shape drawn (coordinates in points from the top-left corner). ` +
+      `For a circuit drawn as vectors this IS the figure: labels sit next to the part they name (nearest line or zigzag), wires are the lines, a round curve box with a + and − beside it is a source. ` +
+      `Work out the connections from the coordinates, say what you made of them ("I read:"), and trust its numbers and labels over a blurry picture. If it says the figure is a pasted picture, it holds nothing of it.\n--- raw page data ---\n${raw}\n--- end of raw page data ---\n\n` : "") +
     `Student: ${question}\n\nReply to the student's last message naturally. Their material is there to help when it's relevant; you don't have to stick to it.`;
-  const out = await ask(cfg, { system: CHAT_SYSTEM, prompt, maxTokens: images.length ? 2500 : 1500, images });
+  const out = await ask(cfg, { system: CHAT_SYSTEM, prompt, maxTokens: images.length || raw ? 2500 : 1500, images });
   if (!out.ok && !images.length && offlineOn && /\[(UNREACHABLE|OFFLINE|TIMEOUT|SERVER_WAKING)/.test(out.reason || "")) {
     return offline(task, ctx, question, note, "Couldn't reach the AI, so this is the offline helper (no AI).");
   }
   return note && out.ok ? { ...out, note } : plainWords(out);
+}
+
+// AI_PAGE_RAW { pages: [3, 4, 5] } → { ok, text, pages, missing } | { ok: false, reason }
+// The same pages as the PDF itself encodes them, turned into text (shared/pdf-raw.js).
+export async function handleAiPageRaw(m) {
+  const tabs = await chrome.tabs.query({ url: chrome.runtime.getURL("pdfreader.html") + "*" });
+  if (!tabs.length) return { ok: false, reason: "A page's raw data comes from the PDF reader. Open the PDF there first." };
+  const tab = tabs.sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0))[0];
+  try {
+    const res = await chrome.tabs.sendMessage(tab.id, { type: "LN_PAGE_RAW", pages: m?.pages });
+    return res?.ok ? res : { ok: false, reason: res?.reason || "Couldn't read the page from the reader." };
+  } catch (err) {
+    return { ok: false, reason: "Couldn't reach the reader. Reload the PDF tab and try again." };
+  }
 }
 
 // AI_PAGE_PICTURE { page } → { ok, dataUrl, page } | { ok: false, reason }

@@ -39,9 +39,37 @@ globalThis.LazyAIChat = (() => {
     return s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : new Date(ms).toLocaleDateString();
   };
 
+  const MAX_PICS = 8, MAX_RAW_PAGES = 6;
+  // 3,4,5,8 → "3–5, 8"
+  const rangeText = (list) => {
+    const out = [];
+    for (let i = 0; i < list.length; i++) {
+      let j = i;
+      while (j + 1 < list.length && list[j + 1] === list[j] + 1) j++;
+      out.push(j - i >= 2 ? `${list[i]}–${list[j]}` : list.slice(i, j + 1).join(", "));
+      i = j;
+    }
+    return out.join(", ");
+  };
+  // "3-5, 8" → { list: [3,4,5,8], bad: [] } (only pages 1..max)
+  const parseRange = (str, max) => {
+    const set = new Set(), bad = [];
+    for (const tok of String(str).split(/[,;\s]+/).filter(Boolean)) {
+      const m = /^(\d{1,5})\s*[-–—]\s*(\d{1,5})$/.exec(tok) || /^(\d{1,5})$/.exec(tok);
+      if (!m) { bad.push(tok); continue; }
+      let a = Number(m[1]), b = Number(m[2] ?? m[1]);
+      if (a > b) [a, b] = [b, a];
+      if (a < 1 || a > max) { bad.push(tok); continue; }
+      for (let n = a; n <= Math.min(b, max); n++) set.add(n);
+      if (b > max) bad.push(`${max + 1}–${b}`);
+    }
+    return { list: [...set].sort((x, y) => x - y), bad };
+  };
+
   function mount(container, { onKeep } = {}) {
     let figHint = true, figAsk = false;   // lnAiFigHint; figAsk = the box's words point at a figure nobody has attached
     let pics = [], picNote = "";   // pictures attached: [{ url (sent), thumb (kept in the chat) }]
+    let rangeList = [], raw = null;   // "Several pages": the pages sent as text (scope "range"); the pages' own data { label, text }
     let threads = {}, openId = null, scope = "none", group = "course", now = null, busy = false, showModel = true, picker = true, prefer = "", models = [];
     container.classList.add("ln-ai-chat");
     container.innerHTML = `
@@ -73,6 +101,7 @@ globalThis.LazyAIChat = (() => {
           <button type="button" role="menuitem" data-scope="notes"><span class="aic-mi">✎</span><span class="aic-mt">My notes</span></button>
           <button type="button" role="menuitem" data-pic="file" title="A figure or circuit from your book: a screenshot or photo. You can also paste (Ctrl+V) or drop one on the box."><span class="aic-mi">🖼</span><span class="aic-mt">Picture…</span></button>
           <button type="button" role="menuitem" data-pic="page" title="The page you're on in the PDF reader, as a picture, so the AI can see its figures"><span class="aic-mi">📷</span><span class="aic-mt">This page as picture</span></button>
+          <button type="button" role="menuitem" data-multi title="Send a bunch of pages at once (3-5, 8): as text, as pictures, or as the PDF's own raw data"><span class="aic-mi">⧉</span><span class="aic-mt">Several pages…</span></button>
           <div class="aic-menu-label">Quick</div>
           <button type="button" role="menuitem" data-job="summarise"><span class="aic-mi">Σ</span><span class="aic-mt">Summarise</span></button>
           <button type="button" role="menuitem" data-job="quiz"><span class="aic-mi">?</span><span class="aic-mt">Quiz me</span></button>
@@ -81,6 +110,16 @@ globalThis.LazyAIChat = (() => {
         </div>
         <div class="aic-menu aic-model-menu" role="menu" hidden></div>
         <input type="file" class="aic-file" accept="image/*" multiple hidden>
+        <div class="aic-multi" hidden>
+          <label class="aic-multi-l">Pages <input type="text" class="aic-range" inputmode="numeric" autocomplete="off" aria-label="Which pages, for example 3-5, 8"></label>
+          <div class="aic-multi-b">
+            <button type="button" data-how="text" title="The words of those pages">As text</button>
+            <button type="button" data-how="pics" title="Each page as a picture, figures included (up to 8 pictures)">As pictures</button>
+            <button type="button" data-how="raw" title="What the PDF itself says is on the page: each piece of writing with its place, and every line and shape drawn. For a circuit drawn as vectors this is the circuit itself (up to 6 pages).">As raw data</button>
+            <button type="button" data-how="close" class="aic-multi-x" title="Close" aria-label="Close">×</button>
+          </div>
+          <div class="aic-multi-note" role="status"></div>
+        </div>
         <div class="aic-box">
           <div class="aic-chips"></div>
           <textarea class="aic-input" rows="1" placeholder="Ask anything" aria-label="Message"></textarea>
@@ -105,7 +144,8 @@ globalThis.LazyAIChat = (() => {
     // ── what can be read now (same as the Ask bar) ──
     async function refresh() {
       now = await LazyAIAsk.sources();
-      const can = { doc: !!now.doc, page: !!now.doc, notes: !!now.topic };
+      const can = { doc: !!now.doc, page: !!now.doc, notes: !!now.topic, range: !!now.doc && rangeList.length > 0 };
+      menu.querySelector("[data-multi]").disabled = !now.doc;
       scopeBtns.forEach((b) => {
         const s = b.dataset.scope;
         b.disabled = !can[s];
@@ -123,11 +163,20 @@ globalThis.LazyAIChat = (() => {
       chips.replaceChildren();
       if (scope !== "none") {
         const chip = el("span", "aic-chip");
-        const what = scope === "doc" ? now.doc.title : scope === "page" ? `Page ${now.page} · ${now.doc.title}` : `My notes · ${now.course} › ${now.topicName}`;
-        chip.append(el("span", "aic-chip-i", { doc: "📄", page: "🗐", notes: "✎" }[scope]), el("span", "aic-chip-t", what));
+        const what = scope === "doc" ? now.doc.title : scope === "page" ? `Page ${now.page} · ${now.doc.title}` : scope === "range" ? `Pages ${rangeText(rangeList)} · ${now.doc.title}` : `My notes · ${now.course} › ${now.topicName}`;
+        chip.append(el("span", "aic-chip-i", { doc: "📄", page: "🗐", range: "⧉", notes: "✎" }[scope]), el("span", "aic-chip-t", what));
         chip.title = "Sent with each message in this chat. × to send plain again.";
         const x = el("button", "aic-chip-x", "×"); x.type = "button"; x.title = "Remove (send plain)"; x.setAttribute("aria-label", "Remove attachment");
         x.addEventListener("click", () => { scope = "none"; refresh(); input.focus(); });
+        chip.append(x);
+        chips.append(chip);
+      }
+      if (raw) {
+        const chip = el("span", "aic-chip");
+        chip.append(el("span", "aic-chip-i", "⌗"), el("span", "aic-chip-t", raw.label));
+        chip.title = "The PDF's own data for those pages (writing with places, lines, shapes). Sent with each message in this chat. × to remove.";
+        const x = el("button", "aic-chip-x", "×"); x.type = "button"; x.title = "Remove the raw data"; x.setAttribute("aria-label", "Remove the raw data");
+        x.addEventListener("click", () => { raw = null; refresh(); input.focus(); });
         chip.append(x);
         chips.append(chip);
       }
@@ -149,7 +198,7 @@ globalThis.LazyAIChat = (() => {
         h.append(add); chips.append(h);
       }
       if (picNote) { const n = el("span", "aic-chip-warn", picNote); n.setAttribute("role", "alert"); chips.append(n); }
-      input.placeholder = pics.length ? (pics.length === 1 ? "Ask about the picture" : "Ask about the pictures") : scope === "none" ? "Ask anything" : scope === "notes" ? `Ask about your notes on ${now.topicName}` : scope === "page" ? `Ask about page ${now.page}` : "Ask about this document";
+      input.placeholder = pics.length ? (pics.length === 1 ? "Ask about the picture" : "Ask about the pictures") : scope === "none" ? "Ask anything" : scope === "notes" ? `Ask about your notes on ${now.topicName}` : scope === "page" ? `Ask about page ${now.page}` : scope === "range" ? `Ask about pages ${rangeText(rangeList)}` : raw ? "Ask about the raw data" : "Ask about this document";
     }
 
     function showMenu(on) {
@@ -333,7 +382,7 @@ globalThis.LazyAIChat = (() => {
       if (!list.length) { picNote = "That isn't a picture (PNG, JPEG, WebP or GIF)."; refresh(); return; }
       picNote = "";
       for (const f of list) {
-        if (pics.length >= 4) { picNote = "Up to 4 pictures per message."; break; }
+        if (pics.length >= MAX_PICS) { picNote = `Up to ${MAX_PICS} pictures per message.`; break; }
         try { pics.push({ url: await fitImage(f, 1600, 0.88), thumb: await fitImage(f, 160, 0.6) }); }
         catch (_) { picNote = "Couldn't open that picture."; }
       }
@@ -354,7 +403,7 @@ globalThis.LazyAIChat = (() => {
       showMenu(false);
       if (b.dataset.pic === "file") { fileEl.click(); return; }
       await refresh();
-      if (pics.length >= 4) { picNote = "Up to 4 pictures per message."; refresh(); return; }
+      if (pics.length >= MAX_PICS) { picNote = `Up to ${MAX_PICS} pictures per message.`; refresh(); return; }
       const r = await send({ type: "AI_PAGE_PICTURE", page: now.page });
       if (!r?.ok) { picNote = r?.reason || "Couldn't take a picture of the page."; await refresh(); return; }
       const blob = await (await fetch(r.dataUrl)).blob();
@@ -363,6 +412,70 @@ globalThis.LazyAIChat = (() => {
       await refresh();
       input.focus();
     }));
+
+    // ── several pages at once ──
+    const multi = $(".aic-multi"), rangeIn = $(".aic-range"), multiNote = $(".aic-multi-note");
+    const showMulti = async (on) => {
+      multi.hidden = !on;
+      if (!on) return;
+      await refresh();
+      const total = now.doc?.totalPages || now.doc?.pages?.length || 1;
+      rangeIn.placeholder = `e.g. ${now.page}-${Math.min(total, now.page + 2)}`;
+      if (!rangeIn.value) rangeIn.value = rangeList.length ? rangeText(rangeList) : "";
+      multiNote.textContent = `${total} page${total === 1 ? "" : "s"} in this document.`;
+      rangeIn.focus();
+    };
+    menu.querySelector("[data-multi]").addEventListener("click", () => { showMenu(false); showMulti(true); });
+    multi.querySelectorAll("[data-how]").forEach((b) => b.addEventListener("click", async () => {
+      const how = b.dataset.how;
+      if (how === "close") { showMulti(false); input.focus(); return; }
+      await refresh();
+      if (!now.doc) { multiNote.textContent = "Open a document in the reader first."; return; }
+      const total = now.doc.totalPages || now.doc.pages?.length || 1;
+      const { list, bad } = parseRange(rangeIn.value || String(now.page), total);
+      if (!list.length) { multiNote.textContent = `Type pages from 1 to ${total}, like 3-5, 8.`; rangeIn.focus(); return; }
+      const left = bad.length ? `Left out (not in this document): ${bad.join(", ")}.` : "";
+      if (how === "text") {
+        rangeList = list; scope = "range"; picNote = left;
+        showMulti(false); await refresh(); input.focus();
+        return;
+      }
+      const btns = [...multi.querySelectorAll("button")];
+      btns.forEach((x) => { x.disabled = true; });
+      try {
+        if (how === "raw") {
+          const use = list.slice(0, MAX_RAW_PAGES);
+          multiNote.textContent = "Reading the pages' own data…";
+          const r = await send({ type: "AI_PAGE_RAW", pages: use });
+          if (!r?.ok) { multiNote.textContent = r?.reason || "Couldn't read the pages' own data."; return; }
+          raw = { label: `Raw data · pages ${rangeText(r.pages || use)}`, text: r.text };
+          picNote = [list.length > use.length ? `Raw data is for the first ${MAX_RAW_PAGES} pages only.` : "", left].filter(Boolean).join(" ");
+        } else {
+          const room = MAX_PICS - pics.length;
+          if (room <= 0) { multiNote.textContent = `Up to ${MAX_PICS} pictures per message. Remove one first.`; return; }
+          const use = list.slice(0, room);
+          let done = 0;
+          for (const n of use) {
+            multiNote.textContent = `Taking page ${n} (${done + 1} of ${use.length})…`;
+            const r = await send({ type: "AI_PAGE_PICTURE", page: n });
+            if (!r?.ok) { multiNote.textContent = r?.reason || `Couldn't take a picture of page ${n}.`; break; }
+            const blob = await (await fetch(r.dataUrl)).blob();
+            pics.push({ url: r.dataUrl, thumb: await fitImage(blob, 160, 0.6) });
+            done++;
+            await refresh();
+          }
+          if (!done) return;
+          picNote = [list.length > use.length ? `Only the first ${use.length} of those pages fit (${MAX_PICS} pictures per message).` : "", left].filter(Boolean).join(" ");
+        }
+        multiNote.textContent = "";
+        showMulti(false);
+        await refresh();
+        input.focus();
+      } finally {
+        btns.forEach((x) => { x.disabled = false; });
+      }
+    }));
+    rangeIn.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); multi.querySelector('[data-how="text"]').click(); } if (e.key === "Escape") { showMulti(false); input.focus(); } });
 
     // ── sending ──
     async function ask(question, job = "ask") {
@@ -398,10 +511,10 @@ globalThis.LazyAIChat = (() => {
       const notes = scope === "notes" ? LazyAIAsk.notesText(now.topic) : "";
       let r;
       if (job === "ask") {
-        r = await send({ type: "AI_CHAT", prefer, question, scope, page: now.page, text: notes, history, images: sending.map((p) => p.url), title: [t.course, t.topic].filter(Boolean).join(" › ") });
+        r = await send({ type: "AI_CHAT", prefer, question, scope, page: now.page, text: notes, history, images: sending.map((p) => p.url), pages: scope === "range" ? rangeList : undefined, raw: raw?.text, title: [t.course, t.topic].filter(Boolean).join(" › ") });
       } else {
         const task = job === "topics" ? "topicsDoc" : scope === "notes" ? job : `${job}Doc`;
-        r = await send({ type: "AI_RUN", task, text: notes || undefined, scope: scope === "page" ? "page" : "all", page: now.page });
+        r = await send({ type: "AI_RUN", task, text: notes || undefined, scope: scope === "page" ? "page" : scope === "range" ? "range" : "all", pages: scope === "range" ? rangeList : undefined, page: now.page });
       }
       delete reply.pending;
       if (r?.ok) { reply.text = r.note ? `${r.text}\n\n(${r.note})` : r.text; reply.offline = !!r.offline; reply.model = r.usedModel || ""; reply.service = r.usedService || ""; reply.wanted = r.wanted || ""; reply.wantedWhy = r.wantedWhy || ""; }

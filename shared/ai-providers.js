@@ -27,11 +27,12 @@ globalThis.LazyAIProviders = (() => {
       keyHint: "Free key from Google AI Studio — no card needed.",
       free: "Free, but small: about 5 requests a minute and ~20 a day on Flash (Google cut this in late 2025). Fine for a few notes at a time.",
       models: [
-        ["gemini-2.5-flash", "2.5 Flash — fast, free tier"],
-        ["gemini-2.5-flash-lite", "2.5 Flash-Lite — fastest, roomier limits"],
+        ["gemini-flash-latest", "Flash (newest) — fast, free tier"],
+        ["gemini-3.5-flash-lite", "3.5 Flash-Lite — fastest, roomier limits"],
+        ["gemini-2.5-flash", "2.5 Flash — older keys only"],
         ["gemini-2.5-pro", "2.5 Pro — best, tiniest free limit"]
       ],
-      defaultModel: "gemini-2.5-flash"
+      defaultModel: "gemini-flash-latest"
     },
 
     groq: {
