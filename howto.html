@@ -16,6 +16,15 @@
   table { width: 100%; border-collapse: collapse; }
   td { padding: 6px 8px; border-top: 1px solid var(--border); vertical-align: top; }
   td:first-child { width: 36%; white-space: nowrap; }
+  /* Narrow windows: the keys sit above their description instead of pushing it off-screen. */
+  @media (max-width: 520px) {
+    main { padding: 20px 14px 48px; }
+    table, tbody, tr, td { display: block; width: auto; }
+    tr { border-top: 1px solid var(--border); padding: 6px 0; }
+    td { border-top: 0; padding: 2px 4px; }
+    td:first-child { width: auto; white-space: normal; }
+    kbd { display: inline-block; margin: 1px 0; }
+  }
   kbd { font: 600 12px ui-monospace, monospace; padding: 2px 6px; border: 1px solid var(--border-strong, var(--border)); border-radius: 5px; background: var(--surface, transparent); }
 </style>
 <script src="shared/brand.js"></script>

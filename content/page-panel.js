@@ -71,12 +71,26 @@
   }
 
   // Where the floating box sits (kept on screen).
-  function placeFloat() {
-    const w = Math.min(Math.max(fl.w || 360, MIN_W), innerWidth - 16);
-    const h = Math.min(Math.max(fl.h || Math.round(innerHeight * 0.62), MIN_H), innerHeight - 16);
-    const x = Math.min(Math.max(fl.x ?? innerWidth - w - 24, 8 - w + 80), innerWidth - 80);
-    const y = Math.min(Math.max(fl.y ?? 64, 0), innerHeight - 32);
+  // fit = the window was resized: bring the whole box back into view (a box left
+  // mostly off the edge after shrinking the window is hard to find). Dragging may
+  // still leave it half off the edge on purpose.
+  function placeFloat(fit) {
+    const w = Math.min(Math.max(fl.w || 360, Math.min(MIN_W, innerWidth - 16)), innerWidth - 16);
+    const h = Math.min(Math.max(fl.h || Math.round(innerHeight * 0.62), Math.min(MIN_H, innerHeight - 16)), innerHeight - 16);
+    const x = fit ? Math.min(Math.max(fl.x ?? innerWidth - w - 24, 8), innerWidth - w - 8)
+      : Math.min(Math.max(fl.x ?? innerWidth - w - 24, 8 - w + 80), innerWidth - 80);
+    const y = fit ? Math.min(Math.max(fl.y ?? 64, 8), innerHeight - (fl.folded ? 40 : h) - 8)
+      : Math.min(Math.max(fl.y ?? 64, 0), innerHeight - 32);
     Object.assign(wrap.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: fl.folded ? "auto" : `${h}px`, right: "auto", bottom: "auto" });
+  }
+
+  const NARROW = 640;
+  function applyDock() {
+    if (!wrap || floating) return;
+    const narrow = innerWidth < NARROW;
+    const w = narrow ? Math.min(dockW, innerWidth - 24) : Math.min(dockW, Math.floor(innerWidth * 0.7));
+    wrap.style.width = `${Math.max(Math.min(MIN_W, innerWidth - 24), w)}px`;
+    room(narrow ? 0 : parseInt(wrap.style.width, 10));
   }
 
   function build() {
@@ -204,9 +218,7 @@
         h.addEventListener("pointermove", move);
         h.addEventListener("pointerup", up);
       }));
-      addEventListener("resize", onResize);
     } else {
-      wrap.style.width = `${dockW}px`;
       const grip = root.querySelector(".grip");
       grip.addEventListener("pointerdown", (e) => {
         e.preventDefault();
@@ -214,21 +226,23 @@
         wrap.classList.add("busy");
         const move = (ev) => {
           dockW = Math.max(MIN_W, Math.min(innerWidth - ev.clientX, Math.floor(innerWidth * 0.7)));
-          wrap.style.width = `${dockW}px`;
-          room(dockW);
+          applyDock();
         };
         const up = () => { grip.removeEventListener("pointermove", move); grip.removeEventListener("pointerup", up); wrap.classList.remove("busy"); chrome.storage.local.set({ lnPageDockW: dockW }); };
         grip.addEventListener("pointermove", move);
         grip.addEventListener("pointerup", up);
       });
-      grip.addEventListener("dblclick", () => { dockW = 380; wrap.style.width = "380px"; room(380); chrome.storage.local.set({ lnPageDockW: 380 }); });
+      grip.addEventListener("dblclick", () => { dockW = 380; applyDock(); chrome.storage.local.set({ lnPageDockW: 380 }); });
     }
     document.documentElement.appendChild(host);
-    if (!floating) room(dockW);
+    addEventListener("resize", onResize);
+    applyDock();
     store.set(OPEN_KEY, "1");
   }
 
-  const onResize = () => { if (floating && wrap) placeFloat(); };
+  // Window resized: the floating box comes back into view; the docked panel never
+  // squeezes the page to a sliver (in a narrow window it floats over the page).
+  const onResize = () => { if (!wrap) return; if (floating) placeFloat(true); else applyDock(); };
 
   function close() {
     if (!host) return;

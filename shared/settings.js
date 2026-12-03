@@ -19,7 +19,7 @@
 
 globalThis.LazySettings = (() => {
   // "More options": on unless switched off (lnPanelMode: "tab" | "docked").
-  const MORE_KEYS = ["lnPanelMode", "lnQuickDblClick", "lnQuickWhenFolded", "lnQuickSelButtons", "lnQuickMenu", "lnQuickFloat", "lnDocCaret", "lnDocSnap", "lnDocWordsOn", "lnTypingHints", "lnPunctFix", "lnListHeadType", "lnDropPageNums", "lnDupWarn", "lnHeadSplit", "lnGroupIndent", "lnSendReports", "lnBoldItalic", "lnPlainInBoxes", "lnDropPlain", "lnPanelFade", "lnEmbedHome", "lnPanelHover", "lnPanelHoverMs", "lnPanelHoverCloseMs", "lnReaderFullscreen", "lnPagePanelOwn", "lnPagePanelMode", "lnReaderNativePanel", "lnAiOn", "lnAskPlace", "lnNoteGap", "lnToolsSize", "lnTourOnReload", "lnIndentAlone", "lnIndentFollowLists", "lnAiOffline", "lnAiShowModel", "lnAiPicker", "lnOnlineStatus", "lnHabits", "lnEditLastInList", "lnEditCard", "lnSaveToast", "lnEdgeStyle", "lnAiView", "lnDocBackup", "lnStudyAnywhere", "lnSettingsSmall", "lnAcTypos", "lnAcGuess", "lnAcBolder", "lnAcSentence", "lnAcCaps", "lnAcAllCaps", "lnAcApos", "lnAcRepeats", "lnAcSplit", "lnAcLearned", "lnUpdateAlert", "lnOldNoteLook"];
+  const MORE_KEYS = ["lnPanelMode", "lnQuickDblClick", "lnQuickWhenFolded", "lnQuickSelButtons", "lnQuickMenu", "lnQuickFloat", "lnDocCaret", "lnDocSnap", "lnDocWordsOn", "lnTypingHints", "lnPunctFix", "lnListHeadType", "lnDropPageNums", "lnDupWarn", "lnHeadSplit", "lnGroupIndent", "lnSendReports", "lnBoldItalic", "lnPlainInBoxes", "lnDropPlain", "lnPanelFade", "lnEmbedHome", "lnPanelHover", "lnPanelHoverMs", "lnPanelHoverCloseMs", "lnReaderFullscreen", "lnPagePanelOwn", "lnPagePanelMode", "lnReaderNativePanel", "lnAiOn", "lnAskPlace", "lnNoteGap", "lnToolsSize", "lnTourOnReload", "lnIndentAlone", "lnIndentFollowLists", "lnAiOffline", "lnAiShowModel", "lnAiPicker", "lnAiFigHint", "lnOnlineStatus", "lnHabits", "lnEditLastInList", "lnEditCard", "lnSaveToast", "lnEdgeStyle", "lnAiView", "lnDocBackup", "lnStudyAnywhere", "lnSettingsSmall", "lnAcTypos", "lnAcGuess", "lnAcBolder", "lnAcSentence", "lnAcCaps", "lnAcAllCaps", "lnAcApos", "lnAcRepeats", "lnAcSplit", "lnAcLearned", "lnUpdateAlert", "lnOldNoteLook"];
 
   const MARKUP = `
     <input type="search" class="set-find" placeholder="Find a setting…" aria-label="Find a setting" spellcheck="false" />
@@ -157,6 +157,7 @@ globalThis.LazySettings = (() => {
       <label class="set-check"><input type="checkbox" data-key="lnAiOffline" /> Offline helpers when the AI can't be reached or isn't set up (marked “Offline”)</label>
       <label class="set-check"><input type="checkbox" data-key="lnAiShowModel" /> Show which AI answered under each answer (e.g. “gpt-oss-120b · Groq”)</label>
       <label class="set-check"><input type="checkbox" data-key="lnAiPicker" /> Let me pick which AI answers (a small menu by the + in the chat; “Auto” picks for you)</label>
+      <label class="set-check"><input type="checkbox" data-key="lnAiFigHint" /> When my question mentions a figure (“Fig. 4.40”, “the circuit shown”) and I haven't added a picture, offer to add the page as one (the AI can't see figures in the text)</label>
       <details class="set-adv">
       <summary>Advanced: use your own AI key or another AI service</summary>
       <label class="set-field"><span>Service</span>

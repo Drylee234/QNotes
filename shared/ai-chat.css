@@ -138,3 +138,32 @@
 .aic-warn { margin-top: 6px; font-size: 11.5px; color: #92400e; background: #fef3c7; border-radius: 6px; padding: 3px 8px; display: inline-block; }
 :root[data-theme="dark"] .aic-warn { color: #fde68a; background: #3b2f12; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .aic-warn { color: #fde68a; background: #3b2f12; } }
+
+/* Pictures (figures from a book) */
+.aic-pic { padding-left: 3px; }
+.aic-pic img { width: 26px; height: 26px; object-fit: cover; border-radius: 6px; background: #fff; border: 1px solid var(--border); }
+.aic-chip-warn { flex-basis: 100%; font-size: 12px; color: var(--danger, #d64545); padding: 2px 4px; }
+.aic-pics { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
+.aic-pics img { max-width: 100%; max-height: 120px; border-radius: 8px; background: #fff; border: 1px solid var(--border); }
+.aic-form.aic-drop .aic-box { border-color: var(--accent, #6366f1); box-shadow: 0 0 0 3px rgba(99, 102, 241, .25); }
+
+/* Matrices, aligned equations, cases and tables in AI answers */
+.aic-rich .mmat { display: inline-block; vertical-align: middle; padding: 2px 7px; margin: 0 2px; border: 0 solid currentColor; }
+.aic-rich .mmat { position: relative; }
+.aic-rich .mmat-b { padding: 4px 9px; }
+.aic-rich .mmat-b::before, .aic-rich .mmat-b::after { content: ""; position: absolute; top: 0; bottom: 0; width: 5px; border: 1.5px solid currentColor; }
+.aic-rich .mmat-b::before { left: 0; border-right: 0; }
+.aic-rich .mmat-b::after { right: 0; border-left: 0; }
+.aic-rich .mmat-p { border-left-width: 1.5px; border-right-width: 1.5px; border-radius: 12px / 50%; }
+.aic-rich .mmat-v, .aic-rich .mmat-c { border-left-width: 1.5px; border-right-width: 1.5px; }
+.aic-rich .mmat-g { display: inline-grid; gap: 2px 14px; text-align: center; }
+.aic-rich .malign { display: inline-block; text-align: left; }
+.aic-rich .malign .mline { display: block; padding: 2px 0; white-space: nowrap; }
+.aic-rich .mcases { display: inline-flex; align-items: center; gap: 4px; }
+.aic-rich .mcases-b { font-size: 2.4em; line-height: 1; font-weight: 200; }
+.aic-rich .aif-tw { margin: 6px 0; overflow-x: auto; max-width: 100%; }
+.aic-rich .aif-table { border-collapse: collapse; font-size: 13px; }
+.aic-rich .aif-table th, .aic-rich .aif-table td { border: 1px solid var(--border); padding: 3px 8px; text-align: left; }
+.aic-rich .aif-table th { background: var(--surface); font-weight: 600; }
+.aic-chip-hint { flex-basis: 100%; font-size: 12px; color: var(--sec); padding: 2px 4px; }
+.aic-chip-hint button { border: 0; background: none; padding: 0; font: inherit; color: var(--accent); cursor: pointer; text-decoration: underline; }

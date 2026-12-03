@@ -1510,6 +1510,25 @@ chrome.storage.onChanged.addListener((changes, area) => {
 // Boot
 // ---------------------------------------------------------------------------
 
+// The AI chat asks for a picture of a page (background/bg_ai.js AI_PAGE_PICTURE),
+// so a figure the text layer can't carry (a circuit, a graph) can be shown to it.
+// Cut from the page's own canvas, shrunk to 1600px wide. Non-async on purpose.
+chrome.runtime.onMessage.addListener((m, _sender, sendResponse) => {
+  if (m?.type !== "LN_PAGE_PICTURE") return false;
+  const n = Math.max(1, Number(m.page) || 1);
+  const c = document.querySelector(`.page[data-page="${n}"] canvas`);
+  if (!c || !c.width) { sendResponse({ ok: false, reason: `Page ${n} isn't drawn yet. Scroll to it in the reader, then try again.` }); return false; }
+  const k = Math.min(1, 1600 / c.width);
+  const out = document.createElement("canvas");
+  out.width = Math.max(1, Math.round(c.width * k)); out.height = Math.max(1, Math.round(c.height * k));
+  const ctx = out.getContext("2d");
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, out.width, out.height);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(c, 0, 0, out.width, out.height);
+  sendResponse({ ok: true, dataUrl: out.toDataURL("image/jpeg", 0.88), page: n });
+  return false;
+});
+
 async function boot() {
   updateHighlighterStatus();
 

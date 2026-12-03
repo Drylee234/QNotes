@@ -35,6 +35,10 @@ How a question is routed
      Model not found → skipped for a day. Key refused → that service skipped
      for an hour. Service error / timeout → rests 2 minutes.
   4. At most 5 tries and ~50 seconds in all (the extension waits 60).
+  5. A question that carries a picture (a figure from a textbook) only goes to
+     routes that can read pictures (VISION below, or your own list in
+     AI_VISION_MODELS=model,model). The text-only ones are skipped, so a
+     circuit is never "described" by a model that can't see it.
 
 Counts live in memory (one gunicorn worker); a restart forgets them, and the
 services' own "too many requests" answers teach them again.
@@ -136,6 +140,21 @@ SERVICES = {
 # The old single-service names (AI_PROVIDER) → this table.
 LEGACY = {"groq": "groq", "gemini": "gemini", "openrouter": "openrouter", "anthropic": "anthropic"}
 
+# Routes that can read pictures ("service:model"). Everything else is text-only.
+# Free models change often: AI_VISION_MODELS=model,model on Render adds more.
+VISION = {
+    "groq:meta-llama/llama-4-scout-17b-16e-instruct",
+    "gemini:gemini-2.5-flash", "gemini:gemini-flash-latest", "gemini:gemini-2.5-flash-lite",
+    "gemini:gemini-flash-lite-latest", "gemini:gemini-2.0-flash",
+    "github:openai/gpt-4.1-mini", "github:openai/gpt-4o-mini",
+    "mistral:mistral-medium-latest", "mistral:mistral-small-latest",
+    "openrouter:mistralai/mistral-small-3.2-24b-instruct:free",
+    "anthropic:*",
+}
+MAX_IMAGES = 4
+IMAGE_TYPES = ("image/png", "image/jpeg", "image/webp", "image/gif")
+MAX_IMAGE_B64 = 7_000_000   # ~5 MB each
+
 MAX_TRIES = 5
 TOTAL_SECONDS = 50
 TRY_SECONDS = 30
@@ -152,9 +171,9 @@ def _secs_to_midnight():
 
 
 class Route:
-    def __init__(self, service, model, tier, rpm, rpd, key, shape, base, bucket):
+    def __init__(self, service, model, tier, rpm, rpd, key, shape, base, bucket, vision=False):
         self.service, self.model, self.tier, self.rpm, self.rpd = service, model, tier, rpm, rpd
-        self.key, self.shape, self.base, self.bucket = key, shape, base, bucket
+        self.key, self.shape, self.base, self.bucket, self.vision = key, shape, base, bucket, vision
 
     @property
     def name(self):
@@ -215,11 +234,14 @@ class Router:
                                         f"{prov}:*" if s.get("bucket") else None))
             elif prov not in SERVICES and base:
                 routes.append(Route(prov, model or "default", 1, 30, 1000, old_key, "openai", base, None))
+        extra = {m.strip() for m in (e.get("AI_VISION_MODELS") or "").split(",") if m.strip()}
+        for r in routes:
+            r.vision = (r.name in VISION or f"{r.service}:*" in VISION or r.model in extra or r.name in extra)
         return routes
 
     def catalog(self):
         """The models a student can choose from (names only, nothing secret)."""
-        return [{"id": r.name, "model": r.model, "service": r.service, "tier": r.tier} for r in self.routes]
+        return [{"id": r.name, "model": r.model, "service": r.service, "tier": r.tier, "vision": r.vision} for r in self.routes]
 
     def services(self):
         return sorted({r.service for r in self.routes})
@@ -244,12 +266,14 @@ class Router:
         self.minute[r.name] = recent
         return len(recent) < r.rpm
 
-    def _unusable(self, prefer):
+    def _unusable(self, prefer, pictures=False):
         """Why a chosen model can't be used right now, or None if it can."""
         now = time.time()
         r = next((x for x in self.routes if x.name == prefer), None)
         if r is None:
             return "it isn't on the server any more"
+        if pictures and not r.vision:
+            return "it can't read pictures"
         if self._ok_now(r, now):
             return None
         why = self.why.get(r.name) or self.why.get(f"svc:{r.service}")
@@ -260,14 +284,14 @@ class Router:
             return "today's allowance for it is used up"
         return "it has had too many questions this minute"
 
-    def _pick(self, tried, prefer=None):
+    def _pick(self, tried, prefer=None, pictures=False):
         now = time.time()
         # A model the student chose: use it if it has room; else carry on as usual.
         if prefer:
             for r in self.routes:
-                if r.name == prefer and r.name not in tried and self._ok_now(r, now):
+                if r.name == prefer and r.name not in tried and self._ok_now(r, now) and (r.vision or not pictures):
                     return r
-        free = [r for r in self.routes if r.name not in tried and self._ok_now(r, now)]
+        free = [r for r in self.routes if r.name not in tried and self._ok_now(r, now) and (r.vision or not pictures)]
         if not free:
             return None
         best_tier = min(r.tier for r in free)
@@ -297,9 +321,13 @@ class Router:
             self.users[user_key] = self.users.get(user_key, 0) + 1
 
     # ── asking ──
-    def ask(self, system, prompt, max_tokens, user_key=None, opener=None, prefer=None):
-        """→ (True, {text, model, provider}) or (False, (code, reason, status, upstream))."""
+    def ask(self, system, prompt, max_tokens, user_key=None, opener=None, prefer=None, images=None):
+        """→ (True, {text, model, provider}) or (False, (code, reason, status, upstream)).
+        images: [(mime, base64)] → only routes that can read pictures are used."""
         opener = opener or urllib.request.urlopen
+        images = images or []
+        if images and self.routes and not any(r.vision for r in self.routes):
+            return False, ("AI_NO_VISION", "None of this server's AI models can read pictures. Add GEMINI_KEY (or GROQ_KEY with the Llama 4 Scout model) in Render › lazy-notes › Environment, or type the figure's values instead.", 503, None)
         if not self.routes:
             return False, ("NO_AI_KEY", "This server has no AI key: add GROQ_KEY or GEMINI_KEY (or another service's key) in Render › lazy-notes › Environment.", 503, None)
         if self.over_cap(user_key):
@@ -310,17 +338,17 @@ class Router:
         if prefer:
             with self.lock:
                 self._roll()
-                wanted_why = self._unusable(prefer)
+                wanted_why = self._unusable(prefer, bool(images))
         while len(tried) < MAX_TRIES and time.time() - start < TOTAL_SECONDS - 3:
             with self.lock:
                 self._roll()
-                r = self._pick(tried, prefer)
+                r = self._pick(tried, prefer, bool(images))
                 if r is None:
                     break
                 self._note_use(r)
             tried.add(r.name)
             left = max(5, min(TRY_SECONDS, TOTAL_SECONDS - (time.time() - start)))
-            ok, out = self._call(r, system, prompt, max_tokens, left, opener)
+            ok, out = self._call(r, system, prompt, max_tokens, left, opener, images)
             if ok:
                 with self.lock:
                     self._count_user(user_key)
@@ -339,6 +367,8 @@ class Router:
                     self._rest(*rest)
             if code in ("AI_BAD_REQUEST",) and upstream == 400 and "context" in reason.lower():
                 continue   # too long for this model: another may take it
+        if last is None and images:
+            return False, ("AI_RATE_LIMIT", "Every AI that can read pictures is used up for now. Try again in a minute, or type the figure's values instead (text questions have more room).", 503, None)
         if last is None:
             return False, ("AI_RATE_LIMIT", "Every free AI model is used up for now. Try again in a minute; the daily ones come back at midnight (UTC). The offline helpers still work.", 503, None)
         if last[0] in ("AI_RATE_LIMIT",) or len(tried) > 1:
@@ -347,29 +377,41 @@ class Router:
         return False, last
 
     # ── one service call ──
-    def _request(self, r, system, prompt, max_tokens):
+    def _request(self, r, system, prompt, max_tokens, images=None):
         model = r.model
+        images = images or []
         if r.shape == "gemini":
             url = f"{r.base}/models/{model}:generateContent"
             headers = {"x-goog-api-key": r.key}
             gen = {"maxOutputTokens": max_tokens, "temperature": 0.2}
-            if "2.5" in model:
+            if "2.5" in model and images:
+                # A figure needs some working out (nodes, KCL); thinking counts against the room.
+                gen["thinkingConfig"] = {"thinkingBudget": 1024}
+                gen["maxOutputTokens"] = max_tokens + 1024
+            elif "2.5" in model:
                 gen["thinkingConfig"] = {"thinkingBudget": 0}   # answer, don't think (thinking eats the room)
             else:
                 gen["maxOutputTokens"] = max(max_tokens * 2, 1024)
-            payload = {"contents": [{"role": "user", "parts": [{"text": prompt}]}], "generationConfig": gen}
+            parts = [{"text": prompt}] + [{"inline_data": {"mime_type": m, "data": d}} for (m, d) in images]
+            payload = {"contents": [{"role": "user", "parts": parts}], "generationConfig": gen}
             if system:
                 payload["systemInstruction"] = {"parts": [{"text": system}]}
         elif r.shape == "anthropic":
             url = f"{r.base}/messages"
             headers = {"x-api-key": r.key, "anthropic-version": "2023-06-01"}
-            payload = {"model": model, "max_tokens": max_tokens, "messages": [{"role": "user", "content": prompt}]}
+            content = prompt if not images else (
+                [{"type": "image", "source": {"type": "base64", "media_type": m, "data": d}} for (m, d) in images]
+                + [{"type": "text", "text": prompt}])
+            payload = {"model": model, "max_tokens": max_tokens, "messages": [{"role": "user", "content": content}]}
             if system:
                 payload["system"] = system
         else:
             url = f"{r.base}/chat/completions"
             headers = {"Authorization": f"Bearer {r.key}"}
-            messages = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": prompt}]
+            content = prompt if not images else (
+                [{"type": "text", "text": prompt}]
+                + [{"type": "image_url", "image_url": {"url": f"data:{m};base64,{d}"}} for (m, d) in images])
+            messages = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": content}]
             thinking = re.search(r"gpt-oss|qwen3|qwen-3|deepseek-r1|reason", model, re.I)
             payload = {"model": model, "max_tokens": max(max_tokens, 400) if thinking else max_tokens,
                        "temperature": 0.2, "messages": messages}
@@ -378,10 +420,10 @@ class Router:
         headers.update({"Content-Type": "application/json", "Accept": "application/json", "User-Agent": UA})
         return url, headers, payload
 
-    def _call(self, r, system, prompt, max_tokens, timeout, opener):
+    def _call(self, r, system, prompt, max_tokens, timeout, opener, images=None):
         """→ (True, text) or (False, (code, reason, status, upstream, rest))
         where rest = (key, seconds, why) or None."""
-        url, headers, payload = self._request(r, system, prompt, max_tokens)
+        url, headers, payload = self._request(r, system, prompt, max_tokens, images)
         req = urllib.request.Request(url, data=json.dumps(payload).encode(), headers=headers, method="POST")
         who = f"{r.service} · {r.model}"
         try:

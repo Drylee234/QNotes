@@ -10,7 +10,11 @@
 // open Document, the Page you're on, or My notes on this topic (shared/ai-ask.js
 // sources()); what's added shows as a tag in the box (× = plain again) and goes
 // with each message of that chat. The last messages of the thread go too.
-// + also has the quick jobs (Summarise / Quiz me / Mnemonics / Find topics).
+// + also adds a Picture (a figure from a book: file, paste with Ctrl+V, or drop
+// it on the box) or the open PDF page as a picture. Only AI models that can read
+// pictures get those (the server picks them); a picture stays attached like the
+// document does until × or New chat. + also has the quick jobs (Summarise / Quiz
+// me / Mnemonics / Find topics).
 // Looks like ChatGPT / Claude: answers are plain text (no box), your messages
 // are soft bubbles, the chat list slides in from the left.
 // Answers only reach your notes through "Keep as note".
@@ -36,6 +40,8 @@ globalThis.LazyAIChat = (() => {
   };
 
   function mount(container, { onKeep } = {}) {
+    let figHint = true, figAsk = false;   // lnAiFigHint; figAsk = the box's words point at a figure nobody has attached
+    let pics = [], picNote = "";   // pictures attached: [{ url (sent), thumb (kept in the chat) }]
     let threads = {}, openId = null, scope = "none", group = "course", now = null, busy = false, showModel = true, picker = true, prefer = "", models = [];
     container.classList.add("ln-ai-chat");
     container.innerHTML = `
@@ -65,6 +71,8 @@ globalThis.LazyAIChat = (() => {
           <button type="button" role="menuitem" data-scope="doc"><span class="aic-mi">📄</span><span class="aic-mt">Document</span></button>
           <button type="button" role="menuitem" data-scope="page"><span class="aic-mi">🗐</span><span class="aic-mt">This page</span></button>
           <button type="button" role="menuitem" data-scope="notes"><span class="aic-mi">✎</span><span class="aic-mt">My notes</span></button>
+          <button type="button" role="menuitem" data-pic="file" title="A figure or circuit from your book: a screenshot or photo. You can also paste (Ctrl+V) or drop one on the box."><span class="aic-mi">🖼</span><span class="aic-mt">Picture…</span></button>
+          <button type="button" role="menuitem" data-pic="page" title="The page you're on in the PDF reader, as a picture, so the AI can see its figures"><span class="aic-mi">📷</span><span class="aic-mt">This page as picture</span></button>
           <div class="aic-menu-label">Quick</div>
           <button type="button" role="menuitem" data-job="summarise"><span class="aic-mi">Σ</span><span class="aic-mt">Summarise</span></button>
           <button type="button" role="menuitem" data-job="quiz"><span class="aic-mi">?</span><span class="aic-mt">Quiz me</span></button>
@@ -72,6 +80,7 @@ globalThis.LazyAIChat = (() => {
           <button type="button" role="menuitem" data-job="topics" class="aic-doc-only" title="The separate topics in this document, with their pages"><span class="aic-mi">≡</span><span class="aic-mt">Find topics</span></button>
         </div>
         <div class="aic-menu aic-model-menu" role="menu" hidden></div>
+        <input type="file" class="aic-file" accept="image/*" multiple hidden>
         <div class="aic-box">
           <div class="aic-chips"></div>
           <textarea class="aic-input" rows="1" placeholder="Ask anything" aria-label="Message"></textarea>
@@ -105,6 +114,9 @@ globalThis.LazyAIChat = (() => {
         b.querySelector(".aic-mt").textContent = s === "doc" ? (can.doc ? now.doc.title : "Document") : s === "page" ? (can.page ? `Page ${now.page}` : "This page") : (can.notes ? `My notes · ${now.topicName}` : "My notes");
         b.classList.toggle("on", s === scope);
       });
+      const pg = menu.querySelector('[data-pic="page"]');
+      pg.disabled = !can.page;
+      pg.querySelector(".aic-mt").textContent = can.page ? `Page ${now.page} as picture` : "This page as picture";
       // What's attached went away (document closed, topic changed): send plain.
       if (scope !== "none" && !can[scope]) scope = "none";
       container.querySelectorAll(".aic-doc-only").forEach((b) => { b.hidden = !can.doc; });
@@ -119,7 +131,25 @@ globalThis.LazyAIChat = (() => {
         chip.append(x);
         chips.append(chip);
       }
-      input.placeholder = scope === "none" ? "Ask anything" : scope === "notes" ? `Ask about your notes on ${now.topicName}` : scope === "page" ? `Ask about page ${now.page}` : "Ask about this document";
+      pics.forEach((p, i) => {
+        const chip = el("span", "aic-chip aic-pic");
+        const im = el("img"); im.src = p.thumb; im.alt = `Picture ${i + 1}`;
+        chip.append(im, el("span", "aic-chip-t", `Picture ${i + 1}`));
+        chip.title = "Sent with each message in this chat. × to remove.";
+        const x = el("button", "aic-chip-x", "×"); x.type = "button"; x.title = "Remove this picture"; x.setAttribute("aria-label", `Remove picture ${i + 1}`);
+        x.addEventListener("click", () => { pics.splice(i, 1); picNote = ""; refresh(); input.focus(); });
+        chip.append(x);
+        chips.append(chip);
+      });
+      // "Fig. 4.40 …" with no picture: the AI only has the text, so offer the page as a picture.
+      if (figHint && figAsk && !pics.length && now?.doc && !picNote) {
+        const h = el("span", "aic-chip-hint", "The AI can't see figures in the text. ");
+        const add = el("button", null, `Add page ${now.page} as a picture`); add.type = "button";
+        add.addEventListener("click", () => menu.querySelector('[data-pic="page"]').click());
+        h.append(add); chips.append(h);
+      }
+      if (picNote) { const n = el("span", "aic-chip-warn", picNote); n.setAttribute("role", "alert"); chips.append(n); }
+      input.placeholder = pics.length ? (pics.length === 1 ? "Ask about the picture" : "Ask about the pictures") : scope === "none" ? "Ask anything" : scope === "notes" ? `Ask about your notes on ${now.topicName}` : scope === "page" ? `Ask about page ${now.page}` : "Ask about this document";
     }
 
     function showMenu(on) {
@@ -179,7 +209,7 @@ globalThis.LazyAIChat = (() => {
       msgsEl.replaceChildren();
       if (!t) {
         const e = el("div", "aic-empty");
-        e.append(el("div", "aic-hello", "What are we studying?"), el("div", "aic-hello-sub", "Ask anything. Press + to add the document, the page you're on, or your notes."));
+        e.append(el("div", "aic-hello", "What are we studying?"), el("div", "aic-hello-sub", "Ask anything. Press + to add the document, the page you're on, a picture of a figure, or your notes."));
         msgsEl.append(e);
         return;
       }
@@ -197,7 +227,14 @@ globalThis.LazyAIChat = (() => {
       // The AI's answers: maths and headings made readable (shared/ai-format.js).
       const F = globalThis.LnAiFormat;
       if (m.role === "ai" && !m.pending && !m.failed && F) { const tx = el("div", "aic-text aic-rich"); tx.append(F.render(m.text)); b.append(tx); }
-      else b.append(el("div", "aic-text", m.pending ? "Thinking…" : m.text));
+      else {
+        if (m.role === "user" && m.pics?.length) {
+          const row = el("div", "aic-pics");
+          m.pics.forEach((u, i) => { const im = el("img"); im.src = u; im.alt = `Picture ${i + 1} you sent`; row.append(im); });
+          b.append(row);
+        }
+        b.append(el("div", "aic-text", m.pending ? "Thinking…" : m.text));
+      }
       const readable = () => (m.role === "ai" && F ? F.plain(m.text) : m.text);
       if (m.role === "ai" && !m.pending && !m.failed) {
         const acts = el("div", "aic-acts");
@@ -277,6 +314,56 @@ globalThis.LazyAIChat = (() => {
       if (on) drawList();
     }
 
+    // ── pictures ──
+    // Shrunk before sending: a phone-camera photo is 4 MB; the AI needs ~1600px.
+    const fitImage = async (blob, max, quality) => {
+      const bmp = await createImageBitmap(blob);
+      const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+      const c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);   // transparent parts read as paper
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(bmp, 0, 0, c.width, c.height);
+      bmp.close?.();
+      return c.toDataURL("image/jpeg", quality);
+    };
+    async function addPictures(files) {
+      const list = [...files].filter((f) => /^image\//.test(f.type));
+      if (!list.length) { picNote = "That isn't a picture (PNG, JPEG, WebP or GIF)."; refresh(); return; }
+      picNote = "";
+      for (const f of list) {
+        if (pics.length >= 4) { picNote = "Up to 4 pictures per message."; break; }
+        try { pics.push({ url: await fitImage(f, 1600, 0.88), thumb: await fitImage(f, 160, 0.6) }); }
+        catch (_) { picNote = "Couldn't open that picture."; }
+      }
+      await refresh();
+      input.focus();
+    }
+    const fileEl = $(".aic-file");
+    fileEl.addEventListener("change", () => { addPictures(fileEl.files); fileEl.value = ""; });
+    input.addEventListener("paste", (e) => {
+      const files = [...(e.clipboardData?.files || [])].filter((f) => /^image\//.test(f.type));
+      if (files.length) { e.preventDefault(); addPictures(files); }
+    });
+    const formEl = $(".aic-form");
+    ["dragenter", "dragover"].forEach((ev) => formEl.addEventListener(ev, (e) => { if ([...(e.dataTransfer?.types || [])].includes("Files")) { e.preventDefault(); formEl.classList.add("aic-drop"); } }));
+    ["dragleave", "drop"].forEach((ev) => formEl.addEventListener(ev, (e) => { if (ev === "dragleave" && formEl.contains(e.relatedTarget)) return; formEl.classList.remove("aic-drop"); }));
+    formEl.addEventListener("drop", (e) => { const fs = e.dataTransfer?.files; if (fs?.length) { e.preventDefault(); addPictures(fs); } });
+    menu.querySelectorAll("[data-pic]").forEach((b) => b.addEventListener("click", async () => {
+      showMenu(false);
+      if (b.dataset.pic === "file") { fileEl.click(); return; }
+      await refresh();
+      if (pics.length >= 4) { picNote = "Up to 4 pictures per message."; refresh(); return; }
+      const r = await send({ type: "AI_PAGE_PICTURE", page: now.page });
+      if (!r?.ok) { picNote = r?.reason || "Couldn't take a picture of the page."; await refresh(); return; }
+      const blob = await (await fetch(r.dataUrl)).blob();
+      picNote = "";
+      pics.push({ url: r.dataUrl, thumb: await fitImage(blob, 160, 0.6) });
+      await refresh();
+      input.focus();
+    }));
+
     // ── sending ──
     async function ask(question, job = "ask") {
       if (busy || !question) return;
@@ -300,7 +387,8 @@ globalThis.LazyAIChat = (() => {
         openId = id;
       }
       const history = t.messages.filter((m) => !m.pending && !m.failed).map((m) => ({ role: m.role, text: m.text }));
-      t.messages.push({ role: "user", text: question, at: Date.now() });
+      const sending = job === "ask" ? pics.slice() : [];
+      t.messages.push({ role: "user", text: question, at: Date.now(), ...(sending.length ? { pics: sending.map((p) => p.thumb) } : {}) });
       const reply = { role: "ai", text: "", at: Date.now(), pending: true, job };
       t.messages.push(reply);
       t.messages = t.messages.slice(-MAX_MSGS);
@@ -310,7 +398,7 @@ globalThis.LazyAIChat = (() => {
       const notes = scope === "notes" ? LazyAIAsk.notesText(now.topic) : "";
       let r;
       if (job === "ask") {
-        r = await send({ type: "AI_CHAT", prefer, question, scope, page: now.page, text: notes, history, title: [t.course, t.topic].filter(Boolean).join(" › ") });
+        r = await send({ type: "AI_CHAT", prefer, question, scope, page: now.page, text: notes, history, images: sending.map((p) => p.url), title: [t.course, t.topic].filter(Boolean).join(" › ") });
       } else {
         const task = job === "topics" ? "topicsDoc" : scope === "notes" ? job : `${job}Doc`;
         r = await send({ type: "AI_RUN", task, text: notes || undefined, scope: scope === "page" ? "page" : "all", page: now.page });
@@ -324,9 +412,14 @@ globalThis.LazyAIChat = (() => {
       if (openId === t.id) drawThread();
     }
 
-    $(".aic-form").addEventListener("submit", (e) => { e.preventDefault(); const q = input.value.trim(); if (!q) return; input.value = ""; grow(); ask(q); });
+    $(".aic-form").addEventListener("submit", (e) => { e.preventDefault(); const q = input.value.trim(); if (!q) return; input.value = ""; grow(); figAsk = false; ask(q); });
     input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $(".aic-form").requestSubmit(); } });
-    input.addEventListener("input", grow);
+    const FIG = /\b(fig(ure|\.)?\s*\d|circuit (shown|below|above|given)|(shown|given|drawn) (in|below|above)|the (diagram|graph|network|figure)\b)/i;
+    input.addEventListener("input", () => {
+      grow();
+      const want = FIG.test(input.value);
+      if (want !== figAsk) { figAsk = want; refresh(); }
+    });
     const QUICK = { summarise: "Summarise", quiz: "Quiz me", mnemonic: "Mnemonics", topics: "Find the topics in this document" };
     menu.querySelectorAll("[data-job]").forEach((b) => b.addEventListener("click", () => { showMenu(false); ask(QUICK[b.dataset.job], b.dataset.job); }));
     scopeBtns.forEach((b) => b.addEventListener("click", () => { scope = b.dataset.scope; showMenu(false); refresh(); input.focus(); }));
@@ -339,7 +432,7 @@ globalThis.LazyAIChat = (() => {
       else if (e.key === "Escape") { e.preventDefault(); showMenu(false); input.focus(); }
     });
     document.addEventListener("pointerdown", (e) => { if (!menu.hidden && !menu.contains(e.target) && !plus.contains(e.target)) showMenu(false); }, true);
-    const newChat = () => { openId = null; scope = "none"; showList(false); drawThread(); refresh(); input.focus(); };
+    const newChat = () => { openId = null; scope = "none"; pics = []; picNote = ""; showList(false); drawThread(); refresh(); input.focus(); };
     $(".aic-new").addEventListener("click", newChat);
     $(".aic-new-row").addEventListener("click", newChat);
     $(".aic-list-btn").addEventListener("click", () => showList(drawer.hidden));
@@ -348,7 +441,8 @@ globalThis.LazyAIChat = (() => {
     drawer.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); showList(false); input.focus(); } });
     $(".aic-group").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { group = b.dataset.g; try { chrome.storage.local.set({ lnAiGroup: group }); } catch (_) {} drawList(); }));
 
-    chrome.storage.local.get([KEY, "lnAiGroup", "lnAiAskScope", "lnAiShowModel", "lnAiPicker", "lnAiPrefer"], (r) => {
+    chrome.storage.local.get([KEY, "lnAiGroup", "lnAiAskScope", "lnAiShowModel", "lnAiPicker", "lnAiPrefer", "lnAiFigHint"], (r) => {
+      figHint = r?.lnAiFigHint !== false;
       threads = r?.[KEY] || {};
       showModel = r?.lnAiShowModel !== false;
       picker = r?.lnAiPicker !== false;
@@ -368,6 +462,7 @@ globalThis.LazyAIChat = (() => {
     chrome.storage.onChanged.addListener((c, area) => {
       if (area === "session" && c.lnDocPages) refresh();
       if (area === "local" && (c.lnAiPicker || c.lnSyncKey || c.lnAiProvider)) { if (c.lnAiPicker) picker = c.lnAiPicker.newValue !== false; loadModels(); }
+      if (area === "local" && c.lnAiFigHint) { figHint = c.lnAiFigHint.newValue !== false; refresh(); }
       if (area === "local" && c.lnAiShowModel) { showModel = c.lnAiShowModel.newValue !== false; drawThread(); }
       if (area === "local" && (c.activeCourse || c.activeTopic || c.lnDocs)) refresh();
       if (area === "local" && c[KEY] && !busy) { threads = c[KEY].newValue || {}; if (!threads[openId]) openId = null; drawThread(); if (!drawer.hidden) drawList(); }

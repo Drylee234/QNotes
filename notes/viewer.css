@@ -422,3 +422,14 @@ body[data-page="courses"] #app { max-width: 900px; }
 .course-open-doc { margin-left: auto; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 13px; cursor: pointer; }
 .course-open-doc:hover { text-decoration: underline; }
 .course-open-doc-msg { margin: 4px 0 8px; font-size: 13px; color: var(--danger, #c0392b); }
+
+/* Very narrow windows: the top bar's links drop to a second line rather than run off the edge. */
+@media (max-width: 340px) {
+  .topbar { height: auto; min-height: 48px; flex-wrap: wrap; row-gap: 0; padding-top: 4px; padding-bottom: 4px; }
+  .crumbs { flex-basis: 100%; order: 3; }
+  .crumbs + .topbar-link { margin-left: 0; }
+}
+@media (max-width: 320px) {
+  /* "+ Open a document…" sat on top of the "Continue reading" heading: put it under it. */
+  .rd-open-link { float: none; display: block; margin: -4px 0 8px; }
+}

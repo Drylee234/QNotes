@@ -183,7 +183,7 @@ async function setState(patch) {
 
 // ─── the one call ────────────────────────────────────────────────────────────
 
-async function ask(cfg, { system, prompt, maxTokens }) {
+async function ask(cfg, { system, prompt, maxTokens, images = [] }) {
   const viaServer = AI.get(cfg.provider).needsServer;
   if (!cfg.base) return { ok: false, reason: viaServer
     ? "Log in first (Settings › Account & sync): the AI comes with your account."
@@ -193,7 +193,14 @@ async function ask(cfg, { system, prompt, maxTokens }) {
     : "No key yet — paste one in Settings › AI." };
   if (!cfg.model) return { ok: false, reason: "No model chosen yet — pick one in Settings › AI." };
 
-  const req = AI.buildRequest(cfg.provider, { ...cfg, system, prompt, maxTokens });
+  // A picture needs a model that can read pictures. Through our server the
+  // router picks one; with your own key we swap to one of that service's.
+  if (images.length && !viaServer) {
+    const seeing = AI.visionModel(cfg.provider, cfg.model);
+    if (!seeing) return { ok: false, reason: "This AI set-up can't read pictures. Use \"My Q-notes server\", Gemini or Claude in Settings › AI, or type the figure's values instead. [NO_VISION]" };
+    cfg = { ...cfg, model: seeing };
+  }
+  const req = AI.buildRequest(cfg.provider, { ...cfg, system, prompt, maxTokens, images });
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
   const started = Date.now();
@@ -350,9 +357,6 @@ export async function handleAiRun(message) {
   const offlineOn = await offlineHelpers();
   const aiReady = cfg.on && !!cfg.key;
   // No AI set up, or no internet: the offline helpers answer from your own text.
-  if (plain && (!aiReady || !navigator.onLine)) {
-    return { ok: false, reason: aiReady ? "You're offline. Without the AI, attach something with + and the offline helper can search it." : "The AI isn't set up yet (Settings › AI help). Without it, attach something with + and the offline helper can search it." };
-  }
   if (offlineOn && (!aiReady || !navigator.onLine)) {
     return offline(message.task, text, message.extra, note,
       aiReady ? "You're offline, so this is the offline helper (no AI)." : "Offline helper (no AI set up): picked from your own text.");
@@ -365,7 +369,7 @@ export async function handleAiRun(message) {
     maxTokens: job.maxTokens
   });
   // The AI couldn't be reached (asleep server, no network): fall back.
-  if (!out.ok && offlineOn && !plain && /\[(UNREACHABLE|OFFLINE|TIMEOUT|SERVER_WAKING)/.test(out.reason || "")) {
+  if (!out.ok && offlineOn && /\[(UNREACHABLE|OFFLINE|TIMEOUT|SERVER_WAKING)/.test(out.reason || "")) {
     return offline(message.task, text, message.extra, note, "Couldn't reach the AI, so this is the offline helper (no AI).");
   }
   // Say so when we couldn't send the whole document: a summary of half a
@@ -377,7 +381,7 @@ export async function handleAiRun(message) {
 // AI_CHAT { question, scope: "doc"|"page"|"notes", page?, text? (notes),
 //           history: [{ role: "user"|"ai", text }], title? }
 //   → { ok, text, offline?, note? } | { ok: false, reason }
-const CHAT_SYSTEM = "You are a friendly, natural study buddy inside a student's note-taking app. Talk like a helpful classmate who knows the subject well: reply to greetings and small talk normally, keep answers short and clear, and use plain text (short dashed or numbered lists are fine; no markdown headings or tables). Write maths so it reads well as plain text, never LaTeX or $ signs: v1/R, i = 3·i1, x², R_eq, ⇒, Ω. When a picture helps (a circuit, a graph, a cycle, a structure), draw it as a small clean SVG in a ```svg code block (viewBox about 320 wide, black lines stroke-width 2, labels with <text> font-size 14, standard symbols: zigzag resistors, circled sources with arrows, ground symbol), then explain it in words. Never draw with text characters. Use the student's material when it's relevant, and freely add what you know to explain, give examples or fill gaps. Only point out a difference when your knowledge disagrees with their notes.";
+const CHAT_SYSTEM = "You are a friendly, natural study buddy inside a student's note-taking app. Talk like a helpful classmate who knows the subject well: reply to greetings and small talk normally, keep answers short and clear, and use plain text (short dashed or numbered lists are fine; no markdown headings or tables). Write maths so it reads well as plain text, never LaTeX or $ signs: v1/R, i = 3·i1, x², R_eq, ⇒, Ω. When a picture helps (a circuit, a graph, a cycle, a structure), draw it as a small clean SVG in a ```svg code block (viewBox about 320 wide, black lines stroke-width 2, labels with <text> font-size 14, standard symbols: zigzag resistors, circled sources with arrows, ground symbol), then explain it in words. Never draw with text characters. Use the student's material when it's relevant, and freely add what you know to explain, give examples or fill gaps. Only point out a difference when your knowledge disagrees with their notes. FIGURES: you can only see a figure, circuit, graph or table if a picture of it is attached or its values are written in the text. If the question points at one you can't see (\"Fig. 4.40\", \"the circuit shown\", \"this graph\") say so in your FIRST sentence, say what you'd need (add a picture with + › Picture or Page as picture, or type the components, values and connections), and do NOT invent its components, values, node names or layout, and do not give a generic template as if it were the answer. If a picture IS attached: first write one short line, \"I read:\", listing what you can see (every component and value, the direction of each source arrow, the node or reference marks); say plainly which part is blurry or unreadable instead of guessing; then solve using only what you read, and check the result (units, KCL at a node) before answering. Several figures on one page: answer only the one the student names.";
 
 export async function handleAiChat(m) {
   const question = String(m?.question || "").trim();
@@ -391,6 +395,7 @@ export async function handleAiChat(m) {
   }
   // scope "none": a plain question, nothing attached (the + in the box adds things).
   const plain = m.scope === "none";
+  const images = (Array.isArray(m.images) ? m.images : []).filter((u) => /^data:image\/(png|jpeg|webp|gif);base64,/.test(String(u))).slice(0, 4);
   if (!ctx && !plain) return { ok: false, reason: m.scope === "notes" ? "That topic has no notes yet." : "Nothing to read." };
   if (ctx.length > 240000) return { ok: false, reason: "That document is too long to send in one go. Use Page instead." };
 
@@ -399,6 +404,11 @@ export async function handleAiChat(m) {
   const offlineOn = await offlineHelpers();
   const aiReady = cfg.on && !!cfg.key;
   const task = m.scope === "notes" ? "ask" : "askDoc";
+  // The offline helper only searches words: it can't read a picture, and saying
+  // it did would be the very mistake pictures are here to fix.
+  if (images.length && (!aiReady || !navigator.onLine)) {
+    return { ok: false, reason: aiReady ? "You're offline, and only the AI can read a picture. Remove the picture to use the offline helper." : "Reading a picture needs the AI (Settings › AI help). Remove the picture to use the offline helper." };
+  }
   if (offlineOn && (!aiReady || !navigator.onLine)) {
     return offline(task, ctx, question, note, aiReady ? "You're offline, so this is the offline helper (no AI)." : "Offline helper (no AI set up): the sentences that match your words.");
   }
@@ -409,12 +419,30 @@ export async function handleAiChat(m) {
   const prompt = (plain ? (m.title ? `(The student is studying ${m.title}.)\n\n` : "")
     : `For reference, what the student is studying${m.title ? ` (${m.title})` : ""}:\n--- material ---\n${ctx}\n--- end of material ---\n\n`) +
     (history ? `The conversation so far:\n${history}\n\n` : "") +
+    (images.length ? `${images.length === 1 ? "A picture is" : `${images.length} pictures are`} attached to this message (a figure from the student's book or notes). Read it carefully.\n\n` : "") +
     `Student: ${question}\n\nReply to the student's last message naturally. Their material is there to help when it's relevant; you don't have to stick to it.`;
-  const out = await ask(cfg, { system: CHAT_SYSTEM, prompt, maxTokens: 1500 });
-  if (!out.ok && offlineOn && /\[(UNREACHABLE|OFFLINE|TIMEOUT|SERVER_WAKING)/.test(out.reason || "")) {
+  const out = await ask(cfg, { system: CHAT_SYSTEM, prompt, maxTokens: images.length ? 2500 : 1500, images });
+  if (!out.ok && !images.length && offlineOn && /\[(UNREACHABLE|OFFLINE|TIMEOUT|SERVER_WAKING)/.test(out.reason || "")) {
     return offline(task, ctx, question, note, "Couldn't reach the AI, so this is the offline helper (no AI).");
   }
   return note && out.ok ? { ...out, note } : plainWords(out);
+}
+
+// AI_PAGE_PICTURE { page } → { ok, dataUrl, page } | { ok: false, reason }
+// A picture of one page of the open PDF, cut from the reader's own canvas, so
+// a figure the text layer can't carry (a circuit, a graph) can go to the AI.
+export async function handleAiPagePicture(m) {
+  const want = Math.max(1, Number(m?.page) || 1);
+  const tabs = await chrome.tabs.query({ url: chrome.runtime.getURL("pdfreader.html") + "*" });
+  if (!tabs.length) return { ok: false, reason: "A picture of the page works in the PDF reader. Open the PDF there first (or add a picture with + › Picture)." };
+  const tab = tabs.sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0))[0];
+  try {
+    // The reader answers itself (an extension page can't be scripted from outside).
+    const res = await chrome.tabs.sendMessage(tab.id, { type: "LN_PAGE_PICTURE", page: want });
+    return res?.ok ? res : { ok: false, reason: res?.reason || "Couldn't read the page from the reader." };
+  } catch (err) {
+    return { ok: false, reason: "Couldn't reach the reader. Reload the PDF tab and try again." };
+  }
 }
 
 // Someone using an account (a tester) sees plain words only: the codes in

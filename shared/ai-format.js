@@ -43,6 +43,58 @@ globalThis.LnAiFormat = (() => {
     return [s[i] ?? "", i + 1];
   }
 
+  // Split on a separator ("&" or "\\\\") that is not inside {…} or a nested \begin…\end.
+  function splitTop(body, sep) {
+    const out = []; let cur = "", d = 0, b = 0;
+    for (let i = 0; i < body.length;) {
+      if (body.startsWith("\\begin", i)) { d++; cur += "\\begin"; i += 6; continue; }
+      if (body.startsWith("\\end", i)) { d--; cur += "\\end"; i += 4; continue; }
+      if (sep === "&" && body[i] === "\\" && body[i + 1] === "&") { cur += "\\&"; i += 2; continue; }
+      if (sep === "\\\\" && body[i] === "\\" && body[i + 1] === "\\" && !d && !b) {
+        out.push(cur); cur = ""; i += 2;
+        const sk = body.slice(i).match(/^\s*\[[^\]]*\]/); if (sk) i += sk[0].length;   // \\[2pt]
+        continue;
+      }
+      if (body[i] === "{") b++; else if (body[i] === "}") b--;
+      if (sep === "&" && body[i] === "&" && !d && !b) { out.push(cur); cur = ""; i++; continue; }
+      cur += body[i]; i++;
+    }
+    out.push(cur);
+    return out;
+  }
+  const MATRIX = { matrix: ["", ""], pmatrix: ["(", ")"], bmatrix: ["[", "]"], Bmatrix: ["{", "}"], vmatrix: ["|", "|"], Vmatrix: ["‖", "‖"], smallmatrix: ["", ""] };
+  const ALIGNED = /^(aligned|align|alignat|alignedat|gather|gathered|split|eqnarray|equation|multline|flalign)\*?$/;
+
+  // \begin{env} … \end{env}: a matrix, a column of aligned equations, cases or an array.
+  function environment(env, body, html) {
+    const kind = env.replace(/\*$/, "");
+    if (/^array$/.test(kind)) body = body.replace(/^\s*\{[^}]*\}/, "");           // {cc|c} column spec
+    if (kind === "alignat" || kind === "alignedat") body = body.replace(/^\s*\{\d+\}/, "");
+    const rows = splitTop(body, "\\\\").map((r) => r.trim()).filter((r, i, a) => r || i < a.length - 1);
+    if (rows.length && !rows[rows.length - 1]) rows.pop();
+    if (kind in MATRIX || kind === "array") {
+      const [l, r] = MATRIX[kind] || ["", ""];
+      const grid = rows.map((row) => splitTop(row, "&").map((c) => math(c.trim(), html)));
+      const cols = Math.max(1, ...grid.map((g) => g.length));
+      if (html) {
+        return `<span class="mmat mmat-${l ? ({ "(": "p", "[": "b", "{": "c", "|": "v", "‖": "v" }[l]) : "n"}"><span class="mmat-g" style="grid-template-columns:repeat(${cols},auto)">` +
+          grid.map((g) => Array.from({ length: cols }, (_, i) => `<span>${g[i] ?? ""}</span>`).join("")).join("") + "</span></span>";
+      }
+      const w = Array.from({ length: cols }, (_, i) => Math.max(...grid.map((g) => (g[i] ?? "").length)));
+      return "\n" + grid.map((g) => `${l}${l ? " " : ""}${Array.from({ length: cols }, (_, i) => (g[i] ?? "").padStart(w[i])).join("  ")}${r ? " " : ""}${r}`).join("\n") + "\n";
+    }
+    const lines = rows.map((row) => splitTop(row, "&").map((c) => math(c, html)).join(html ? " " : ""));
+    if (kind === "cases") {
+      return html ? `<span class="mcases"><span class="mcases-b">{</span><span class="malign">${lines.map((x) => `<span class="mline">${x.replace(/ {2,}/g, "   ")}</span>`).join("")}</span></span>`
+        : "\n" + lines.map((x) => "{ " + x.trim()).join("\n") + "\n";
+    }
+    if (ALIGNED.test(env)) {
+      return html ? `<span class="malign">${lines.map((x) => `<span class="mline">${x}</span>`).join("")}</span>` : "\n" + lines.map((x) => x.trim()).join("\n") + "\n";
+    }
+    return html ? lines.join("<br>") : lines.join("\n");   // an environment we don't know: its lines
+  }
+  const ENV_NAME = "matrix|pmatrix|bmatrix|Bmatrix|vmatrix|Vmatrix|smallmatrix|array|cases|aligned|alignedat|align\\*?|alignat\\*?|flalign\\*?|gather\\*?|gathered|split|equation\\*?|multline\\*?|eqnarray\\*?";
+
   // LaTeX maths → HTML (html = true) or plain readable text.
   function math(s, html) {
     let out = "";
@@ -52,7 +104,16 @@ globalThis.LnAiFormat = (() => {
         const m = s.slice(i).match(/^\\([A-Za-z]+|.)/);
         const name = m ? m[1] : "";
         i += m ? m[0].length : 1;
-        if (/^[dt]?frac$/.test(name)) {
+        if (name === "begin") {
+          const [env, j] = group(s, i);
+          const end = s.indexOf(`\\end{${env}}`, j);
+          if (end > -1) {
+            out += environment(env, s.slice(j, end), html);
+            i = end + `\\end{${env}}`.length;
+            continue;
+          }
+        } else if (name === "end") { i = group(s, i)[1]; }
+        else if (/^[dt]?frac$/.test(name)) {
           const [a, j] = group(s, i); const [b, k] = group(s, j); i = k;
           const A = math(a, html), B = math(b, html);
           if (html) out += `<span class="mf" data-plain="${esc(lin(math(a, false)))}/${esc(lin(math(b, false)))}"><span class="mf-n">${A}</span><span class="mf-d">${B}</span></span>`;
@@ -96,7 +157,8 @@ globalThis.LnAiFormat = (() => {
 
   // Maths out first (\[…\], $$…$$, \(…\), $…$ with a \ ^ or _ inside), so
   // the Markdown pass can't touch it; it goes back in at the end.
-  const MATH = /\\\[([\s\S]+?)\\\]|\$\$([\s\S]+?)\$\$|\\\(([\s\S]+?)\\\)|\$(?=\S)([^$\n]*?[\\^_][^$\n]*?)(?<=\S)\$/g;
+  // A bare \begin{aligned}…\end{aligned} (models often forget the \[ \]) counts as display maths.
+  const MATH = new RegExp(String.raw`\\\[([\s\S]+?)\\\]|\$\$([\s\S]+?)\$\$|\\\(([\s\S]+?)\\\)|\$(?=\S)([^$\n]*?[\\^_][^$\n]*?)(?<=\S)\$|\\begin\{(${ENV_NAME})\}[\s\S]+?\\end\{\5\}`, "g");
 
   // Drawings: a ```svg block becomes a real picture (shown as an image, so
   // nothing in it can run); other ``` blocks and text-art (lines of | + - ─)
@@ -116,6 +178,33 @@ globalThis.LnAiFormat = (() => {
       parts.push((/svg|xml|html/i.test(lang) || /^\s*<svg/i.test(code)) && svgImg(code) || pre(code));
       return `\n\u0001${parts.length - 1}\u0001\n`;
     });
+    const mathPass = (t) => t.replace(MATH, (all, d1, d2, i1, i2, env) => {
+      const block = d1 != null || d2 != null || env != null;
+      const tex = (env != null ? all : (d1 ?? d2 ?? i1 ?? i2)).trim();
+      parts.push(block ? `<div class="mblock">${math(tex, true)}</div>` : `<span class="minline">${math(tex, true)}</span>`);
+      return `\u0001${parts.length - 1}\u0001`;
+    });
+    const inline = (t) => t
+      .replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, "<b>$1</b>")
+      .replace(/__(?=\S)(.+?)(?<=\S)__/g, "<b>$1</b>")
+      .replace(/(^|[^*\w])\*(?=\S)([^*\n]+?)(?<=\S)\*(?!\w)/g, "$1<i>$2</i>")
+      .replace(/`([^`\n]+)`/g, "<code>$1</code>");
+    // Markdown tables (| a | b | with a |---|---| line under the head) become real tables.
+    const TROW = /^\s*\|.*\|\s*$/, TSEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+    const cells = (l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+    const pre0 = raw.split("\n"), withTables = [];
+    for (let i = 0; i < pre0.length;) {
+      if (TROW.test(pre0[i]) && i + 1 < pre0.length && TSEP.test(pre0[i + 1]) && pre0[i + 1].includes("-")) {
+        let j = i + 2;
+        while (j < pre0.length && TROW.test(pre0[j])) j++;
+        const cell = (c) => inline(esc(mathPass(c)));
+        parts.push('<div class="aif-tw"><table class="aif-table"><thead><tr>' + cells(pre0[i]).map((c) => `<th>${cell(c)}</th>`).join("") + "</tr></thead><tbody>" +
+          pre0.slice(i + 2, j).map((r) => "<tr>" + cells(r).map((c) => `<td>${cell(c)}</td>`).join("") + "</tr>").join("") + "</tbody></table></div>");
+        withTables.push(`\u0001${parts.length - 1}\u0001`);
+        i = j;
+      } else { withTables.push(pre0[i]); i++; }
+    }
+    raw = withTables.join("\n");
     // Unfenced text-art: 3+ lines in a row that look like a drawing.
     const lines = raw.split("\n"), kept = [];
     for (let i = 0; i < lines.length;) {
@@ -125,17 +214,8 @@ globalThis.LnAiFormat = (() => {
       else { kept.push(lines[i]); i++; }
     }
     raw = kept.join("\n");
-    let src = raw.replace(MATH, (all, d1, d2, i1, i2) => {
-      const block = d1 != null || d2 != null;
-      parts.push(block ? `<div class="mblock">${math((d1 ?? d2).trim(), true)}</div>` : `<span class="minline">${math((i1 ?? i2).trim(), true)}</span>`);
-      return `\u0001${parts.length - 1}\u0001`;
-    });
+    let src = mathPass(raw);
     src = esc(src);
-    const inline = (t) => t
-      .replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, "<b>$1</b>")
-      .replace(/__(?=\S)(.+?)(?<=\S)__/g, "<b>$1</b>")
-      .replace(/(^|[^*\w])\*(?=\S)([^*\n]+?)(?<=\S)\*(?!\w)/g, "$1<i>$2</i>")
-      .replace(/`([^`\n]+)`/g, "<code>$1</code>");
     const html = [];
     let list = null;
     const closeList = () => { if (list) { html.push(`</${list}>`); list = null; } };
@@ -153,8 +233,10 @@ globalThis.LnAiFormat = (() => {
       else { closeList(); html.push(`<div class="aif-p">${inline(line)}</div>`); }
     });
     closeList();
-    const out = html.join("").replace(/(<div class="aif-gap"><\/div>)+/g, '<div class="aif-gap"></div>')
+    let out = html.join("").replace(/(<div class="aif-gap"><\/div>)+/g, '<div class="aif-gap"></div>')
       .replace(/\u0001(\d+)\u0001/g, (_, n) => parts[n]);
+    // A table's cells hold maths placeholders of their own: put those back too.
+    for (let k = 0; k < 3 && /\u0001\d+\u0001/.test(out); k++) out = out.replace(/\u0001(\d+)\u0001/g, (_, n) => parts[n]);
     const t = document.createElement("template");
     t.innerHTML = out;
     return t.content;
@@ -164,7 +246,7 @@ globalThis.LnAiFormat = (() => {
   function plain(text) {
     return String(text ?? "")
       .replace(FENCE, (all, lang, code) => (/^\s*<svg/i.test(code) ? "[diagram]" : code.replace(/\s+$/, "")))
-      .replace(MATH, (all, d1, d2, i1, i2) => math((d1 ?? d2 ?? i1 ?? i2).trim(), false))
+      .replace(MATH, (all, d1, d2, i1, i2, env) => math((env != null ? all : (d1 ?? d2 ?? i1 ?? i2)).trim(), false))
       .replace(/^\s*#{1,6}\s+/gm, "")
       .replace(/^\s*(-{3,}|\*{3,}|_{3,})\s*$/gm, "")
       .replace(/^(\s*)[*+]\s+/gm, "$1• ")

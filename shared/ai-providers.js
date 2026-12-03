@@ -112,8 +112,23 @@ globalThis.LazyAIProviders = (() => {
 
   // Build the request: { url, headers, body }. One place, so a fix to a
   // service's quirks is a fix everywhere.
-  function buildRequest(id, { base, key, model, system, prompt, maxTokens = 2000, prefer }) {
+  // "data:image/png;base64,AAAA…" → { mime, data }
+  const splitImage = (u) => { const m = /^data:(image\/[a-z+.-]+);base64,(.+)$/i.exec(String(u || "")); return m ? { mime: m[1], data: m[2] } : null; };
+
+  // The model of this service that can read pictures, or null if none can.
+  // (Through "My Q-notes server" the server's router picks one itself.)
+  function visionModel(id, model) {
+    const p = get(id), name = String(model || p.defaultModel || "");
+    if (p.shape === "gemini" || p.shape === "anthropic") return name || p.defaultModel;
+    if (id === "groq") return /llama-4/i.test(name) ? name : "meta-llama/llama-4-scout-17b-16e-instruct";
+    if (id === "openrouter") return /gemini|llama-4|gpt-4o|claude|mistral-small|vision|-vl/i.test(name) ? name : "mistralai/mistral-small-3.2-24b-instruct:free";
+    if (id === "custom") return name || null;     // their own service: their call
+    return null;
+  }
+
+  function buildRequest(id, { base, key, model, system, prompt, maxTokens = 2000, prefer, images = [] }) {
     const p = get(id);
+    const pics = (images || []).map(splitImage).filter(Boolean);
     const root = String(base || p.base || "").trim().replace(/\/+$/, "");
     const name = String(model || p.defaultModel || "").trim();
 
@@ -122,7 +137,7 @@ globalThis.LazyAIProviders = (() => {
         url: `${root}/models/${encodeURIComponent(name)}:generateContent`,
         headers: { "Content-Type": "application/json", "x-goog-api-key": key },
         body: {
-          contents: [{ role: "user", parts: [{ text: prompt }] }],
+          contents: [{ role: "user", parts: [{ text: prompt }, ...pics.map((x) => ({ inline_data: { mime_type: x.mime, data: x.data } }))] }],
           ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}),
           generationConfig: { maxOutputTokens: maxTokens, temperature: 0.2 }
         }
@@ -135,7 +150,7 @@ globalThis.LazyAIProviders = (() => {
       return {
         url: `${root}/api/ai`,
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-        body: { system: system || "", prompt, max_tokens: maxTokens, ...(prefer ? { prefer } : {}) }
+        body: { system: system || "", prompt, max_tokens: maxTokens, ...(prefer ? { prefer } : {}), ...(images.length ? { images } : {}) }
       };
     }
 
@@ -153,7 +168,9 @@ globalThis.LazyAIProviders = (() => {
           model: name,
           max_tokens: maxTokens,
           ...(system ? { system } : {}),
-          messages: [{ role: "user", content: prompt }]
+          messages: [{ role: "user", content: pics.length
+            ? [...pics.map((x) => ({ type: "image", source: { type: "base64", media_type: x.mime, data: x.data } })), { type: "text", text: prompt }]
+            : prompt }]
         }
       };
     }
@@ -171,7 +188,9 @@ globalThis.LazyAIProviders = (() => {
         temperature: 0.2,
         messages: [
           ...(system ? [{ role: "system", content: system }] : []),
-          { role: "user", content: prompt }
+          { role: "user", content: pics.length
+            ? [{ type: "text", text: prompt }, ...pics.map((x) => ({ type: "image_url", image_url: { url: `data:${x.mime};base64,${x.data}` } }))]
+            : prompt }
         ]
       }
     };
@@ -241,5 +260,5 @@ globalThis.LazyAIProviders = (() => {
   const ask = (task, text, extra) =>
     message({ type: "AI_RUN", task, text, extra }, { ok: false, reason: "Q-notes didn't answer. Reload the page." });
 
-  return { PROVIDERS, ORDER, DEFAULT: "groq", get, buildRequest, readReply, readError, ready, ask };
+  return { PROVIDERS, ORDER, DEFAULT: "groq", get, buildRequest, visionModel, readReply, readError, ready, ask };
 })();

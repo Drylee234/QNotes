@@ -73,6 +73,7 @@ AI_TIMEOUT = 55                 # seconds; the extension waits 60
 # Many free AI services at once (GROQ_KEY, GEMINI_KEY, CEREBRAS_KEY, …), each
 # question routed to whichever model has room: see ai_router.py. The old
 # AI_KEY / AI_PROVIDER / AI_MODEL set-up is part of the pool.
+import ai_router  # noqa: E402
 from ai_router import Router as _AiRouter  # noqa: E402
 AI_ROUTER = _AiRouter()
 
@@ -1207,6 +1208,7 @@ FRIENDLY = {
     "EMPTY_PROMPT": "Nothing to ask.",
     "AI_RATE_LIMIT": "The AI is busy right now. Try again in a few minutes.",
     "AI_TIMEOUT": "The AI took too long to answer. Try again.",
+    "AI_NO_VISION": "The AI can't read pictures right now. Type the figure's values in your question instead.",
     "AI_DAILY_CAP": f"You've used today's {AI_ROUTER.cap} AI questions. They come back tomorrow; the offline helpers still work.",
 }
 AI_DOWN = "The AI isn't available right now. Try again later."
@@ -1259,6 +1261,27 @@ def ai_models():
     return jsonify(ok=True, models=AI_ROUTER.catalog())
 
 
+def parse_images(raw):
+    """[data URL, …] → ([(mime, base64), …], None) or ([], "what is wrong").
+    A picture is only ever passed on to the AI service; nothing is stored."""
+    if not raw:
+        return [], None
+    if not isinstance(raw, list):
+        return [], "The pictures weren't sent in the right form."
+    if len(raw) > ai_router.MAX_IMAGES:
+        return [], f"At most {ai_router.MAX_IMAGES} pictures per question."
+    out = []
+    for item in raw:
+        m = re.match(r"^data:(image/[a-z+.-]+);base64,([A-Za-z0-9+/=\s]+)$", str(item or ""))
+        if not m or m.group(1) not in ai_router.IMAGE_TYPES:
+            return [], "Pictures must be PNG, JPEG, WebP or GIF."
+        data = re.sub(r"\s+", "", m.group(2))
+        if len(data) > ai_router.MAX_IMAGE_B64:
+            return [], "A picture is too big (over about 5 MB). Crop it or use a smaller one."
+        out.append((m.group(1), data))
+    return out, None
+
+
 @app.post("/api/ai")
 def ask_ai():
     """Relay one question to the AI service, adding our own AI key.
@@ -1283,8 +1306,11 @@ def ask_ai():
         max_tokens = 1000
 
     prefer = str(body.get("prefer") or "").strip()[:160] or None   # "service:model" chosen in the chat, else auto
+    images, bad = parse_images(body.get("images"))
+    if bad:
+        return ai_fail("AI_BAD_REQUEST", bad, 400)
     w = who()
-    ok, out = AI_ROUTER.ask(system, prompt, max_tokens, user_key=None if w == OWNER else w, prefer=prefer)
+    ok, out = AI_ROUTER.ask(system, prompt, max_tokens, user_key=None if w == OWNER else w, prefer=prefer, images=images)
     if not ok:
         return ai_fail(*out)
     # No prompt, no key, no note text is stored or logged here.
