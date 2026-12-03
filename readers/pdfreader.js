@@ -1516,17 +1516,20 @@ chrome.storage.onChanged.addListener((changes, area) => {
 chrome.runtime.onMessage.addListener((m, _sender, sendResponse) => {
   if (m?.type !== "LN_PAGE_PICTURE") return false;
   const n = Math.max(1, Number(m.page) || 1);
-  const c = document.querySelector(`.page[data-page="${n}"] canvas`);
-  if (!c || !c.width) { sendResponse({ ok: false, reason: `Page ${n} isn't drawn yet. Scroll to it in the reader, then try again.` }); return false; }
-  const k = Math.min(1, 1600 / c.width);
+  const pg = pages[n - 1];
+  if (!pg?.page) { sendResponse({ ok: false, reason: `Page ${n} isn't in the reader.` }); return false; }
+  // Drawn again, offscreen, about 1600px wide whatever the zoom: copying the on-screen
+  // canvas gave a 330px picture in a narrow window, too small to read a resistor's value.
+  const base = pg.page.getViewport({ scale: 1, rotation });
+  const viewport = pg.page.getViewport({ scale: Math.min(4, Math.max(1, 1600 / base.width)), rotation });
   const out = document.createElement("canvas");
-  out.width = Math.max(1, Math.round(c.width * k)); out.height = Math.max(1, Math.round(c.height * k));
+  out.width = Math.floor(viewport.width); out.height = Math.floor(viewport.height);
   const ctx = out.getContext("2d");
   ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, out.width, out.height);
-  ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(c, 0, 0, out.width, out.height);
-  sendResponse({ ok: true, dataUrl: out.toDataURL("image/jpeg", 0.88), page: n });
-  return false;
+  pg.page.render({ canvasContext: ctx, viewport }).promise
+    .then(() => sendResponse({ ok: true, dataUrl: out.toDataURL("image/jpeg", 0.88), page: n }))
+    .catch(() => sendResponse({ ok: false, reason: "Couldn't draw that page as a picture." }));
+  return true;   // answered later, but this listener itself is not async
 });
 
 async function boot() {
