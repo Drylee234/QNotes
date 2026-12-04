@@ -50,12 +50,13 @@ function joinBroken(text) {
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 
 /**
- * openReader({ root, data, title, id, course, topic, api, onBack, onOther })
+ * openReader({ root, data, title, id, course, topic, api, onBack, onOther, onFile, placeOf })
+ *   onFile  (a PDF from this phone) ⋯ menu › File under a course…; placeOf() names where it is
  *   data   ArrayBuffer of the PDF
  *   api    { aiPost(body), offlineAnswer(task, text, extra, why), models(), store: {get,set}, notesText(topic), topicObj }
  * → { close() }
  */
-export async function openReader({ root, data, title, id, course = "", topic = "", api, onBack, onOther }) {
+export async function openReader({ root, data, title, id, course = "", topic = "", api, onBack, onOther, onFile, placeOf }) {
   root.replaceChildren();
   const wrap = el("div", "rd");
   wrap.innerHTML = `
@@ -64,7 +65,7 @@ export async function openReader({ root, data, title, id, course = "", topic = "
       <div class="rd-title"></div>
       <span class="rd-pg" aria-live="polite"></span>
       <button type="button" class="rd-btn rd-more" aria-label="More" aria-expanded="false">⋯</button>
-      <div class="rd-menu" hidden><button type="button" class="rd-secs" hidden></button><button type="button" class="rd-other">Open in another app</button></div>
+      <div class="rd-menu" hidden><button type="button" class="rd-secs" hidden></button><button type="button" class="rd-file" hidden></button><button type="button" class="rd-other">Open in another app</button></div>
     </div>
     <div class="rd-scroll"><div class="rd-sec" hidden></div><div class="rd-pages"></div><div class="rd-sec-end" hidden></div><div class="rd-msg">Opening…</div></div>
     <div class="rd-sel" hidden><button type="button" data-sel="explain">✨ Explain</button><button type="button" data-sel="ask">Ask…</button></div>
@@ -80,6 +81,9 @@ export async function openReader({ root, data, title, id, course = "", topic = "
   const menu = $(".rd-menu"), more = $(".rd-more");
   more.addEventListener("click", (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; more.setAttribute("aria-expanded", String(!menu.hidden)); });
   $(".rd-other").addEventListener("click", () => { menu.hidden = true; onOther?.(); });
+  const fileBtn = $(".rd-file");
+  const fileLabel = () => { const at = placeOf?.(); fileBtn.textContent = at ? `Filed under ${at} · change…` : "File under a course…"; };
+  if (onFile) { fileBtn.hidden = false; fileLabel(); fileBtn.addEventListener("click", () => { menu.hidden = true; onFile(); }); }
   const closeMenu = (e) => { if (!menu.hidden && !menu.contains(e.target) && e.target !== more) menu.hidden = true; };
   document.addEventListener("pointerdown", closeMenu, true);
 
@@ -501,6 +505,8 @@ export async function openReader({ root, data, title, id, course = "", topic = "
   });
 
   return {
+    // Filed under a course while open: the AI now reads that topic's notes too.
+    setPlace(c, t, obj) { course = c || ""; topic = t || ""; api.topicObj = obj; if (onFile) fileLabel(); },
     close() {
       savePos();
       cleanups.forEach((f) => f());

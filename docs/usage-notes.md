@@ -286,3 +286,11 @@ seen → cause → what changed (commit) or what's still open.
 - Owner still saw the yellow highlight marker on the phone after the extension's 2026-11-29 cleanup. Whose: ours (the phone's stylesheet wasn't updated). Fixed.
 - Owner wants the strongest AI first ("let me enjoy while I can"): Claude added, Gemini + Claude first. Claude costs credits, so it's capped per day (`ANTHROPIC_DAILY`).
 - Owner: the AI shortcut should be at the bottom on the phone ("we use the bottom edge more"); moved. Asked "do we still need to card everything": mockups sent, waiting. Asked for logo tips: mockups sent, nothing changed.
+
+## 2026-12-04 (later) · sections for textbooks, PDFs in courses, cards, logo
+- Owner: phone PDFs "don't belong to a course". Whose: ours (the phone had no way to file them). Built: file under a course/topic (roadmap §4).
+- Owner asked for long PDFs (textbooks) to be split into sections on phone and PC, "only for long PDFs". Built from the outline the side bar already reads (roadmap §4). Threshold 120 pages.
+- Owner asked for the right side bar on PC to be resizable. It already was when docked (drag its left edge), but the edge was invisible: owner didn't know. Habit/discoverability, ours. Grip made visible and the limit raised to 70%; the left outline bar is resizable too.
+- Owner picked "between Images 2, 3 and 4" for cards, adapting when the background is busy: built as Auto (roadmap §3).
+- Owner: "leave all your logo ideas". Dropped, marked ❌ in the roadmap.
+

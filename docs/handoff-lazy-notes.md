@@ -117,6 +117,10 @@ You are continuing work from a previous chat. That chat is gone; this file is th
 | Settings: everyday first · Fine-tuning (helpers that are on) · Old ways (all off; tick = bring back) · ↺ on changed lines · Find box | user: tell revert switches from useful ones |
 | Tour: tour.html + tour/slides.js (text) + tour/positions.js & *.png (made by tools/make-tour-shots.js); opens on install/update (lnTourOnReload) | user asked; rerun the maker after UI changes |
 | Phone site: PWA (manifest, icons 192/512/maskable, /sw.js); source line only when a topic mixes sources | user asked |
+| Long PDFs (≥120 pages) open one section at a time, cut from the outline (shared/pdf-sections.js; PC readers/pdfreader.js, phone server/static/reader.js); off: `ln-pdf-sections` / `ln-read-sections` = "off" | owner, 2026-12-04 |
+| Card behind the notes: Auto (default, card only on busy backgrounds) / Always / Never (`qn-bg-card` missing/"on"/"off"; bg.js measures busy, `html[data-bg-busy]`) | owner, 2026-12-04 |
+| Phone PDFs can be filed under a course/topic (`ln-local-docs` entries `course`, `topic`; phone only) | owner, 2026-12-04 |
+| Logo ideas dropped | owner: "leave all your logo ideas" |
 
 ## 7. Changed / rejected
 - Chrome's side panel everywhere → our own panel on pages and readers; Chrome's only on new tab pages.

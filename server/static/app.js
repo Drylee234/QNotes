@@ -346,11 +346,13 @@
   }
   function docsBlock(course, topic) {
     const docs = docsFor(course, topic);
-    if (!docs.length) return null;
+    const mine = localDocs().filter((d) => d.course === course && (!topic || d.topic === topic));
+    if (!docs.length && !mine.length && !topic) return null;
     const box = document.createElement("section");
     box.className = "docs";
     box.innerHTML = `<div class="section-title">Documents</div><ul class="list"></ul>`;
     const ul = box.querySelector("ul");
+    mine.forEach((d) => ul.appendChild(localDocRow(d, topic ? "" : d.topic)));
     docs.forEach((d) => {
       const li = document.createElement("li");
       const b = document.createElement("button");
@@ -365,6 +367,13 @@
       li.appendChild(b);
       ul.appendChild(li);
     });
+    if (topic) {
+      // A PDF from this phone, filed straight under this topic.
+      const add = document.createElement("li");
+      add.innerHTML = `<button type="button" class="row doc-row open-pdf doc-add"><span class="doc-kind">+</span><span class="row-main"><div class="row-name">Add a PDF from this phone…</div></span></button>`;
+      add.querySelector("button").addEventListener("click", () => { pickInto = { course, topic }; pdfPicker.click(); });
+      ul.appendChild(add);
+    }
     return box;
   }
   async function openDoc(d, meta) {
@@ -420,23 +429,86 @@
   // ── PDFs from this phone (WhatsApp, Downloads…): opened in the reader,
   // kept on this phone only (Cache Storage, like synced documents; never
   // uploaded). List in localStorage ln-local-docs [{ id, name, size, at }]. ──
+  // A PDF can be filed under a course (and topic): { course, topic } on its entry. It then
+  // shows in that topic's Documents and opens with the topic's notes as the AI's context.
+  // Filing is kept on this phone, like the PDF itself.
   const LOCAL_KEY = "ln-local-docs";
   const localDocs = () => { try { return JSON.parse(store.get(LOCAL_KEY) || "[]"); } catch (_) { return []; } };
+  const saveLocal = (list) => store.set(LOCAL_KEY, JSON.stringify(list.slice(0, 30)));
+  let pickInto = null;   // { course, topic } when "Add a PDF" was tapped on a topic page
   const pdfPicker = document.createElement("input");
   pdfPicker.type = "file"; pdfPicker.accept = "application/pdf,.pdf"; pdfPicker.hidden = true;
   document.body.appendChild(pdfPicker);
   pdfPicker.addEventListener("change", async () => {
     const f = pdfPicker.files?.[0];
     pdfPicker.value = "";
+    const into = pickInto; pickInto = null;
     if (!f) return;
     const id = `p${(f.name + f.size + f.lastModified).split("").reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36)}`;
     try { await (await caches.open(DOC_CACHE)).put(`/doc-local/${id}`, new Response(f, { headers: { "Content-Type": "application/pdf" } })); }
     catch (_) { alert("Couldn't keep that PDF on this phone (storage full?)."); return; }
+    const old = localDocs().find((d) => d.id === id);
     const list = localDocs().filter((d) => d.id !== id);
-    list.unshift({ id, name: f.name, size: f.size, at: Date.now() });
-    store.set(LOCAL_KEY, JSON.stringify(list.slice(0, 30)));
+    const place = into || (old?.course ? { course: old.course, topic: old.topic || "" } : {});
+    list.unshift({ id, name: f.name, size: f.size, at: Date.now(), ...place });
+    saveLocal(list);
     location.hash = `#/read/${id}`;
   });
+  // Pick a course, then a topic (or the whole course), for one of this phone's PDFs.
+  const fileSheet = document.createElement("section");
+  fileSheet.className = "file-sheet"; fileSheet.hidden = true;
+  document.body.appendChild(fileSheet);
+  function fileDoc(id, done) {
+    const d = localDocs().find((x) => x.id === id);
+    if (!d) return;
+    const put = (course, topic) => {
+      saveLocal(localDocs().map((x) => (x.id === id ? { ...x, course: course || undefined, topic: course ? topic || "" : undefined } : x)));
+      fileSheet.hidden = true;
+      done?.(course, topic);
+    };
+    const showCourses = () => {
+      const cs = Object.keys(courses()).sort((a, b) => a.localeCompare(b));
+      fileSheet.innerHTML = `<div class="fs-head"><strong>File “<span class="fs-name"></span>” under…</strong><button type="button" class="fs-x" aria-label="Close">✕</button></div>
+        <ul class="list fs-list">${cs.map((c) => `<li><button type="button" class="row" data-c="${esc(c)}"><span class="row-main"><div class="row-name">${esc(c)}</div></span><span class="chev">›</span></button></li>`).join("")
+        || `<li class="fs-empty">No courses yet: make one in the extension on your computer.</li>`}</ul>
+        ${d.course ? `<button type="button" class="fs-none">Not filed (keep it under “PDFs on this phone”)</button>` : ""}`;
+      fileSheet.querySelector(".fs-name").textContent = d.name;
+      fileSheet.querySelectorAll("[data-c]").forEach((b) => b.addEventListener("click", () => showTopics(b.dataset.c)));
+      fileSheet.querySelector(".fs-none")?.addEventListener("click", () => put("", ""));
+      fileSheet.querySelector(".fs-x").addEventListener("click", () => { fileSheet.hidden = true; });
+    };
+    const showTopics = (c) => {
+      const ts = Object.keys(courses()[c]?.topics || {});
+      fileSheet.innerHTML = `<div class="fs-head"><button type="button" class="fs-back" aria-label="Courses">‹</button><strong class="fs-c"></strong><button type="button" class="fs-x" aria-label="Close">✕</button></div>
+        <ul class="list fs-list">${ts.map((t) => `<li><button type="button" class="row" data-t="${esc(t)}"><span class="row-main"><div class="row-name">${esc(t)}</div></span>${d.course === c && d.topic === t ? '<span class="fs-on">✓</span>' : ""}</button></li>`).join("")}
+        <li><button type="button" class="row" data-t=""><span class="row-main"><div class="row-name fs-whole">The whole course (no one topic)</div></span>${d.course === c && !d.topic ? '<span class="fs-on">✓</span>' : ""}</button></li></ul>`;
+      fileSheet.querySelector(".fs-c").textContent = c;
+      fileSheet.querySelectorAll("[data-t]").forEach((b) => b.addEventListener("click", () => put(c, b.dataset.t)));
+      fileSheet.querySelector(".fs-back").addEventListener("click", showCourses);
+      fileSheet.querySelector(".fs-x").addEventListener("click", () => { fileSheet.hidden = true; });
+    };
+    if (d.course && courses()[d.course]) showTopics(d.course); else showCourses();
+    fileSheet.hidden = false;
+  }
+  const placeOf = (d) => (d.course ? `${d.course}${d.topic ? ` › ${d.topic}` : ""}` : "");
+  // One of this phone's PDFs as a row: open, file under a course, remove.
+  function localDocRow(d, where = placeOf(d)) {
+    const li = document.createElement("li");
+    li.className = "local-doc";
+    li.innerHTML = `<a class="row doc-row"><span class="doc-kind">PDF</span><span class="row-main"><div class="row-name"></div><div class="row-meta"></div></span></a><button type="button" class="doc-file" title="File under a course">File</button><button type="button" class="doc-x" title="Remove from this phone">×</button>`;
+    li.querySelector("a").href = `#/read/${d.id}`;
+    li.querySelector(".row-name").textContent = d.name;
+    li.querySelector(".row-meta").textContent = [where, ago(new Date(d.at).toISOString()), `${(d.size / 1048576).toFixed(1)} MB`].filter(Boolean).join(" · ");
+    li.querySelector(".doc-file").addEventListener("click", () => fileDoc(d.id, () => route()));
+    const x = li.querySelector(".doc-x");
+    x.addEventListener("click", async () => {
+      if (x.dataset.armed !== "1") { x.dataset.armed = "1"; x.textContent = "Remove?"; setTimeout(() => { x.dataset.armed = ""; x.textContent = "×"; }, 3000); return; }
+      try { await (await caches.open(DOC_CACHE)).delete(`/doc-local/${d.id}`); } catch (_) {}
+      saveLocal(localDocs().filter((o) => o.id !== d.id));
+      li.remove();
+    });
+    return li;
+  }
   function localDocsBlock() {
     const box = document.createElement("section");
     box.className = "docs";
@@ -446,22 +518,7 @@
     add.innerHTML = `<button type="button" class="row doc-row open-pdf"><span class="doc-kind">+</span><span class="row-main"><div class="row-name">Open a PDF from this phone…</div><div class="row-meta">Read it here with the AI. It stays on this phone.</div></span></button>`;
     add.querySelector("button").addEventListener("click", () => pdfPicker.click());
     ul.appendChild(add);
-    localDocs().slice(0, 10).forEach((d) => {
-      const li = document.createElement("li");
-      li.className = "local-doc";
-      li.innerHTML = `<a class="row doc-row"><span class="doc-kind">PDF</span><span class="row-main"><div class="row-name"></div><div class="row-meta"></div></span></a><button type="button" class="doc-x" title="Remove from this phone">×</button>`;
-      li.querySelector("a").href = `#/read/${d.id}`;
-      li.querySelector(".row-name").textContent = d.name;
-      li.querySelector(".row-meta").textContent = `${ago(new Date(d.at).toISOString())} · ${(d.size / 1048576).toFixed(1)} MB`;
-      const x = li.querySelector(".doc-x");
-      x.addEventListener("click", async () => {
-        if (x.dataset.armed !== "1") { x.dataset.armed = "1"; x.textContent = "Remove?"; setTimeout(() => { x.dataset.armed = ""; x.textContent = "×"; }, 3000); return; }
-        try { await (await caches.open(DOC_CACHE)).delete(`/doc-local/${d.id}`); } catch (_) {}
-        store.set(LOCAL_KEY, JSON.stringify(localDocs().filter((o) => o.id !== d.id)));
-        li.remove();
-      });
-      ul.appendChild(li);
-    });
+    localDocs().slice(0, 10).forEach((d) => ul.appendChild(localDocRow(d)));
     return box;
   }
 
@@ -479,7 +536,7 @@
     const synced = Object.values(snap?.data?.lnDocs || {}).find((d) => d.sha === id);
     const local = localDocs().find((d) => d.id === id);
     const name = synced?.name || local?.name || "Document";
-    const back = synced ? `#/course/${enc(synced.course || "")}${synced.topic ? `/topic/${enc(synced.topic)}` : ""}` : "#/";
+    const backOf = (o) => (o?.course ? `#/course/${enc(o.course)}${o.topic ? `/topic/${enc(o.topic)}` : ""}` : "#/");
     let blob = null;
     try { blob = await (await (await caches.open(DOC_CACHE)).match(local ? `/doc-local/${id}` : `/doc-cache/${id}`))?.blob(); } catch (_) {}
     if (!blob && synced) { const meta = document.createElement("div"); blob = await docBlob(synced, meta); if (!blob) { view.innerHTML = `<div class="empty"></div>`; view.firstChild.textContent = meta.textContent; } }
@@ -489,14 +546,16 @@
     try { R = await import("/static/reader.js"); }
     catch (_) { view.innerHTML = `<div class="empty">The reader didn't load. Check your internet and try again.</div>`; return; }
     if (readerId !== id) return;
-    const course = synced?.course || "", topic = synced?.topic || "";
+    const course = synced?.course || local?.course || "", topic = synced?.topic || local?.topic || "";
     const api = {
       aiPost, offlineAnswer, models: aiModels, store,
       baseHost: { get: phoneAiHost.get, set: phoneAiHost.set, notesText: notesForAi },
       topicObj: courses()[course]?.topics?.[topic] || null
     };
     reader = await R.openReader({ root: view, data: await blob.arrayBuffer(), title: name, id, course, topic, api,
-      onBack: () => { location.hash = back; }, onOther: () => openElsewhere(blob, name) });
+      onBack: () => { location.hash = backOf(synced || localDocs().find((d) => d.id === id)); }, onOther: () => openElsewhere(blob, name),
+      onFile: local ? () => fileDoc(id, (c, t) => reader?.setPlace?.(c, t, courses()[c]?.topics?.[t] || null)) : null,
+      placeOf: () => placeOf(localDocs().find((d) => d.id === id) || {}) });
     if (readerId !== id) { reader?.close(); reader = null; }
   }
 

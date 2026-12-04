@@ -370,7 +370,8 @@ body.read-mode #view { padding: 0; height: 100dvh; }
 
 /* ── Long PDFs: one section at a time (reader.js + shared/pdf-sections.js) ── */
 .rd-sec { position: sticky; left: 0; display: flex; align-items: center; gap: 4px; width: 100vw; max-width: 100%; padding: 8px 8px 0; box-sizing: border-box; }
-.rd-sec[hidden], .rd-sec-end[hidden], .rd-secs[hidden] { display: none; }
+.rd-sec[hidden], .rd-sec-end[hidden], .rd-secs[hidden], .rd-file[hidden] { display: none; }
+.rd-file { max-width: min(300px, 80vw); line-height: 1.3; }
 .rd-sec-step { flex: none; width: 40px; height: 40px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--sec); font-size: 20px; }
 .rd-sec-step:disabled { opacity: .35; }
 .rd-sec-pick { flex: 1; min-width: 0; height: 40px; padding: 0 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--pri); font: inherit; font-size: 14px; font-weight: 600; }
@@ -378,3 +379,20 @@ body.read-mode #view { padding: 0; height: 100dvh; }
 .rd-sec-next { display: grid; gap: 2px; justify-items: center; width: 100%; padding: 14px 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg); color: var(--pri); font: inherit; }
 .rd-sec-next span { font-size: 12.5px; color: var(--dim); }
 .rd-sec-next strong { font-size: 16px; color: var(--accent); }
+
+/* ── Filing a PDF from this phone under a course/topic (app.js fileDoc) ── */
+.doc-file { flex: none; border: 0; background: none; color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; padding: 0 6px 0 10px; min-height: 44px; }
+.file-sheet { position: fixed; z-index: 60; left: 0; right: 0; bottom: 0; max-height: 75vh; overflow-y: auto;
+  padding: 10px 12px calc(14px + env(safe-area-inset-bottom)); background: var(--bg); color: var(--pri);
+  border-top: 1px solid var(--border); border-radius: 16px 16px 0 0; box-shadow: 0 -10px 30px rgba(0,0,0,.25); }
+.file-sheet[hidden] { display: none; }
+@media (min-width: 760px) { .file-sheet { left: auto; right: 16px; bottom: 16px; width: 380px; border: 1px solid var(--border); border-radius: 16px; } }
+.fs-head { display: flex; align-items: center; gap: 8px; padding: 4px 4px 10px; font-size: 15px; }
+.fs-head strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fs-x, .fs-back { flex: none; width: 36px; height: 36px; border: 0; border-radius: 10px; background: none; color: var(--sec); font-size: 18px; }
+.fs-back { font-size: 24px; }
+.fs-list .row { width: 100%; text-align: left; font: inherit; color: inherit; }
+.fs-whole { color: var(--sec); }
+.fs-on { color: var(--accent); font-weight: 700; padding: 0 6px; }
+.fs-empty { padding: 16px; color: var(--sec); }
+.fs-none { display: block; width: 100%; margin-top: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: none; color: var(--sec); font: inherit; font-size: 14px; }
