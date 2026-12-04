@@ -387,20 +387,41 @@ body.snipping .textLayer { pointer-events: none; user-select: none; }
 .textLayer[data-main-rotation="180"] { transform: rotate(180deg) translate(-100%, -100%); transform-origin: 0 0; inset: auto; top: 0; left: 0; }
 .textLayer[data-main-rotation="270"] { transform: rotate(270deg) translateX(-100%); transform-origin: 0 0; inset: auto; top: 0; left: 0; }
 
-/* ── Sections of a long PDF (shared/pdf-sections.js) ── */
-.sec-bar { position: relative; z-index: 5; display: flex; align-items: center; gap: 6px;
-  max-width: min(100%, 760px); margin: 0 auto 14px; padding: 5px 6px; border: 1px solid var(--border); border-radius: 12px;
-  background: color-mix(in srgb, var(--bg) 92%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: var(--shadow); font-size: 13px; }
-.sec-bar.sec-off { box-shadow: none; justify-content: center; }
-.sec-step { flex: none; width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: var(--sec); font-size: 18px; cursor: pointer; }
-.sec-step:hover:not(:disabled) { background: var(--hover); color: var(--pri); }
-.sec-step:disabled { opacity: .35; cursor: default; }
-.sec-pick { flex: 1; min-width: 0; height: 30px; padding: 0 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--pri); font: inherit; font-weight: 600; text-overflow: ellipsis; }
-.sec-all { flex: none; border: 0; background: none; color: var(--accent); font: inherit; font-size: 12px; cursor: pointer; padding: 4px 6px; border-radius: 6px; }
-.sec-all:hover { background: var(--accent-soft); }
-.sec-end { margin: 18px auto 0; color: var(--dim); font-size: 13px; text-align: center; }
-.sec-next { display: grid; gap: 2px; justify-items: center; min-width: 260px; padding: 12px 22px; border: 1px solid var(--border); border-radius: 12px;
-  background: var(--bg); color: var(--pri); font: inherit; cursor: pointer; box-shadow: var(--shadow); }
-.sec-next span { font-size: 12px; color: var(--dim); }
-.sec-next strong { font-size: 15px; color: var(--accent); }
-.sec-next:hover { border-color: var(--accent); }
+/* ── Pages not drawn yet: a soft placeholder with the page number, never a blank hole ── */
+.page:not(.drawn)::after { content: attr(data-page); position: absolute; inset: 0; display: grid; place-items: center;
+  color: #b9bcc6; font: 600 13px/1 system-ui, sans-serif;
+  background: linear-gradient(100deg, #fff 30%, #f3f4f7 50%, #fff 70%) 0 0 / 300% 100%; animation: ld-shimmer 1.6s linear infinite; }
+.page:not(.drawn):has(canvas)::after { content: none; }   /* zooming: the old picture shows until the new one is ready */
+@keyframes ld-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .page:not(.drawn)::after { animation: none; } }
+
+/* ── Where a chapter starts: its name in the gap above the page (shared/pdf-chapters.js) ── */
+.page.chapter-start { margin-top: 30px; }
+.page.chapter-start::before, .page.part-start::before { content: attr(data-chapter); position: absolute; left: 0; right: 0; bottom: 100%;
+  padding-bottom: 5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; font-weight: 700; color: var(--accent); }
+.page.part-start::before { font-weight: 500; color: var(--dim); padding-bottom: 2px; }
+
+/* ── Status bar: chapter on the left, page and % on the right (like ReadEra) ── */
+#read-status { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: flex; gap: 16px; justify-content: space-between; align-items: center;
+  padding: 4px 14px; font-size: 12px; color: var(--sec); background: color-mix(in srgb, var(--bg) 88%, transparent);
+  border-top: 1px solid var(--border); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); pointer-events: none; }
+#read-status[hidden] { display: none; }
+#read-status .rs-chap { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; color: var(--pri); }
+#read-status .rs-page { flex: none; font-variant-numeric: tabular-nums; }
+#read-status.new-chap .rs-chap { animation: rs-new 1.6s ease-out; }
+@keyframes rs-new { 0%, 40% { color: var(--accent); } 100% { color: var(--pri); } }
+@media (min-width: 701px) { body.outline-open #read-status { left: var(--outline-w, 200px); } }
+
+/* ── Loading screen ── */
+#loading { position: fixed; inset: 0; z-index: 300; display: grid; place-items: center; background: color-mix(in srgb, var(--canvas) 85%, transparent); }
+#loading[hidden] { display: none; }
+.ld-card { display: grid; justify-items: center; gap: 8px; min-width: 260px; max-width: min(420px, 90vw); padding: 22px 26px; border-radius: 14px;
+  background: var(--bg); border: 1px solid var(--border); box-shadow: var(--shadow); }
+.ld-spin { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--accent-soft); border-top-color: var(--accent); animation: ld-spin .8s linear infinite; }
+@keyframes ld-spin { to { transform: rotate(360deg); } }
+.ld-name { font-weight: 600; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ld-what { color: var(--dim); font-size: 13px; }
+.ld-bar { width: 100%; height: 4px; border-radius: 2px; background: var(--accent-soft); overflow: hidden; }
+.ld-bar[hidden] { display: none; }
+.ld-bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+body.ln-embed-open #read-status { right: var(--ln-embed-w, 360px); }

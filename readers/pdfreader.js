@@ -12,7 +12,7 @@
 
 import * as pdfjsLib from "../lib/pdfjs/pdf.min.mjs";
 import { rawPage } from "../shared/pdf-raw.js";
-import { pdfSections, sectionIndexOf, LONG_PDF } from "../shared/pdf-sections.js";
+import { pdfChapters, chapterAt, chapterStarts } from "../shared/pdf-chapters.js";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = "lib/pdfjs/pdf.worker.min.mjs";
 
@@ -52,12 +52,9 @@ const hlStatus     = $("hl-status");
 // ---------------------------------------------------------------------------
 
 let pdfDoc     = null;
-let pages      = [];        // [{ num, el, baseViewport, rendered, renderTask }], by page number - 1
-// Long PDFs (textbooks) are read one section (chapter) at a time: only that
-// section's pages are laid out, so a 900-page book opens fast. `pages` then
-// only holds the section's pages (the rest are empty slots).
-let sections   = null;      // [{ title, start, end }] or null (short PDF / switched off)
-let secIdx     = 0;
+let pages      = [];        // [{ num, el, page, baseViewport, rendered, renderTask }], by page number - 1
+// The book's chapters (from its outline) for the status bar: [{ title, page, parts }].
+let chapters   = [];
 const live = () => pages.filter(Boolean);
 let scale      = 1;
 let rotation   = 0;   // 0 / 90 / 180 / 270, turned with ↻ or R
@@ -149,13 +146,26 @@ function initialPageFromHash() {
 }
 
 async function openFromUrl(url) {
-  showMessage("Loading…");
+  showLoading(fileNameFromUrl(url), "Downloading…");
   let data;
   try {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`the server answered ${res.status}`);
-    data = await res.arrayBuffer();
+    // Show how far the download has got (a big textbook on a slow line takes a while).
+    const total = Number(res.headers.get("content-length")) || 0;
+    if (total && res.body) {
+      const parts = []; let got = 0;
+      const rd = res.body.getReader();
+      for (;;) {
+        const { done, value } = await rd.read();
+        if (done) break;
+        parts.push(value); got += value.length;
+        loadingProgress(got / total, `Downloading… ${Math.round(got / 1048576 * 10) / 10} of ${Math.round(total / 1048576 * 10) / 10} MB`);
+      }
+      data = await new Blob(parts).arrayBuffer();
+    } else data = await res.arrayBuffer();
   } catch (err) {
+    hideLoading();
     if (url.startsWith("file:")) {
       showMessage(
         `${window.LN_BROWSER || "Chrome"} blocked this local file. Either choose it with Open, or turn on ` +
@@ -229,11 +239,12 @@ async function openPickedFile(file) {
 }
 
 async function loadDocument(data, name) {
-  showMessage("Loading…");
+  showLoading(name, "Opening…");
   try {
     pdfDoc?.destroy();
     pdfDoc = await pdfjsLib.getDocument({ data, ...PDF_OPTIONS }).promise;
   } catch (err) {
+    hideLoading();
     showMessage(`Couldn't open this PDF (${err.message}).`, true);
     showStartScreen();
     return;
@@ -254,16 +265,13 @@ async function loadDocument(data, name) {
 
   startScreen.hidden = true;
   pageControls.hidden = false;
-  hideMessage();
+  loadingEl.querySelector(".ld-what").textContent = `${pdfDoc.numPages} pages…`;
 
   await loadDocNotes();
-  let sectionsOn = true;
-  try { sectionsOn = localStorage.getItem("ln-pdf-sections") !== "off"; } catch (_) {}
-  sections = sectionsOn ? await pdfSections(pdfDoc).catch(() => null) : null;
   const startAt = Math.min(pdfDoc.numPages, Math.max(1, initialPageFromHash()));
-  secIdx = sections ? sectionIndexOf(sections, startAt) : 0;
-  await buildPages();
+  await buildPages(startAt);
   goToPage(startAt, false);
+  loadChapters();
   LazyDocs.opened({ kind: "pdf", name: title, pages: pdfDoc.numPages, page: currentPage });
   buildOutline();
   collectDocWords(pdfDoc, title);
@@ -521,38 +529,32 @@ function markOutline(num) {
 // Pages — empty placeholders sized up front, rendered when scrolled near
 // ---------------------------------------------------------------------------
 
-async function buildPages() {
+// Every page gets an empty box straight away, sized like the page you open at
+// (most books have one page size), so even a 900-page book opens at once.
+// Each page's real size is read in the background and its box corrected.
+// Pages are drawn when near the screen, the one you're looking at first.
+async function buildPages(startAt = 1) {
   observer?.disconnect();
   pages.forEach((p) => p.renderTask?.cancel());
+  wanted.clear();
   viewerEl.innerHTML = "";
-  pages = new Array(pdfDoc.numPages);
-  const sec = sections?.[secIdx];
-  const from = sec ? sec.start : 1, to = sec ? sec.end : pdfDoc.numPages;
-  if (sec) viewerEl.appendChild(sectionBar());
-  else if (pdfDoc.numPages >= LONG_PDF) {   // a long book shown whole: offer sections back
-    const bar = document.createElement("div");
-    bar.className = "sec-bar sec-off";
-    const b = document.createElement("button");
-    b.type = "button"; b.className = "sec-all"; b.textContent = "Read in sections (opens faster)";
-    b.addEventListener("click", () => setSectionsOn(true));
-    bar.appendChild(b);
-    viewerEl.appendChild(bar);
-  }
-
-  for (let num = from; num <= to; num++) {
-    const page = await pdfDoc.getPage(num);
-    const baseViewport = page.getViewport({ scale: 1, rotation });
-
+  const n = pdfDoc.numPages;
+  const first = await pdfDoc.getPage(startAt);
+  const est = first.getViewport({ scale: 1, rotation: 0 });
+  pages = new Array(n);
+  const frag = document.createDocumentFragment();
+  for (let num = 1; num <= n; num++) {
     const el = document.createElement("div");
     el.className = "page";
     el.dataset.page = String(num);
-
-    viewerEl.appendChild(el);
-    pages[num - 1] = { num, page, el, baseViewport, rendered: false, renderTask: null };
+    frag.appendChild(el);
+    pages[num - 1] = { num, page: null, el, w0: est.width, h0: est.height, baseViewport: null, rendered: false, renderTask: null };
   }
-  if (sec) viewerEl.appendChild(sectionEnd());
+  viewerEl.appendChild(frag);
+  takePage(pages[startAt - 1], first);
+  pages.forEach((p) => { if (!p.baseViewport) p.baseViewport = turned(p); });
 
-  pageCountEl.textContent = `of ${pdfDoc.numPages}`;
+  pageCountEl.textContent = `of ${n}`;
   if (fitMode) scale = fitScale(fitMode);
   layoutPages();
 
@@ -561,82 +563,83 @@ async function buildPages() {
     rootMargin: "800px 0px"   // start rendering a little before it scrolls in
   });
   pages.forEach((p) => observer.observe(p.el));
+  readSizes();
 }
 
-// ── Sections of a long PDF: a bar on top (previous · which section · next)
-// and a "Next: …" button after its last page. The outline / page list in the
-// side bar still lists the whole book; picking a page elsewhere opens its section.
-function sectionLabel(s) { return /^Pages \d/.test(s.title) ? s.title : `${s.title} · p. ${s.start}–${s.end}`; }
-function sectionBar() {
-  const bar = document.createElement("div");
-  bar.className = "sec-bar";
-  const prev = document.createElement("button");
-  prev.type = "button"; prev.className = "sec-step"; prev.textContent = "‹";
-  prev.title = secIdx > 0 ? `Previous: ${sections[secIdx - 1].title}` : "";
-  prev.setAttribute("aria-label", "Previous section");
-  prev.disabled = secIdx === 0;
-  prev.addEventListener("click", () => showSection(secIdx - 1, sections[secIdx - 1].end));
-  const pick = document.createElement("select");
-  pick.className = "sec-pick";
-  pick.setAttribute("aria-label", "Section");
-  sections.forEach((s, i) => pick.add(new Option(sectionLabel(s), String(i), false, i === secIdx)));
-  pick.addEventListener("change", () => { const i = Number(pick.value); showSection(i, sections[i].start); });
-  const next = document.createElement("button");
-  next.type = "button"; next.className = "sec-step"; next.textContent = "›";
-  next.title = secIdx < sections.length - 1 ? `Next: ${sections[secIdx + 1].title}` : "";
-  next.setAttribute("aria-label", "Next section");
-  next.disabled = secIdx >= sections.length - 1;
-  next.addEventListener("click", () => showSection(secIdx + 1, sections[secIdx + 1].start));
-  const all = document.createElement("button");
-  all.type = "button"; all.className = "sec-all";
-  all.textContent = "Show all pages";
-  all.title = `This book is shown one section at a time so it opens fast (${pdfDoc.numPages} pages). Show every page instead (slower to open).`;
-  all.addEventListener("click", () => setSectionsOn(false));
-  bar.append(prev, pick, next, all);
-  return bar;
+// A page's size at scale 1 in the current rotation (its own once loaded, else the guess).
+function turned(p) {
+  const side = rotation % 180 !== 0;
+  return { width: side ? p.h0 : p.w0, height: side ? p.w0 : p.h0 };
 }
-function sectionEnd() {
-  const box = document.createElement("div");
-  box.className = "sec-end";
-  const s = sections[secIdx + 1];
-  if (s) {
-    const b = document.createElement("button");
-    b.type = "button"; b.className = "sec-next";
-    b.innerHTML = `<span>Next section</span><strong></strong>`;
-    b.querySelector("strong").textContent = `${s.title} ›`;
-    b.addEventListener("click", () => showSection(secIdx + 1, s.start));
-    box.appendChild(b);
-  } else box.textContent = "End of the book.";
-  return box;
+function takePage(p, page) {
+  p.page = page;
+  const v = page.getViewport({ scale: 1, rotation: 0 });
+  const changed = Math.abs(v.width - p.w0) > 0.5 || Math.abs(v.height - p.h0) > 0.5;
+  p.w0 = v.width; p.h0 = v.height;
+  p.baseViewport = page.getViewport({ scale: 1, rotation });
+  return changed;
 }
-async function showSection(i, page) {
-  if (!sections) return;
-  secIdx = Math.max(0, Math.min(sections.length - 1, i));
-  const keepFit = fitMode;
-  await buildPages();
-  if (keepFit) scale = fitScale(keepFit);
-  layoutPages();
-  pages.forEach(drawHighlights);
-  goToPage(page ?? sections[secIdx].start, false);
+async function loadPage(p) {
+  if (!p.page) {
+    const doc = pdfDoc;
+    const page = await doc.getPage(p.num);
+    if (doc !== pdfDoc) throw new Error("closed");
+    if (!p.page && takePage(p, page)) sizePage(p);
+  }
+  return p.page;
 }
-async function setSectionsOn(on) {
-  try { localStorage.setItem("ln-pdf-sections", on ? "on" : "off"); } catch (_) {}
-  const at = currentPage;
-  sections = on ? await pdfSections(pdfDoc).catch(() => null) : null;
-  secIdx = sections ? sectionIndexOf(sections, at) : 0;
-  await buildPages();
-  if (fitMode) scale = fitScale(fitMode);
-  layoutPages();
-  pages.forEach(drawHighlights);
-  goToPage(at, false);
-  showMessage(on ? "Showing one section at a time." : `Showing all ${pdfDoc.numPages} pages.`);
-  setTimeout(hideMessage, 3500);
+// Read every page's real size quietly, a few at a time, so the scroll bar and
+// page jumps are right; a page that differs from the guess gets its box fixed.
+async function readSizes() {
+  const doc = pdfDoc;
+  for (let i = 0; i < pages.length; i += 20) {
+    if (doc !== pdfDoc) return;
+    await Promise.all(pages.slice(i, i + 20).map((p) => loadPage(p).catch(() => {})));
+    await new Promise((r) => setTimeout(r, 0));
+  }
 }
-globalThis.LazyNotesReader = globalThis.LazyNotesReader || {};
-globalThis.LazyNotesReader.setSections = setSectionsOn;
 
-// Fit to width: the widest page fills the reading area (beside the outline
-// when it's open). Fit to page: a whole page shows at once.
+// ── The chapter you're in: a status bar at the bottom (like ReadEra) and a
+// small mark where each chapter starts. You read the whole book as one. ──
+const statusEl = document.createElement("div");
+statusEl.id = "read-status";
+statusEl.hidden = true;
+statusEl.innerHTML = '<span class="rs-chap"></span><span class="rs-page"></span>';
+document.body.appendChild(statusEl);
+async function loadChapters() {
+  const doc = pdfDoc;
+  const list = await pdfChapters(doc).catch(() => []);
+  if (doc !== pdfDoc) return;
+  chapters = list;
+  const starts = chapterStarts(chapters);
+  for (const [num, c] of starts) {
+    const p = pages[num - 1];
+    if (!p) continue;
+    p.el.dataset.chapter = c.title;
+    p.el.classList.add(c.level ? "part-start" : "chapter-start");
+  }
+  updateStatus();
+}
+let statusChap = null;
+function updateStatus() {
+  if (!pdfDoc) return;
+  statusEl.hidden = false;
+  const at = chapterAt(chapters, currentPage);
+  const name = at ? (at.part ? `${at.chapter.title} › ${at.part.title}` : at.chapter.title) : "";
+  const chapEl = statusEl.querySelector(".rs-chap");
+  if (chapEl.textContent !== name) {
+    chapEl.textContent = name;
+    chapEl.title = name;
+    // A new chapter: the bar says so for a moment.
+    if (statusChap !== null && at && at.chapter !== statusChap) {
+      statusEl.classList.remove("new-chap"); void statusEl.offsetWidth; statusEl.classList.add("new-chap");
+    }
+    statusChap = at?.chapter || null;
+  }
+  const n = pdfDoc.numPages;
+  statusEl.querySelector(".rs-page").textContent = `${currentPage} of ${n} · ${Math.round((currentPage / n) * 100)}%`;
+}
+
 function fitScale(mode = "width") {
   const availW = viewerEl.clientWidth - 32;
   if (mode === "page") {
@@ -654,14 +657,15 @@ function clampScale(s) {
 }
 
 function layoutPages() {
-  pages.forEach((p) => {
-    const vp = p.baseViewport;
-    p.el.style.setProperty("--scale-factor", String(scale));
-    p.el.style.width  = `${Math.floor(vp.width * scale)}px`;
-    p.el.style.height = `${Math.floor(vp.height * scale)}px`;
-    p.el.style.marginBottom = `${PAGE_GAP}px`;
-  });
+  pages.forEach(sizePage);
   updateZoomUi();
+}
+function sizePage(p) {
+  const vp = p.baseViewport;
+  p.el.style.setProperty("--scale-factor", String(scale));
+  p.el.style.width  = `${Math.floor(vp.width * scale)}px`;
+  p.el.style.height = `${Math.floor(vp.height * scale)}px`;
+  p.el.style.marginBottom = `${PAGE_GAP}px`;
 }
 
 function updateZoomUi() {
@@ -671,18 +675,64 @@ function updateZoomUi() {
   sel.querySelector('[value="custom"]').textContent = `${Math.round(scale * 100)}%`;
 }
 
+// ── Drawing: pages near the screen wait in `wanted`; the one nearest the
+// middle of the screen is drawn first, two at a time. Pages far away give
+// their pictures back (a long book would otherwise fill the memory). ──
+const wanted = new Set();
+const drawn = new Set();
+const KEEP_DRAWN = 14;
+let drawing = 0;
 function onIntersect(entries) {
   entries.forEach((entry) => {
     const p = pages[Number(entry.target.dataset.page) - 1];
-    if (entry.isIntersecting) renderPage(p);
+    if (!p) return;
+    p.near = entry.isIntersecting;
+    if (p.near) want(p); else wanted.delete(p);
   });
 }
+function want(p) {
+  if (p.rendered) return;
+  wanted.add(p);
+  pumpDraw();
+}
+function pumpDraw() {
+  while (drawing < 2 && wanted.size) {
+    const mid = scrollY + window.innerHeight / 2;
+    let best = null, bestD = Infinity;
+    for (const p of wanted) {
+      const d = Math.abs(p.el.offsetTop + p.el.offsetHeight / 2 - mid);
+      if (d < bestD) { best = p; bestD = d; }
+    }
+    wanted.delete(best);
+    drawing++;
+    renderPage(best).finally(() => { drawing--; pumpDraw(); });
+  }
+}
+function freeFar() {
+  if (drawn.size <= KEEP_DRAWN) return;
+  const far = [...drawn].filter((p) => !p.near).sort((a, b) => Math.abs(b.num - currentPage) - Math.abs(a.num - currentPage));
+  for (const p of far.slice(0, drawn.size - KEEP_DRAWN)) {
+    p.renderTask?.cancel();
+    p.el.querySelectorAll(".textLayer").forEach((l) => textLayers.delete(l));
+    p.el.replaceChildren();
+    p.el.classList.remove("drawn");
+    p.rendered = false;
+    p.textReady = false;
+    drawn.delete(p);
+  }
+}
 
+// Draws a page. The old picture (after a zoom) stays, stretched, until the
+// new one is ready, so the page never flashes blank.
 async function renderPage(p) {
   if (p.rendered) return;
   p.rendered = true;
+  const at = scale;
+  let page;
+  try { page = await loadPage(p); } catch (_) { p.rendered = false; return; }
+  if (at !== scale || !p.rendered) return;
 
-  const viewport = p.page.getViewport({ scale, rotation });
+  const viewport = page.getViewport({ scale, rotation });
   const dpr = window.devicePixelRatio || 1;
 
   const canvas = document.createElement("canvas");
@@ -694,19 +744,23 @@ async function renderPage(p) {
   const textLayerEl = document.createElement("div");
   textLayerEl.className = "textLayer";
 
-  p.el.replaceChildren(canvas, textLayerEl);
-
-  const ctx = canvas.getContext("2d");
-  p.renderTask = p.page.render({
-    canvasContext: ctx,
+  p.renderTask?.cancel();
+  p.renderTask = page.render({
+    canvasContext: canvas.getContext("2d"),
     viewport,
     transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null
   });
 
   try {
     await p.renderTask.promise;
+    if (at !== scale) return;
+    p.el.querySelectorAll(".textLayer").forEach((l) => textLayers.delete(l));
+    p.el.replaceChildren(canvas, textLayerEl);
+    p.el.classList.add("drawn");
+    drawn.add(p);
+    loaded();
     const textLayer = new pdfjsLib.TextLayer({
-      textContentSource: p.page.streamTextContent(),
+      textContentSource: page.streamTextContent(),
       container: textLayerEl,
       viewport
     });
@@ -716,27 +770,32 @@ async function renderPage(p) {
     registerTextLayer(textLayerEl);
     p.textReady = true;
     drawHighlights(p);
+    freeFar();
   } catch (err) {
     if (err?.name !== "RenderingCancelledException") {
       console.warn("LazyNotes: page render failed", p.num, err);
     }
+    if (at === scale) p.rendered = false;
   }
 }
 
-// Re-render everything at a new scale, keeping the same spot on screen.
 // Turn every page a quarter turn (Shift: the other way), keeping the fit
 // mode or zoom, and the current page in view.
 function rotatePages(step = 90) {
   if (!pdfDoc) return;
   rotation = (rotation + step + 360) % 360;
-  pages.forEach((p) => { p.baseViewport = p.page.getViewport({ scale: 1, rotation }); });
+  pages.forEach((p) => { p.baseViewport = p.page ? p.page.getViewport({ scale: 1, rotation }) : turned(p); });
   const keep = fitMode ? null : scale;
   const old = scale;
   scale = 0;   // force a full re-render even if the zoom stays the same
+  pages.forEach((p) => { p.el.querySelectorAll("canvas").forEach((c) => c.remove()); });
   setScale(fitMode ? fitScale(fitMode) : keep ?? old, { fit: fitMode });
   buildThumbs();
 }
 
+// A new zoom: boxes resized at once (the old pictures stretched to fit, text
+// and marks hidden until redrawn), the same spot kept on screen, then the
+// pages on screen are drawn sharp again.
 function setScale(newScale, { fit = null } = {}) {
   newScale = clampScale(newScale);
   fitMode = fit;
@@ -747,28 +806,47 @@ function setScale(newScale, { fit = null } = {}) {
   }
 
   // Remember how far into the current page we are.
-  const cur = pages[currentPage - 1] || live()[0];
+  const cur = pages[currentPage - 1] || pages[0];
   const rect = cur.el.getBoundingClientRect();
   const offsetRatio = (-rect.top + toolbarHeight()) / rect.height;
 
   scale = newScale;
-  pages.forEach((p) => {
+  wanted.clear();
+  drawn.forEach((p) => {
     p.renderTask?.cancel();
     p.renderTask = null;
     p.rendered = false;
     p.textReady = false;
-    p.el.replaceChildren();
+    p.el.querySelectorAll(".textLayer").forEach((l) => textLayers.delete(l));
+    p.el.querySelectorAll(":scope > :not(canvas)").forEach((c) => c.remove());
+    const c = p.el.querySelector("canvas");
+    if (c) { c.style.width = "100%"; c.style.height = "100%"; }
   });
   layoutPages();
 
   const top = cur.el.offsetTop + offsetRatio * cur.el.offsetHeight - toolbarHeight();
   window.scrollTo({ top });
 
-  // The observer only fires on changes; kick visible pages now.
-  pages.forEach((p) => {
-    const r = p.el.getBoundingClientRect();
-    if (r.bottom > -800 && r.top < window.innerHeight + 800) renderPage(p);
-  });
+  // The observer only fires on changes; queue the pages near the screen now.
+  kickVisible();
+}
+function kickVisible() {
+  const lo = scrollY - 800, hi = scrollY + window.innerHeight + 800;
+  for (let i = pageIndexAt(lo); i < pages.length; i++) {
+    const p = pages[i];
+    if (p.el.offsetTop > hi) break;
+    p.near = true;
+    want(p);
+  }
+}
+// The index of the page at a document y (pages are in order: binary search).
+function pageIndexAt(y) {
+  let lo = 0, hi = pages.length - 1;
+  while (lo < hi) {
+    const m = (lo + hi + 1) >> 1;
+    if (pages[m].el.offsetTop <= y) lo = m; else hi = m - 1;
+  }
+  return lo;
 }
 
 function toolbarHeight() {
@@ -1028,13 +1106,10 @@ chrome.storage.onChanged.addListener((changes, area) => {
 function goToPage(num, smooth = true) {
   if (!pdfDoc) return;
   num = Math.min(pdfDoc.numPages, Math.max(1, num));
-  if (!pages[num - 1] && sections) { showSection(sectionIndexOf(sections, num), num); return; }
   const el = pages[num - 1].el;
-  const first = sections && pages[num - 1] === live()[0];   // keep the section bar in view
-  window.scrollTo({
-    top: first ? 0 : el.offsetTop - toolbarHeight() - 8,
-    behavior: smooth ? "smooth" : "auto"
-  });
+  const top = el.offsetTop - toolbarHeight() - 8;
+  // A long jump goes straight there (gliding past 200 pages would draw them all).
+  window.scrollTo({ top, behavior: smooth && Math.abs(top - scrollY) < 3 * window.innerHeight ? "smooth" : "auto" });
   setCurrentPage(num);
 }
 
@@ -1043,6 +1118,7 @@ function setCurrentPage(num) {
   LazyDocs.page(num);
   markOutline(num);
   if (document.activeElement !== pageInput) pageInput.value = String(num);
+  updateStatus();
 }
 
 // Current page = the one covering the middle of the screen.
@@ -1051,11 +1127,7 @@ window.addEventListener("scroll", () => {
   if (scrollRaf || !pdfDoc) return;
   scrollRaf = requestAnimationFrame(() => {
     scrollRaf = null;
-    const mid = window.innerHeight / 2;
-    const hit = live().find((p) => {
-      const r = p.el.getBoundingClientRect();
-      return r.top <= mid && r.bottom + PAGE_GAP >= mid;
-    });
+    const hit = pages[pageIndexAt(scrollY + window.innerHeight / 2)];
     if (hit && hit.num !== currentPage) {
       setCurrentPage(hit.num);
       history.replaceState(null, "", `${location.search}#page=${hit.num}`);
@@ -1590,6 +1662,31 @@ document.addEventListener("drop", (e) => {
 // ---------------------------------------------------------------------------
 // Messages
 // ---------------------------------------------------------------------------
+
+// ── Loading screen: shown while a PDF downloads / opens, until its first page
+// is on screen. Only appears if that takes more than a moment. ──
+const loadingEl = document.createElement("div");
+loadingEl.id = "loading";
+loadingEl.hidden = true;
+loadingEl.innerHTML = '<div class="ld-card"><div class="ld-spin" aria-hidden="true"></div><div class="ld-name"></div><div class="ld-what"></div><div class="ld-bar"><i></i></div></div>';
+document.body.appendChild(loadingEl);
+let loadingTimer = null;
+function showLoading(name, what) {
+  hideMessage();
+  loadingEl.querySelector(".ld-name").textContent = name || "";
+  loadingEl.querySelector(".ld-what").textContent = what || "";
+  loadingEl.querySelector(".ld-bar").hidden = true;
+  clearTimeout(loadingTimer);
+  if (loadingEl.hidden) loadingTimer = setTimeout(() => { loadingEl.hidden = false; }, 250);
+}
+function loadingProgress(frac, what) {
+  const bar = loadingEl.querySelector(".ld-bar");
+  bar.hidden = false;
+  bar.firstChild.style.width = `${Math.round(Math.min(1, frac) * 100)}%`;
+  if (what) loadingEl.querySelector(".ld-what").textContent = what;
+}
+function hideLoading() { clearTimeout(loadingTimer); loadingEl.hidden = true; }
+const loaded = hideLoading;   // the first page is on screen
 
 function showMessage(text, isError = false) {
   messageEl.textContent = text;
