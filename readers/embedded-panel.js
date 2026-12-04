@@ -26,7 +26,7 @@
 
 (() => {
   const KEY = `ln-embed-${location.pathname.replace(/\W+/g, "")}`;
-  const DEFAULT_W = 360, MIN_W = 280;
+  const DEFAULT_W = 360, MIN_W = 280, MAX_SHARE = 0.7;   // docked: up to 70% of the window
   let state = { open: true, width: DEFAULT_W };
   try { Object.assign(state, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (_) {}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (_) {} };
@@ -147,7 +147,7 @@
   }
   function apply({ refit = true } = {}) {
     const on = shown();
-    const maxW = Math.max(MIN_W, Math.floor(window.innerWidth / 2));
+    const maxW = Math.max(MIN_W, Math.floor(window.innerWidth * MAX_SHARE));
     state.width = Math.min(Math.max(state.width || DEFAULT_W, MIN_W), maxW);
     document.documentElement.style.setProperty("--ln-embed-w", `${state.width}px`);
     // Room for the page's own scrollbar, so the tab never covers it.
@@ -417,7 +417,7 @@
         document.documentElement.style.setProperty("--ln-embed-h", `${state.bh}px`);
         return;
       }
-      state.width = Math.min(Math.max(window.innerWidth - ev.clientX, MIN_W), Math.floor(window.innerWidth / 2));
+      state.width = Math.min(Math.max(window.innerWidth - ev.clientX, MIN_W), Math.floor(window.innerWidth * MAX_SHARE));
       document.documentElement.style.setProperty("--ln-embed-w", `${state.width}px`);
     };
     const up = () => {
@@ -493,7 +493,7 @@
   addEventListener("resize", () => {
     clearTimeout(resizeT);
     resizeT = setTimeout(() => {
-      const maxW = Math.floor(window.innerWidth / 2);
+      const maxW = Math.floor(window.innerWidth * MAX_SHARE);
       if (state.width > maxW && maxW >= MIN_W) state.width = maxW;
       apply({ refit: false });   // (also keeps the floating box on screen)
     }, 200);

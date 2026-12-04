@@ -12,6 +12,7 @@
 
 import * as pdfjsLib from "../lib/pdfjs/pdf.min.mjs";
 import { rawPage } from "../shared/pdf-raw.js";
+import { pdfSections, sectionIndexOf, LONG_PDF } from "../shared/pdf-sections.js";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = "lib/pdfjs/pdf.worker.min.mjs";
 
@@ -51,7 +52,13 @@ const hlStatus     = $("hl-status");
 // ---------------------------------------------------------------------------
 
 let pdfDoc     = null;
-let pages      = [];        // [{ num, el, baseViewport, rendered, renderTask }]
+let pages      = [];        // [{ num, el, baseViewport, rendered, renderTask }], by page number - 1
+// Long PDFs (textbooks) are read one section (chapter) at a time: only that
+// section's pages are laid out, so a 900-page book opens fast. `pages` then
+// only holds the section's pages (the rest are empty slots).
+let sections   = null;      // [{ title, start, end }] or null (short PDF / switched off)
+let secIdx     = 0;
+const live = () => pages.filter(Boolean);
 let scale      = 1;
 let rotation   = 0;   // 0 / 90 / 180 / 270, turned with ↻ or R
 // "width" / "page": follow the window (and the outline panel) when it
@@ -250,8 +257,13 @@ async function loadDocument(data, name) {
   hideMessage();
 
   await loadDocNotes();
+  let sectionsOn = true;
+  try { sectionsOn = localStorage.getItem("ln-pdf-sections") !== "off"; } catch (_) {}
+  sections = sectionsOn ? await pdfSections(pdfDoc).catch(() => null) : null;
+  const startAt = Math.min(pdfDoc.numPages, Math.max(1, initialPageFromHash()));
+  secIdx = sections ? sectionIndexOf(sections, startAt) : 0;
   await buildPages();
-  goToPage(initialPageFromHash(), false);
+  goToPage(startAt, false);
   LazyDocs.opened({ kind: "pdf", name: title, pages: pdfDoc.numPages, page: currentPage });
   buildOutline();
   collectDocWords(pdfDoc, title);
@@ -391,6 +403,32 @@ function setOutlineOpen(open, { refit: doRefit = true } = {}) {
 
 outlineBtn.addEventListener("click", () => setOutlineOpen(outlineEl.hidden));
 
+// The side bar's width: drag its right edge (160–480px), remembered.
+(() => {
+  const grip = document.createElement("div");
+  grip.className = "outline-grip";
+  grip.title = "Drag to resize · double-click to reset";
+  document.body.appendChild(grip);
+  const setW = (w) => document.documentElement.style.setProperty("--outline-w", `${w}px`);
+  let w = 200;
+  try { w = Math.min(480, Math.max(160, Number(localStorage.getItem("ln-pdf-outline-w")) || 200)); } catch (_) {}
+  setW(w);
+  grip.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    grip.setPointerCapture(e.pointerId);
+    document.body.classList.add("outline-resizing");
+    const move = (ev) => { w = Math.round(Math.min(480, Math.max(160, ev.clientX))); setW(w); };
+    const up = () => {
+      grip.removeEventListener("pointermove", move); grip.removeEventListener("pointerup", up);
+      document.body.classList.remove("outline-resizing");
+      try { localStorage.setItem("ln-pdf-outline-w", String(w)); } catch (_) {}
+      refit();
+    };
+    grip.addEventListener("pointermove", move); grip.addEventListener("pointerup", up);
+  });
+  grip.addEventListener("dblclick", () => { w = 200; setW(w); try { localStorage.removeItem("ln-pdf-outline-w"); } catch (_) {} refit(); });
+})();
+
 // Page pictures, like Chrome's own viewer: each page drawn small, only when
 // it scrolls into view in the panel. With a real outline, "Pages | Outline"
 // tabs switch between the two (the choice is remembered).
@@ -420,7 +458,7 @@ function buildThumbs(hasOutline = thumbsHasOutline) {
       } catch (_) { delete en.target.dataset.drawn; }
     });
   }, { root: outlineEl, rootMargin: "300px 0px" });
-  const first = pages[0]?.baseViewport;   // placeholder shape until drawn
+  const first = live()[0]?.baseViewport;   // placeholder shape until drawn
   const ratio = first ? first.height / first.width : 1.414;
   for (let n = 1; n <= Math.min(pdfDoc.numPages, 1000); n++) {
     const b = document.createElement("button");
@@ -485,10 +523,23 @@ function markOutline(num) {
 
 async function buildPages() {
   observer?.disconnect();
+  pages.forEach((p) => p.renderTask?.cancel());
   viewerEl.innerHTML = "";
-  pages = [];
+  pages = new Array(pdfDoc.numPages);
+  const sec = sections?.[secIdx];
+  const from = sec ? sec.start : 1, to = sec ? sec.end : pdfDoc.numPages;
+  if (sec) viewerEl.appendChild(sectionBar());
+  else if (pdfDoc.numPages >= LONG_PDF) {   // a long book shown whole: offer sections back
+    const bar = document.createElement("div");
+    bar.className = "sec-bar sec-off";
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "sec-all"; b.textContent = "Read in sections (opens faster)";
+    b.addEventListener("click", () => setSectionsOn(true));
+    bar.appendChild(b);
+    viewerEl.appendChild(bar);
+  }
 
-  for (let num = 1; num <= pdfDoc.numPages; num++) {
+  for (let num = from; num <= to; num++) {
     const page = await pdfDoc.getPage(num);
     const baseViewport = page.getViewport({ scale: 1, rotation });
 
@@ -497,8 +548,9 @@ async function buildPages() {
     el.dataset.page = String(num);
 
     viewerEl.appendChild(el);
-    pages.push({ num, page, el, baseViewport, rendered: false, renderTask: null });
+    pages[num - 1] = { num, page, el, baseViewport, rendered: false, renderTask: null };
   }
+  if (sec) viewerEl.appendChild(sectionEnd());
 
   pageCountEl.textContent = `of ${pdfDoc.numPages}`;
   if (fitMode) scale = fitScale(fitMode);
@@ -511,17 +563,89 @@ async function buildPages() {
   pages.forEach((p) => observer.observe(p.el));
 }
 
+// ── Sections of a long PDF: a bar on top (previous · which section · next)
+// and a "Next: …" button after its last page. The outline / page list in the
+// side bar still lists the whole book; picking a page elsewhere opens its section.
+function sectionLabel(s) { return /^Pages \d/.test(s.title) ? s.title : `${s.title} · p. ${s.start}–${s.end}`; }
+function sectionBar() {
+  const bar = document.createElement("div");
+  bar.className = "sec-bar";
+  const prev = document.createElement("button");
+  prev.type = "button"; prev.className = "sec-step"; prev.textContent = "‹";
+  prev.title = secIdx > 0 ? `Previous: ${sections[secIdx - 1].title}` : "";
+  prev.setAttribute("aria-label", "Previous section");
+  prev.disabled = secIdx === 0;
+  prev.addEventListener("click", () => showSection(secIdx - 1, sections[secIdx - 1].end));
+  const pick = document.createElement("select");
+  pick.className = "sec-pick";
+  pick.setAttribute("aria-label", "Section");
+  sections.forEach((s, i) => pick.add(new Option(sectionLabel(s), String(i), false, i === secIdx)));
+  pick.addEventListener("change", () => { const i = Number(pick.value); showSection(i, sections[i].start); });
+  const next = document.createElement("button");
+  next.type = "button"; next.className = "sec-step"; next.textContent = "›";
+  next.title = secIdx < sections.length - 1 ? `Next: ${sections[secIdx + 1].title}` : "";
+  next.setAttribute("aria-label", "Next section");
+  next.disabled = secIdx >= sections.length - 1;
+  next.addEventListener("click", () => showSection(secIdx + 1, sections[secIdx + 1].start));
+  const all = document.createElement("button");
+  all.type = "button"; all.className = "sec-all";
+  all.textContent = "Show all pages";
+  all.title = `This book is shown one section at a time so it opens fast (${pdfDoc.numPages} pages). Show every page instead (slower to open).`;
+  all.addEventListener("click", () => setSectionsOn(false));
+  bar.append(prev, pick, next, all);
+  return bar;
+}
+function sectionEnd() {
+  const box = document.createElement("div");
+  box.className = "sec-end";
+  const s = sections[secIdx + 1];
+  if (s) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "sec-next";
+    b.innerHTML = `<span>Next section</span><strong></strong>`;
+    b.querySelector("strong").textContent = `${s.title} ›`;
+    b.addEventListener("click", () => showSection(secIdx + 1, s.start));
+    box.appendChild(b);
+  } else box.textContent = "End of the book.";
+  return box;
+}
+async function showSection(i, page) {
+  if (!sections) return;
+  secIdx = Math.max(0, Math.min(sections.length - 1, i));
+  const keepFit = fitMode;
+  await buildPages();
+  if (keepFit) scale = fitScale(keepFit);
+  layoutPages();
+  pages.forEach(drawHighlights);
+  goToPage(page ?? sections[secIdx].start, false);
+}
+async function setSectionsOn(on) {
+  try { localStorage.setItem("ln-pdf-sections", on ? "on" : "off"); } catch (_) {}
+  const at = currentPage;
+  sections = on ? await pdfSections(pdfDoc).catch(() => null) : null;
+  secIdx = sections ? sectionIndexOf(sections, at) : 0;
+  await buildPages();
+  if (fitMode) scale = fitScale(fitMode);
+  layoutPages();
+  pages.forEach(drawHighlights);
+  goToPage(at, false);
+  showMessage(on ? "Showing one section at a time." : `Showing all ${pdfDoc.numPages} pages.`);
+  setTimeout(hideMessage, 3500);
+}
+globalThis.LazyNotesReader = globalThis.LazyNotesReader || {};
+globalThis.LazyNotesReader.setSections = setSectionsOn;
+
 // Fit to width: the widest page fills the reading area (beside the outline
 // when it's open). Fit to page: a whole page shows at once.
 function fitScale(mode = "width") {
   const availW = viewerEl.clientWidth - 32;
   if (mode === "page") {
-    const tallest = Math.max(...pages.map((p) => p.baseViewport.height));
-    const widest  = Math.max(...pages.map((p) => p.baseViewport.width));
+    const tallest = Math.max(...live().map((p) => p.baseViewport.height));
+    const widest  = Math.max(...live().map((p) => p.baseViewport.width));
     const availH  = window.innerHeight - toolbarHeight() - 2 * PAGE_GAP;
     return clampScale(Math.min(availH / tallest, availW / widest));
   }
-  const widest = Math.max(...pages.map((p) => p.baseViewport.width));
+  const widest = Math.max(...live().map((p) => p.baseViewport.width));
   return clampScale(availW / widest);
 }
 
@@ -623,7 +747,7 @@ function setScale(newScale, { fit = null } = {}) {
   }
 
   // Remember how far into the current page we are.
-  const cur = pages[currentPage - 1];
+  const cur = pages[currentPage - 1] || live()[0];
   const rect = cur.el.getBoundingClientRect();
   const offsetRatio = (-rect.top + toolbarHeight()) / rect.height;
 
@@ -904,9 +1028,11 @@ chrome.storage.onChanged.addListener((changes, area) => {
 function goToPage(num, smooth = true) {
   if (!pdfDoc) return;
   num = Math.min(pdfDoc.numPages, Math.max(1, num));
+  if (!pages[num - 1] && sections) { showSection(sectionIndexOf(sections, num), num); return; }
   const el = pages[num - 1].el;
+  const first = sections && pages[num - 1] === live()[0];   // keep the section bar in view
   window.scrollTo({
-    top: el.offsetTop - toolbarHeight() - 8,
+    top: first ? 0 : el.offsetTop - toolbarHeight() - 8,
     behavior: smooth ? "smooth" : "auto"
   });
   setCurrentPage(num);
@@ -926,7 +1052,7 @@ window.addEventListener("scroll", () => {
   scrollRaf = requestAnimationFrame(() => {
     scrollRaf = null;
     const mid = window.innerHeight / 2;
-    const hit = pages.find((p) => {
+    const hit = live().find((p) => {
       const r = p.el.getBoundingClientRect();
       return r.top <= mid && r.bottom + PAGE_GAP >= mid;
     });
@@ -1518,17 +1644,19 @@ chrome.runtime.onMessage.addListener((m, _sender, sendResponse) => {
   // The page as the PDF itself encodes it (writing with places, lines, shapes), as text for the AI.
   if (m?.type === "LN_PAGE_RAW") {
     const want = [...new Set((Array.isArray(m.pages) ? m.pages : [m.page]).map((n) => Math.floor(Number(n))).filter((n) => n >= 1))].slice(0, 12);
-    const have = want.filter((n) => pages[n - 1]?.page);
+    const have = want.filter((n) => pdfDoc && n <= pdfDoc.numPages);
     if (!have.length) { sendResponse({ ok: false, reason: `Page ${want[0] || "?"} isn't in the reader.` }); return false; }
-    Promise.all(have.map((n) => rawPage(pages[n - 1].page, pdfjsLib.OPS, { rotation, number: n })))
+    Promise.all(have.map(async (n) => rawPage(pages[n - 1]?.page || await pdfDoc.getPage(n), pdfjsLib.OPS, { rotation, number: n })))
       .then((texts) => sendResponse({ ok: true, pages: have, text: texts.join("\n\n"), missing: want.filter((n) => !have.includes(n)) }))
       .catch(() => sendResponse({ ok: false, reason: "Couldn't read the page's own data." }));
     return true;
   }
   if (m?.type !== "LN_PAGE_PICTURE") return false;
   const n = Math.max(1, Number(m.page) || 1);
-  const pg = pages[n - 1];
-  if (!pg?.page) { sendResponse({ ok: false, reason: `Page ${n} isn't in the reader.` }); return false; }
+  if (!pdfDoc || n > pdfDoc.numPages) { sendResponse({ ok: false, reason: `Page ${n} isn't in the reader.` }); return false; }
+  const pagePromise = pages[n - 1]?.page ? Promise.resolve(pages[n - 1].page) : pdfDoc.getPage(n);   // another section's page: loaded for this
+  pagePromise.then((page) => {
+  const pg = { page };
   // Drawn again, offscreen, about 1600px wide whatever the zoom: copying the on-screen
   // canvas gave a 330px picture in a narrow window, too small to read a resistor's value.
   const base = pg.page.getViewport({ scale: 1, rotation });
@@ -1540,6 +1668,7 @@ chrome.runtime.onMessage.addListener((m, _sender, sendResponse) => {
   pg.page.render({ canvasContext: ctx, viewport }).promise
     .then(() => sendResponse({ ok: true, dataUrl: out.toDataURL("image/jpeg", 0.88), page: n }))
     .catch(() => sendResponse({ ok: false, reason: "Couldn't draw that page as a picture." }));
+  }).catch(() => sendResponse({ ok: false, reason: "Couldn't draw that page as a picture." }));
   return true;   // answered later, but this listener itself is not async
 });
 

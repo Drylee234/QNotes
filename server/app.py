@@ -1483,6 +1483,7 @@ SHARED_FILES = {
     "ai-chat-prompt.js": ("shared/ai-chat-prompt.js", "text/javascript"),
     "ai-jobs.js": ("shared/ai-jobs.js", "text/javascript"),
     "pdf-raw.js": ("shared/pdf-raw.js", "text/javascript"),   # a PDF page's own data (an ES module)
+    "pdf-sections.js": ("shared/pdf-sections.js", "text/javascript"),   # long PDFs → sections (an ES module)
     "ai-offline.js": ("background/bg_ai_offline.js", "text/javascript"),   # offline helpers (an ES module)
 }
 

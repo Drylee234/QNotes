@@ -364,3 +364,14 @@ body.read-mode #view { padding: 0; height: 100dvh; }
   user-select: none;
 }
 .textLayer.selecting .endOfContent { top: 0; }
+
+/* ── Long PDFs: one section at a time (reader.js + shared/pdf-sections.js) ── */
+.rd-sec { position: sticky; left: 0; display: flex; align-items: center; gap: 4px; width: 100vw; max-width: 100%; padding: 8px 8px 0; box-sizing: border-box; }
+.rd-sec[hidden], .rd-sec-end[hidden], .rd-secs[hidden] { display: none; }
+.rd-sec-step { flex: none; width: 40px; height: 40px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--sec); font-size: 20px; }
+.rd-sec-step:disabled { opacity: .35; }
+.rd-sec-pick { flex: 1; min-width: 0; height: 40px; padding: 0 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--pri); font: inherit; font-size: 14px; font-weight: 600; }
+.rd-sec-end { position: sticky; left: 0; width: 100vw; max-width: 100%; box-sizing: border-box; padding: 6px 8px 0; display: grid; justify-items: center; color: var(--dim); font-size: 14px; }
+.rd-sec-next { display: grid; gap: 2px; justify-items: center; width: 100%; padding: 14px 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg); color: var(--pri); font: inherit; }
+.rd-sec-next span { font-size: 12.5px; color: var(--dim); }
+.rd-sec-next strong { font-size: 16px; color: var(--accent); }

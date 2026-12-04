@@ -15,9 +15,15 @@
 //
 // Pinch to zoom (pages drawn again sharp when you let go). The page you were
 // on is remembered per document (ln-read-pos).
+//
+// A long PDF (a textbook, 120+ pages) opens one section (chapter) at a time,
+// from its own outline (shared/pdf-sections.js), so it opens fast: a bar on
+// top switches section, "Next section" waits after its last page. ⋯ › Show all
+// pages turns it off for every book (ln-read-sections).
 
 import * as pdfjsLib from "/lib/pdfjs/pdf.min.mjs";
 import { rawPage } from "/shared/pdf-raw.js";
+import { pdfSections, sectionIndexOf, LONG_PDF } from "/shared/pdf-sections.js";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = "/lib/pdfjs/pdf.worker.min.mjs";
 const PDF_OPTIONS = { cMapUrl: "/lib/pdfjs/cmaps/", cMapPacked: true, standardFontDataUrl: "/lib/pdfjs/standard_fonts/", isEvalSupported: false };
@@ -58,9 +64,9 @@ export async function openReader({ root, data, title, id, course = "", topic = "
       <div class="rd-title"></div>
       <span class="rd-pg" aria-live="polite"></span>
       <button type="button" class="rd-btn rd-more" aria-label="More" aria-expanded="false">⋯</button>
-      <div class="rd-menu" hidden><button type="button" class="rd-other">Open in another app</button></div>
+      <div class="rd-menu" hidden><button type="button" class="rd-secs" hidden></button><button type="button" class="rd-other">Open in another app</button></div>
     </div>
-    <div class="rd-scroll"><div class="rd-pages"></div><div class="rd-msg">Opening…</div></div>
+    <div class="rd-scroll"><div class="rd-sec" hidden></div><div class="rd-pages"></div><div class="rd-sec-end" hidden></div><div class="rd-msg">Opening…</div></div>
     <div class="rd-sel" hidden><button type="button" data-sel="explain">✨ Explain</button><button type="button" data-sel="ask">Ask…</button></div>
     <section class="rd-sheet min" aria-label="Ask AI">
       <div class="rd-handle" role="button" tabindex="0" aria-label="Show more of the AI chat"><span></span></div>
@@ -77,7 +83,7 @@ export async function openReader({ root, data, title, id, course = "", topic = "
   const closeMenu = (e) => { if (!menu.hidden && !menu.contains(e.target) && e.target !== more) menu.hidden = true; };
   document.addEventListener("pointerdown", closeMenu, true);
 
-  let doc = null, pages = [], zoom = 1, fitW = 0, current = 1, chat = null;
+  let doc = null, pages = [], zoom = 1, fitW = 0, current = 1, chat = null, sheetReady = false;
   const cleanups = [() => document.removeEventListener("pointerdown", closeMenu, true)];
 
   try {
@@ -89,17 +95,98 @@ export async function openReader({ root, data, title, id, course = "", topic = "
   msg.remove();
 
   // ── pages: sized up front, drawn when near the screen ──
-  const sizes = await Promise.all(Array.from({ length: doc.numPages }, (_, i) => doc.getPage(i + 1).then((p) => {
-    const v = p.getViewport({ scale: 1 }); return { page: p, w: v.width, h: v.height };
-  })));
-  pages = sizes.map((s, i) => {
-    const div = el("div", "rd-page");
-    div.dataset.n = String(i + 1);
-    const canvas = el("canvas"), tl = el("div", "textLayer");
-    div.append(canvas, tl);
-    pagesEl.append(div);
-    return { n: i + 1, ...s, div, canvas, tl, drawnAt: 0, task: null };
+  // A long book: only the current section's pages are made (pages = that section).
+  const SEC_KEY = "ln-read-sections";
+  let sectionsOn = true;
+  try { sectionsOn = api.store.get(SEC_KEY) !== "off"; } catch (_) {}
+  let sections = sectionsOn ? await pdfSections(doc).catch(() => null) : null, secIdx = 0;
+  const total = doc.numPages;
+  let byN = new Map();
+  const pageObj = (n) => byN.get(n)?.page ? Promise.resolve(byN.get(n).page) : doc.getPage(n);
+  const near = new Set();
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach((e) => {
+      const p = byN.get(Number(e.target.dataset.n));
+      if (!p) return;
+      if (e.isIntersecting) { near.add(p); draw(p); } else { near.delete(p); undraw(p); }
+    });
+  }, { root: scroller, rootMargin: "120% 0px" });
+  cleanups.push(() => io.disconnect());
+  const secBar = $(".rd-sec"), secEnd = $(".rd-sec-end"), secsBtn = $(".rd-secs");
+
+  async function build() {
+    io.disconnect();
+    near.clear();
+    pages.forEach((p) => p.task?.cancel?.());
+    pagesEl.replaceChildren();
+    const sec = sections?.[secIdx];
+    const from = sec ? sec.start : 1, to = sec ? sec.end : total;
+    const sizes = await Promise.all(Array.from({ length: to - from + 1 }, (_, i) => doc.getPage(from + i).then((p) => {
+      const v = p.getViewport({ scale: 1 }); return { page: p, w: v.width, h: v.height };
+    })));
+    pages = sizes.map((sz, i) => {
+      const div = el("div", "rd-page");
+      div.dataset.n = String(from + i);
+      const canvas = el("canvas"), tl = el("div", "textLayer");
+      div.append(canvas, tl);
+      pagesEl.append(div);
+      return { n: from + i, ...sz, div, canvas, tl, drawnAt: 0, task: null };
+    });
+    byN = new Map(pages.map((p) => [p.n, p]));
+    layout();
+    pages.forEach((p) => io.observe(p.div));
+    drawSectionBars();
+  }
+  function drawSectionBars() {
+    secsBtn.hidden = total < LONG_PDF;
+    secsBtn.textContent = sections ? "Show all pages" : "Read in sections (opens faster)";
+    secBar.hidden = secEnd.hidden = !sections;
+    if (!sections) return;
+    const s = sections[secIdx], prev = sections[secIdx - 1], next = sections[secIdx + 1];
+    secBar.innerHTML = `<button type="button" class="rd-sec-step" data-go="-1" aria-label="Previous section">‹</button>
+      <select class="rd-sec-pick" aria-label="Section"></select>
+      <button type="button" class="rd-sec-step" data-go="1" aria-label="Next section">›</button>`;
+    const pick = secBar.querySelector("select");
+    sections.forEach((x, i) => pick.add(new Option(/^Pages \d/.test(x.title) ? x.title : `${x.title} · p. ${x.start}–${x.end}`, String(i), false, i === secIdx)));
+    pick.addEventListener("change", () => openSection(Number(pick.value)));
+    secBar.querySelector('[data-go="-1"]').disabled = !prev;
+    secBar.querySelector('[data-go="1"]').disabled = !next;
+    secBar.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => openSection(secIdx + Number(b.dataset.go), b.dataset.go === "-1" ? "end" : "start")));
+    secEnd.replaceChildren();
+    if (next) {
+      const b = el("button", "rd-sec-next");
+      b.type = "button";
+      b.innerHTML = "<span>Next section</span><strong></strong>";
+      b.querySelector("strong").textContent = `${next.title} ›`;
+      b.addEventListener("click", () => openSection(secIdx + 1));
+      secEnd.append(b);
+    } else secEnd.textContent = `End of ${title}.`;
+    void s;
+    if (sheetReady) roomBelow();
+  }
+  async function openSection(i, where = "start", page = null) {
+    if (!sections) return;
+    secIdx = Math.max(0, Math.min(sections.length - 1, i));
+    await build();
+    const s = sections[secIdx];
+    goTo(page ?? (where === "end" ? s.end : s.start));
+  }
+  function goTo(n) {
+    const p = byN.get(n) || pages[0];
+    // The section's first page: show the section bar above it too.
+    scroller.scrollTop = p === pages[0] ? 0 : p.div.offsetTop - GAP;
+    track();
+  }
+  secsBtn.addEventListener("click", async () => {
+    menu.hidden = true;
+    const at = current;
+    sections = sections ? null : await pdfSections(doc).catch(() => null);
+    try { api.store.set(SEC_KEY, sections ? "on" : "off"); } catch (_) {}
+    secIdx = sections ? sectionIndexOf(sections, at) : 0;
+    await build();
+    goTo(at);
   });
+
   function layout() {
     fitW = Math.max(200, scroller.clientWidth - 2 * GAP);
     pages.forEach((p) => {
@@ -109,7 +196,6 @@ export async function openReader({ root, data, title, id, course = "", topic = "
     });
     pagesEl.style.width = `${Math.round(fitW * zoom + 2 * GAP)}px`;
   }
-  layout();
 
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   async function draw(p) {
@@ -137,30 +223,25 @@ export async function openReader({ root, data, title, id, course = "", topic = "
     p.tl.replaceChildren();
     p.drawnAt = 0;
   }
-  const near = new Set();
-  const io = new IntersectionObserver((entries) => {
-    entries.forEach((e) => {
-      const p = pages[Number(e.target.dataset.n) - 1];
-      if (e.isIntersecting) { near.add(p); draw(p); } else { near.delete(p); undraw(p); }
-    });
-  }, { root: scroller, rootMargin: "120% 0px" });
-  pages.forEach((p) => io.observe(p.div));
-  cleanups.push(() => io.disconnect());
 
   // ── which page you're on (the one at a third of the visible area) ──
   let posT = null;
   const visibleH = () => scroller.clientHeight - (sheet.classList.contains("min") ? 0 : sheet.offsetHeight);
   function track() {
     const y = scroller.scrollTop + visibleH() * 0.35;
-    let n = 1;
+    let n = pages[0]?.n || 1;
     for (const p of pages) { if (p.div.offsetTop <= y) n = p.n; else break; }
     if (n !== current) { current = n; clearTimeout(posT); posT = setTimeout(() => { savePos(); chat?.refresh(); }, 300); }
-    pgEl.textContent = `${current} / ${pages.length}`;
+    pgEl.textContent = `${current} / ${total}`;
   }
   const savePos = () => { try { const all = JSON.parse(api.store.get(POS_KEY) || "{}"); all[id] = current; const ks = Object.keys(all); if (ks.length > 80) delete all[ks[0]]; api.store.set(POS_KEY, JSON.stringify(all)); } catch (_) {} };
   let raf = 0;
   scroller.addEventListener("scroll", () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; track(); }); }, { passive: true });
-  try { const at = Number(JSON.parse(api.store.get(POS_KEY) || "{}")[id]) || 1; if (at > 1 && pages[at - 1]) scroller.scrollTop = pages[at - 1].div.offsetTop - GAP; } catch (_) {}
+  let startAt = 1;
+  try { startAt = Math.min(total, Math.max(1, Number(JSON.parse(api.store.get(POS_KEY) || "{}")[id]) || 1)); } catch (_) {}
+  secIdx = sections ? sectionIndexOf(sections, startAt) : 0;
+  await build();
+  if (startAt > 1 || sections) goTo(startAt);
   track();
 
   // ── pinch to zoom (pages stretch while you pinch, then are drawn sharp) ──
@@ -226,7 +307,7 @@ export async function openReader({ root, data, title, id, course = "", topic = "
     if (!textCache.has(n)) {
       textCache.set(n, (async () => {
         try {
-          const tc = await pages[n - 1].page.getTextContent();
+          const tc = await (await pageObj(n)).getTextContent();
           return joinBroken(tc.items.map((it) => (it.hasEOL ? it.str + "\n" : it.str + " ")).join("").replace(/[ \t]+\n/g, "\n").trim());
         } catch (_) { return ""; }
       })());
@@ -234,10 +315,10 @@ export async function openReader({ root, data, title, id, course = "", topic = "
     return textCache.get(n);
   }
   async function allText() {
-    const n = Math.min(pages.length, MAX_PAGES_TEXT);
+    const n = Math.min(total, MAX_PAGES_TEXT);
     const all = await Promise.all(Array.from({ length: n }, (_, i) => pageText(i + 1)));
     const kept = [];
-    let used = 0, trimmed = n < pages.length;
+    let used = 0, trimmed = n < total;
     for (const t of all) {
       if (used + t.length <= CAP) { kept.push(t); used += t.length; continue; }
       if (!kept.length) kept.push(t.slice(0, CAP));
@@ -245,7 +326,6 @@ export async function openReader({ root, data, title, id, course = "", topic = "
     }
     return { kept, trimmed };
   }
-  const total = pages.length;
   const noText = (what) => ({ ok: false, reason: `${what} has no text the AI can read (a scanned page or a picture). Use + › Page as picture instead.` });
   async function documentText({ scope = "all", page = 1, list = [] } = {}) {
     if (scope === "range") {
@@ -268,8 +348,8 @@ export async function openReader({ root, data, title, id, course = "", topic = "
     return { ok: true, text: kept.length > 1 ? kept.map((t, i) => `[Page ${i + 1}]\n${t}`).join("\n\n") : kept.join("\n\n"), note };
   }
   async function pagePicture(n) {
-    const p = pages[n - 1];
-    if (!p) return { ok: false, reason: `Page ${n} isn't in this document.` };
+    if (n > total) return { ok: false, reason: `Page ${n} isn't in this document.` };
+    const p = { page: await pageObj(n) };
     const base = p.page.getViewport({ scale: 1 });
     const viewport = p.page.getViewport({ scale: Math.min(4, Math.max(1, 1600 / base.width)) });
     const c = document.createElement("canvas");
@@ -296,7 +376,7 @@ export async function openReader({ root, data, title, id, course = "", topic = "
         const want = [...new Set((Array.isArray(m.pages) ? m.pages : [m.page]).map((n) => Math.floor(Number(n))).filter((n) => n >= 1 && n <= total))].slice(0, 12);
         if (!want.length) return { ok: false, reason: "Those pages aren't in this document." };
         try {
-          const texts = await Promise.all(want.map((n) => rawPage(pages[n - 1].page, pdfjsLib.OPS, { rotation: 0, number: n })));
+          const texts = await Promise.all(want.map(async (n) => rawPage(await pageObj(n), pdfjsLib.OPS, { rotation: 0, number: n })));
           return { ok: true, pages: want, text: texts.join("\n\n"), missing: [] };
         } catch (_) { return { ok: false, reason: "Couldn't read the page's own data." }; }
       }
@@ -346,7 +426,14 @@ export async function openReader({ root, data, title, id, course = "", topic = "
 
   // Sheet: one line ("min") → half the screen → full. Tap the handle or drag it.
   let state = "min";
+  sheetReady = true;
   const heights = () => ({ half: Math.round(wrap.clientHeight * 0.5), full: wrap.clientHeight - $(".rd-bar").offsetHeight });
+  // Room under the last thing (page or "Next section"), so it can be scrolled clear of the chat.
+  function roomBelow() {
+    const room = `${(state === "min" ? sheet.offsetHeight : heights().half) + GAP}px`;
+    pagesEl.style.marginBottom = secEnd.hidden ? room : "";
+    secEnd.style.marginBottom = secEnd.hidden ? "" : room;
+  }
   function setState(s) {
     state = s;
     sheet.classList.toggle("min", s === "min");
@@ -354,7 +441,7 @@ export async function openReader({ root, data, title, id, course = "", topic = "
     sheet.style.height = s === "min" ? "" : `${heights()[s]}px`;
     $(".rd-handle").setAttribute("aria-label", s === "min" ? "Show the AI chat" : "Make the AI chat smaller");
     // Room under the last page, so every page can be scrolled clear of the chat.
-    pagesEl.style.marginBottom = `${(s === "min" ? sheet.offsetHeight : heights().half) + GAP}px`;
+    roomBelow();
     requestAnimationFrame(() => { const m = wrap.querySelector(".aic-msgs"); if (m) m.scrollTop = m.scrollHeight; track(); });
   }
   const handle = $(".rd-handle");

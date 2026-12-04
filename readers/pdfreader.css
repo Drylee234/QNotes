@@ -311,12 +311,18 @@ body {
 /* ── Outline panel ── */
 #outline {
   position: fixed; left: 0; bottom: 0; top: var(--toolbar-h, 49px); z-index: 90;
-  width: 200px; overflow-y: auto; padding: 8px 6px 24px;
+  width: var(--outline-w, 200px); overflow-y: auto; padding: 8px 6px 24px;
   background: var(--bg); border-right: 1px solid var(--border);
   font-size: 13px;
 }
 #outline[hidden] { display: none; }
-body.outline-open #viewer { margin-left: 200px; }
+body.outline-open #viewer { margin-left: var(--outline-w, 200px); }
+/* Drag the side bar's right edge to make it wider (double-click: back to normal). */
+.outline-grip { position: fixed; z-index: 91; top: var(--toolbar-h, 49px); bottom: 0; left: calc(var(--outline-w, 200px) - 4px); width: 8px; cursor: col-resize; }
+.outline-grip::after { content: ""; position: absolute; left: 3px; top: 0; bottom: 0; width: 2px; background: transparent; transition: background .15s; }
+.outline-grip:hover::after, body.outline-resizing .outline-grip::after { background: color-mix(in srgb, var(--accent) 55%, transparent); }
+body:not(.outline-open) .outline-grip { display: none; }
+body.outline-resizing { cursor: col-resize; user-select: none; }
 .outline-head { padding: 4px 8px 10px; font-size: 12px; color: var(--dim); display: flex; gap: 14px; }
 .outline-head button { border: 0; background: none; padding: 2px 0; font: inherit; color: var(--dim); cursor: pointer; border-bottom: 2px solid transparent; }
 .outline-head button.on { color: var(--pri); border-bottom-color: var(--pri); }
@@ -380,3 +386,21 @@ body.snipping .textLayer { pointer-events: none; user-select: none; }
 .textLayer[data-main-rotation="90"]  { transform: rotate(90deg) translateY(-100%); transform-origin: 0 0; inset: auto; top: 0; left: 0; }
 .textLayer[data-main-rotation="180"] { transform: rotate(180deg) translate(-100%, -100%); transform-origin: 0 0; inset: auto; top: 0; left: 0; }
 .textLayer[data-main-rotation="270"] { transform: rotate(270deg) translateX(-100%); transform-origin: 0 0; inset: auto; top: 0; left: 0; }
+
+/* ── Sections of a long PDF (shared/pdf-sections.js) ── */
+.sec-bar { position: relative; z-index: 5; display: flex; align-items: center; gap: 6px;
+  max-width: min(100%, 760px); margin: 0 auto 14px; padding: 5px 6px; border: 1px solid var(--border); border-radius: 12px;
+  background: color-mix(in srgb, var(--bg) 92%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: var(--shadow); font-size: 13px; }
+.sec-bar.sec-off { box-shadow: none; justify-content: center; }
+.sec-step { flex: none; width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: var(--sec); font-size: 18px; cursor: pointer; }
+.sec-step:hover:not(:disabled) { background: var(--hover); color: var(--pri); }
+.sec-step:disabled { opacity: .35; cursor: default; }
+.sec-pick { flex: 1; min-width: 0; height: 30px; padding: 0 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--pri); font: inherit; font-weight: 600; text-overflow: ellipsis; }
+.sec-all { flex: none; border: 0; background: none; color: var(--accent); font: inherit; font-size: 12px; cursor: pointer; padding: 4px 6px; border-radius: 6px; }
+.sec-all:hover { background: var(--accent-soft); }
+.sec-end { margin: 18px auto 0; color: var(--dim); font-size: 13px; text-align: center; }
+.sec-next { display: grid; gap: 2px; justify-items: center; min-width: 260px; padding: 12px 22px; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--bg); color: var(--pri); font: inherit; cursor: pointer; box-shadow: var(--shadow); }
+.sec-next span { font-size: 12px; color: var(--dim); }
+.sec-next strong { font-size: 15px; color: var(--accent); }
+.sec-next:hover { border-color: var(--accent); }

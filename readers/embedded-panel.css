@@ -42,9 +42,13 @@ body.ln-embed-float #ln-embed { box-shadow: -8px 0 28px rgba(0, 0, 0, 0.16); ani
 #ln-embed[hidden] { display: none; }
 #ln-embed iframe { flex: 1; width: 100%; min-height: 0; border: 0; background: var(--bg); }
 .ln-embed-divider {
-  position: absolute; left: -4px; top: 0; bottom: 0; width: 8px; cursor: col-resize; z-index: 1;
+  position: absolute; left: -5px; top: 0; bottom: 0; width: 10px; cursor: col-resize; z-index: 1;
 }
-.ln-embed-divider:hover, .ln-embed-resizing .ln-embed-divider { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+/* A small grip in the middle of the edge shows it can be dragged. */
+.ln-embed-divider::before { content: ""; position: absolute; left: 3px; top: 50%; width: 4px; height: 36px; margin-top: -18px; border-radius: 2px;
+  background: var(--border-strong); opacity: .8; transition: background .15s, height .15s; }
+.ln-embed-divider:hover, .ln-embed-resizing .ln-embed-divider { background: color-mix(in srgb, var(--accent) 25%, transparent); }
+.ln-embed-divider:hover::before, .ln-embed-resizing .ln-embed-divider::before { background: var(--accent); height: 56px; margin-top: -28px; }
 /* While resizing, the iframe mustn't swallow the pointer. */
 .ln-embed-resizing #ln-embed iframe { pointer-events: none; }
 .ln-embed-resizing { cursor: col-resize; user-select: none; }
@@ -144,6 +148,8 @@ body.ln-embed-open { --ln-embed-open-w: var(--ln-embed-w, 360px); }   /* lets th
   border-left: 0; border-top: 1px solid var(--border); box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.16); animation: ln-slide-up 0.16s ease-out; }
 @keyframes ln-slide-up { from { transform: translateY(40px); opacity: 0.4; } }
 #ln-embed.ln-bottom .ln-embed-divider { left: 0; right: 0; top: -4px; bottom: auto; width: auto; height: 8px; cursor: row-resize; }
+#ln-embed.ln-bottom .ln-embed-divider::before { left: 50%; top: 2px; width: 36px; height: 4px; margin: 0 0 0 -18px; }
+#ln-embed.ln-bottom .ln-embed-divider:hover::before { width: 56px; height: 4px; margin: 0 0 0 -28px; }
 .ln-embed-resizing:has(#ln-embed.ln-bottom) { cursor: row-resize; }
 .ln-edge.ln-edge-bottom { top: auto; bottom: 0; right: auto; left: 50%; transform: translateX(-50%); flex-direction: row; align-items: flex-end; }
 .ln-edge.ln-edge-bottom .ln-edge-tab { writing-mode: horizontal-tb; padding: 5px 22px; border-radius: 8px 8px 0 0; box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.18); }
