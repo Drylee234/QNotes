@@ -226,3 +226,94 @@ body.ai-mode .aic-menu button { min-height: 44px; }
 body.ai-mode .aic-plus, body.ai-mode .aic-send { min-width: 36px; min-height: 36px; }
 body.ai-mode .aic-thread-open, body.ai-mode .aic-new-row { min-height: 44px; }
 body.ai-mode .aic-group button { padding: 6px 10px; }
+
+/* ── PDF reader (static/reader.js): the page fills the screen, the AI is one line at the bottom ── */
+.doc-x { flex: none; border: 0; background: none; color: var(--dim); font-size: 18px; padding: 0 14px; min-height: 44px; }
+.doc-x[data-armed="1"] { color: var(--danger); font-size: 13px; font-weight: 600; }
+.local-doc { display: flex; align-items: center; }
+.local-doc .row { flex: 1; min-width: 0; }
+body.read-mode { height: 100dvh; overflow: hidden; }
+body.read-mode .bar, body.read-mode #status, body.read-mode #search-wrap { display: none; }
+body.read-mode #view { padding: 0; height: 100dvh; }
+.rd { position: relative; height: 100%; display: flex; flex-direction: column; background: var(--canvas); }
+.rd-bar { flex: none; display: flex; align-items: center; gap: 2px; height: calc(44px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 4px 0;
+  background: var(--bg); border-bottom: 1px solid var(--border); position: relative; z-index: 6; }
+.rd-btn { flex: none; width: 40px; height: 40px; border: 0; border-radius: 10px; background: none; color: var(--sec); font-size: 24px; line-height: 1; }
+.rd-btn:active { background: var(--hover); }
+.rd-title { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rd-pg { flex: none; font-size: 12.5px; color: var(--dim); font-variant-numeric: tabular-nums; padding: 0 4px; }
+.rd-menu { position: absolute; right: 6px; top: calc(100% - 2px); padding: 6px; background: var(--bg); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.18); }
+.rd-menu[hidden] { display: none; }
+.rd-menu button { display: block; min-height: 44px; padding: 0 12px; border: 0; background: none; text-align: left; border-radius: 8px; }
+.rd-scroll { flex: 1; min-height: 0; overflow: auto; touch-action: pan-x pan-y; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.rd-pages { padding: 8px; box-sizing: border-box; min-width: 100%; }
+.rd-msg { padding: 40px 20px; text-align: center; color: var(--sec); }
+.rd-page { position: relative; margin: 0 auto 8px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.18); }
+.rd-page canvas { display: block; width: 100%; height: 100%; }
+.rd-pinching .textLayer { visibility: hidden; }
+.rd-sel { position: absolute; z-index: 7; display: flex; gap: 2px; padding: 3px; background: var(--pri); border-radius: 999px; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+.rd-sel[hidden] { display: none; }
+.rd-sel button { border: 0; background: none; color: var(--bg); font-size: 14px; font-weight: 600; padding: 8px 12px; border-radius: 999px; min-height: 36px; }
+.rd-sel button:active { background: rgba(255,255,255,.15); }
+
+/* The AI: one line → half → full (drag or tap the handle) */
+.rd-sheet { position: absolute; z-index: 5; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; max-height: 100%;
+  background: var(--bg); border-top: 1px solid var(--border); border-radius: 16px 16px 0 0; box-shadow: 0 -6px 24px rgba(0,0,0,.12);
+  padding: 0 8px env(safe-area-inset-bottom); transition: height .18s ease-out; }
+.rd-sheet.dragging { transition: none; }
+.rd-sheet.full { border-radius: 0; }
+.rd-handle { flex: none; display: grid; place-items: center; height: 18px; cursor: grab; touch-action: none; }
+.rd-handle span { width: 36px; height: 4px; border-radius: 2px; background: var(--border-strong); }
+.rd-chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.rd-sheet .ln-ai-chat { font-size: 15.5px; }
+.rd-sheet .aic-input { font-size: 16px; }
+.rd-sheet .aic-head { padding: 0; }
+.rd-sheet .aic-icon { width: 40px; height: 40px; }
+.rd-sheet .aic-menu button { min-height: 44px; }
+.rd-sheet .aic-form { padding: 0 0 6px; }
+.rd-sheet.min .aic-head, .rd-sheet.min .aic-msgs { display: none; }
+/* One line: [+] Ask about page 3… [send]; what's attached shows in the placeholder */
+.rd-sheet.min .aic-chips, .rd-sheet.min .aic-model { display: none; }
+.rd-sheet.min .aic-box { display: flex; align-items: center; gap: 4px; padding: 4px; }
+.rd-sheet.min .aic-tools { display: contents; }
+.rd-sheet.min .aic-plus { order: -1; }
+.rd-sheet.min .aic-input { flex: 1; min-width: 0; }
+.rd-sheet.min .aic-send { order: 1; margin-left: 0; }
+
+/* ── PDF.js text layer (from pdfjs-dist web/pdf_viewer.css, Apache-2.0) ──
+   Transparent text positioned over the canvas so it can be selected. */
+.textLayer {
+  position: absolute;
+  text-align: initial;
+  inset: 0;
+  overflow: clip;
+  opacity: 1;
+  line-height: 1;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  caret-color: CanvasText;
+  z-index: 0;
+}
+.textLayer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+.textLayer > :not(.markedContent),
+.textLayer .markedContent span:not(.markedContent) { z-index: 1; }
+.textLayer span.markedContent { top: 0; height: 0; }
+.textLayer span[role="img"] { user-select: none; cursor: default; }
+.textLayer ::selection { background: rgba(79, 70, 229, 0.28); }
+.textLayer br::selection { background: transparent; }
+.textLayer .endOfContent {
+  display: block;
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: 0;
+  cursor: default;
+  user-select: none;
+}
+.textLayer.selecting .endOfContent { top: 0; }

@@ -1481,6 +1481,8 @@ SHARED_FILES = {
     "ai-chat.css": ("shared/ai-chat.css", "text/css"),
     "ai-format.js": ("shared/ai-format.js", "text/javascript"),
     "ai-chat-prompt.js": ("shared/ai-chat-prompt.js", "text/javascript"),
+    "ai-jobs.js": ("shared/ai-jobs.js", "text/javascript"),
+    "pdf-raw.js": ("shared/pdf-raw.js", "text/javascript"),   # a PDF page's own data (an ES module)
     "ai-offline.js": ("background/bg_ai_offline.js", "text/javascript"),   # offline helpers (an ES module)
 }
 
@@ -1492,6 +1494,15 @@ def shared_file(name):
     path, mimetype = SHARED_FILES[name]
     r = send_from_directory(ROOT, path, mimetype=mimetype)
     r.headers["Cache-Control"] = "no-cache"
+    return r
+
+
+# PDF.js for the phone's reader (static/reader.js): the extension's own copy.
+@app.get("/lib/pdfjs/<path:name>")
+def pdfjs_file(name):
+    mimetype = "text/javascript" if name.endswith(".mjs") else None
+    r = send_from_directory(os.path.join(ROOT, "lib", "pdfjs"), name, mimetype=mimetype)
+    r.headers["Cache-Control"] = "public, max-age=86400"
     return r
 
 

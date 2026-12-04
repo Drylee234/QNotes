@@ -32,7 +32,11 @@
 //     sources() → Promise<{ course, topicName, topic, doc, page }>,
 //     notesText(topic) → string, onChanged?(fn(changes, area)),
 //     docs: bool (Document / Page / pictures of pages / Find topics),
-//     camera: bool (+ › Take a photo), hello?: string (the empty chat's hint) }
+//     camera: bool (+ › Take a photo), hello?: string (the empty chat's hint),
+//     startScope?: "page"|"doc"|… (what a new chat starts with attached; default nothing),
+//     addTopics?: false (no "Add as topics" button), onAsk?() (a question was just sent),
+//     threadByDoc?: true (open the newest chat about the open document) }
+// mount() returns { focus(), refresh(), ask(question), prefill(text) }.
 
 globalThis.LazyAIChat = (() => {
   "use strict";
@@ -318,7 +322,7 @@ globalThis.LazyAIChat = (() => {
         acts.append(copy);
         // A "Find topics" answer: make them topics in the course, one click.
         const found = m.job === "topics" ? String(m.text).split("\n").map((l) => l.match(/^\s*(?:\d+[.)]\s*)?(.{2,60}?)\s*\|\s*([\d\s,–-]+)\s*$/)).filter(Boolean) : [];
-        if (found.length && t.course) {
+        if (found.length && t.course && H.addTopics !== false) {
           const add = el("button", null, m.added ? "Added ✓" : `Add as topics in ${t.course}`); add.type = "button"; add.disabled = !!m.added;
           add.title = found.map((f) => `${f[1]} (pp. ${f[2].trim()})`).join("\n");
           add.addEventListener("click", async () => {
@@ -509,6 +513,7 @@ globalThis.LazyAIChat = (() => {
     // ── sending ──
     async function ask(question, job = "ask") {
       if (busy || !question) return;
+      H.onAsk?.();
       await refresh();
       if (scope !== "none" && scopeBtns.find((b) => b.dataset.scope === scope)?.disabled) scope = "none";
       if (job === "topics") {
@@ -574,7 +579,7 @@ globalThis.LazyAIChat = (() => {
       else if (e.key === "Escape") { e.preventDefault(); showMenu(false); input.focus(); }
     });
     document.addEventListener("pointerdown", (e) => { if (!menu.hidden && !menu.contains(e.target) && !plus.contains(e.target)) showMenu(false); }, true);
-    const newChat = () => { openId = null; scope = "none"; pics = []; picNote = ""; showList(false); drawThread(); refresh(); input.focus(); };
+    const newChat = () => { openId = null; scope = H.startScope || "none"; pics = []; picNote = ""; showList(false); drawThread(); refresh(); input.focus(); };
     $(".aic-new").addEventListener("click", newChat);
     $(".aic-new-row").addEventListener("click", newChat);
     $(".aic-list-btn").addEventListener("click", () => showList(drawer.hidden));
@@ -595,8 +600,11 @@ globalThis.LazyAIChat = (() => {
       // Open the newest thread about what you're studying now, if any.
       H.sources().then((s) => {
         now = s;
-        const mine = Object.values(threads).filter((t) => t.course === s.course && t.topic === s.topicName).sort((a, b) => b.updatedAt - a.updatedAt)[0];
+        // (host.threadByDoc: the newest chat about the open document instead, as on the phone's reader)
+        const match = H.threadByDoc && s.doc ? (t) => t.doc === s.doc.title : (t) => t.course === s.course && t.topic === s.topicName;
+        const mine = Object.values(threads).filter(match).sort((a, b) => b.updatedAt - a.updatedAt)[0];
         openId = mine?.id || null;
+        if (H.startScope) scope = H.startScope;
         drawThread();
         refresh();
       });
@@ -609,7 +617,12 @@ globalThis.LazyAIChat = (() => {
       if (area === "local" && (c.activeCourse || c.activeTopic || c.lnDocs)) refresh();
       if (area === "local" && c[KEY] && !busy) { threads = c[KEY].newValue || {}; if (!threads[openId]) openId = null; drawThread(); if (!drawer.hidden) drawList(); }
     });
-    return { focus: () => input.focus() };
+    return {
+      focus: () => input.focus(),
+      refresh: () => refresh(),   // what's open changed (the reader's page): new labels
+      ask: (question) => ask(String(question || "").trim()),
+      prefill: (text) => { input.value = text; grow(); input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
+    };
   }
 
   return { mount };

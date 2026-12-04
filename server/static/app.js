@@ -213,12 +213,13 @@
       const topics = Object.values(c.topics || {});
       return { name, count: topics.length, last: Math.max(0, ...topics.map(lastTime)) };
     }).sort((a, b) => b.last - a.last);
-    if (!cs.length) { view.innerHTML = `<div class="empty">${snap ? "No courses yet." : "Loading…"}</div>`; return; }
+    if (!cs.length) { view.innerHTML = `<div class="empty">${snap ? "No courses yet." : "Loading…"}</div>`; view.appendChild(localDocsBlock()); return; }
     view.innerHTML = `<div class="section-title">Courses</div><ul class="list">${cs.map((c) => `
       <li><a class="row" href="#/course/${enc(c.name)}"><span class="row-main">
         <div class="row-name">${esc(c.name)}</div>
         <div class="row-meta">${c.count} topic${c.count === 1 ? "" : "s"}${c.last ? ` · updated ${ago(new Date(c.last).toISOString())}` : ""}</div>
       </span><span class="chev">›</span></a></li>`).join("")}</ul>`;
+    view.appendChild(localDocsBlock());
   }
 
   function topicsScreen(courseName) {
@@ -367,6 +368,16 @@
     return box;
   }
   async function openDoc(d, meta) {
+    if (d.kind === "pdf" || /\.pdf$/i.test(d.name || "")) {
+      const blob = await docBlob(d, meta);
+      if (blob) location.hash = `#/read/${d.sha}`;
+      return;
+    }
+    const blob = await docBlob(d, meta);
+    if (blob) openElsewhere(blob, d.name);
+  }
+  // Downloaded once, then kept on the phone. null (with the reason in meta) if not.
+  async function docBlob(d, meta) {
     let res = null, cache = null;
     try { cache = await caches.open(DOC_CACHE); res = await cache.match(`/doc-cache/${d.sha}`); } catch (_) {}
     if (!res) {
@@ -379,9 +390,9 @@
           fetch(`/api/docs/${d.sha}/want`, { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
             body: JSON.stringify({ name: d.name, kind: d.kind }) }).catch(() => {});
           meta.textContent = "Not on this phone: asked your computer to send it again. It arrives after Q-notes next syncs there (open Chrome on your computer).";
-          return;
+          return null;
         }
-        if (!r.ok) { const j = await r.json().catch(() => ({})); meta.textContent = j.reason || `Couldn't download it (${r.status}).`; return; }
+        if (!r.ok) { const j = await r.json().catch(() => ({})); meta.textContent = j.reason || `Couldn't download it (${r.status}).`; return null; }
         res = r;
         if (cache) {
           await cache.put(`/doc-cache/${d.sha}`, r.clone());
@@ -389,17 +400,104 @@
           // documents on; the original stays on your computer).
           fetch(`/api/docs/${d.sha}`, { method: "DELETE", headers: { Authorization: `Bearer ${key}` } }).catch(() => {});
         }
-      } catch (_) { meta.textContent = "Couldn't download it: check your internet."; return; }
+      } catch (_) { meta.textContent = "Couldn't download it: check your internet."; return null; }
     }
     const blob = await res.blob();
     meta.textContent = `${d.topic ? d.topic + " · " : ""}On this phone ✓`;
+    return blob;
+  }
+  // The phone's own viewer (or another app), as before the reader existed.
+  function openElsewhere(blob, name) {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = d.name;
+    a.download = name;
     a.target = "_blank";
     document.body.appendChild(a);
     a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 60000);
+  }
+
+  // ── PDFs from this phone (WhatsApp, Downloads…): opened in the reader,
+  // kept on this phone only (Cache Storage, like synced documents; never
+  // uploaded). List in localStorage ln-local-docs [{ id, name, size, at }]. ──
+  const LOCAL_KEY = "ln-local-docs";
+  const localDocs = () => { try { return JSON.parse(store.get(LOCAL_KEY) || "[]"); } catch (_) { return []; } };
+  const pdfPicker = document.createElement("input");
+  pdfPicker.type = "file"; pdfPicker.accept = "application/pdf,.pdf"; pdfPicker.hidden = true;
+  document.body.appendChild(pdfPicker);
+  pdfPicker.addEventListener("change", async () => {
+    const f = pdfPicker.files?.[0];
+    pdfPicker.value = "";
+    if (!f) return;
+    const id = `p${(f.name + f.size + f.lastModified).split("").reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36)}`;
+    try { await (await caches.open(DOC_CACHE)).put(`/doc-local/${id}`, new Response(f, { headers: { "Content-Type": "application/pdf" } })); }
+    catch (_) { alert("Couldn't keep that PDF on this phone (storage full?)."); return; }
+    const list = localDocs().filter((d) => d.id !== id);
+    list.unshift({ id, name: f.name, size: f.size, at: Date.now() });
+    store.set(LOCAL_KEY, JSON.stringify(list.slice(0, 30)));
+    location.hash = `#/read/${id}`;
+  });
+  function localDocsBlock() {
+    const box = document.createElement("section");
+    box.className = "docs";
+    box.innerHTML = `<div class="section-title">PDFs on this phone</div><ul class="list"></ul>`;
+    const ul = box.querySelector("ul");
+    const add = document.createElement("li");
+    add.innerHTML = `<button type="button" class="row doc-row open-pdf"><span class="doc-kind">+</span><span class="row-main"><div class="row-name">Open a PDF from this phone…</div><div class="row-meta">Read it here with the AI. It stays on this phone.</div></span></button>`;
+    add.querySelector("button").addEventListener("click", () => pdfPicker.click());
+    ul.appendChild(add);
+    localDocs().slice(0, 10).forEach((d) => {
+      const li = document.createElement("li");
+      li.className = "local-doc";
+      li.innerHTML = `<a class="row doc-row"><span class="doc-kind">PDF</span><span class="row-main"><div class="row-name"></div><div class="row-meta"></div></span></a><button type="button" class="doc-x" title="Remove from this phone">×</button>`;
+      li.querySelector("a").href = `#/read/${d.id}`;
+      li.querySelector(".row-name").textContent = d.name;
+      li.querySelector(".row-meta").textContent = `${ago(new Date(d.at).toISOString())} · ${(d.size / 1048576).toFixed(1)} MB`;
+      const x = li.querySelector(".doc-x");
+      x.addEventListener("click", async () => {
+        if (x.dataset.armed !== "1") { x.dataset.armed = "1"; x.textContent = "Remove?"; setTimeout(() => { x.dataset.armed = ""; x.textContent = "×"; }, 3000); return; }
+        try { await (await caches.open(DOC_CACHE)).delete(`/doc-local/${d.id}`); } catch (_) {}
+        store.set(LOCAL_KEY, JSON.stringify(localDocs().filter((o) => o.id !== d.id)));
+        li.remove();
+      });
+      ul.appendChild(li);
+    });
+    return box;
+  }
+
+  // ── The reader (static/reader.js, loaded the first time a PDF is opened) ──
+  let reader = null, readerId = "";
+  function closeReader() { reader?.close(); reader = null; readerId = ""; document.body.classList.remove("read-mode"); }
+  async function readerScreen(id) {
+    document.body.classList.add("read-mode");
+    searchWrap.hidden = true;
+    if (readerId === id) return;   // already open: keep your place and the chat
+    closeReader();
+    document.body.classList.add("read-mode");
+    readerId = id;
+    view.innerHTML = `<div class="empty">Opening…</div>`;
+    const synced = Object.values(snap?.data?.lnDocs || {}).find((d) => d.sha === id);
+    const local = localDocs().find((d) => d.id === id);
+    const name = synced?.name || local?.name || "Document";
+    const back = synced ? `#/course/${enc(synced.course || "")}${synced.topic ? `/topic/${enc(synced.topic)}` : ""}` : "#/";
+    let blob = null;
+    try { blob = await (await (await caches.open(DOC_CACHE)).match(local ? `/doc-local/${id}` : `/doc-cache/${id}`))?.blob(); } catch (_) {}
+    if (!blob && synced) { const meta = document.createElement("div"); blob = await docBlob(synced, meta); if (!blob) { view.innerHTML = `<div class="empty"></div>`; view.firstChild.textContent = meta.textContent; } }
+    if (readerId !== id) return;
+    if (!blob) { if (!synced) view.innerHTML = `<div class="empty">That PDF isn't on this phone any more. Open it again from your files.</div>`; return; }
+    let R;
+    try { R = await import("/static/reader.js"); }
+    catch (_) { view.innerHTML = `<div class="empty">The reader didn't load. Check your internet and try again.</div>`; return; }
+    if (readerId !== id) return;
+    const course = synced?.course || "", topic = synced?.topic || "";
+    const api = {
+      aiPost, offlineAnswer, models: aiModels, store,
+      baseHost: { get: phoneAiHost.get, set: phoneAiHost.set, notesText: notesForAi },
+      topicObj: courses()[course]?.topics?.[topic] || null
+    };
+    reader = await R.openReader({ root: view, data: await blob.arrayBuffer(), title: name, id, course, topic, api,
+      onBack: () => { location.hash = back; }, onOther: () => openElsewhere(blob, name) });
+    if (readerId !== id) { reader?.close(); reader = null; }
   }
 
   // ── Folding: headers, sub topics and list heads fold what's under them
@@ -538,6 +636,13 @@
     } catch (_) { return { ok: false, reason: "You're offline. The AI needs the internet." }; }
   }
   const PIC = /^data:image\/(png|jpeg|webp|gif);base64,/;
+  async function aiModels() {
+    try {
+      const r = await fetch("/api/ai/models", { headers: { Authorization: `Bearer ${key}` }, cache: "no-store" });
+      const j = await r.json().catch(() => ({}));
+      return { ok: true, models: r.ok && Array.isArray(j.models) ? j.models : [] };
+    } catch (_) { return { ok: true, models: [] }; }
+  }
   const phoneAiHost = {
     docs: false, camera: true,
     hello: "Ask anything. Press + to add your notes on a topic, a picture, or a photo of a figure.",
@@ -554,13 +659,7 @@
     },
     notesText: notesForAi,
     async send(m) {
-      if (m.type === "AI_MODELS") {
-        try {
-          const r = await fetch("/api/ai/models", { headers: { Authorization: `Bearer ${key}` }, cache: "no-store" });
-          const j = await r.json().catch(() => ({}));
-          return { ok: true, models: r.ok && Array.isArray(j.models) ? j.models : [] };
-        } catch (_) { return { ok: true, models: [] }; }
-      }
+      if (m.type === "AI_MODELS") return aiModels();
       if (m.type === "AI_CHAT") {
         const question = String(m.question || "").trim();
         if (!question) return { ok: false, reason: "Type a question first." };
@@ -575,10 +674,10 @@
         return offlineAnswer("ask", ctx, question, "You're offline, so this is the offline helper (no AI).");
       }
       if (m.type === "AI_RUN") {
-        const job = AI_JOBS[m.task], text = String(m.text || "").trim();
-        if (!job) return { ok: false, reason: "That one only works in the extension, with a document open." };
+        const job = LnAiJobs.TASKS[m.task], text = String(m.text || "").trim();
+        if (!job || /Doc$/.test(m.task)) return { ok: false, reason: "That one works in the PDF reader: open a document." };
         if (!text) return { ok: false, reason: "That topic has no notes yet." };
-        const r = await aiPost({ system: AI_SYSTEM, prompt: job.prompt(text, m.extra), max_tokens: job.maxTokens });
+        const r = await aiPost({ system: LnAiJobs.SYSTEM, prompt: job.prompt(text, m.extra), max_tokens: job.maxTokens });
         return r.offline ? offlineAnswer(m.task, text, m.extra, "You're offline, so this is the offline helper (no AI).") : r;
       }
       return { ok: false, reason: "That only works in the extension's reader on your computer." };
@@ -646,6 +745,7 @@
     selCtx = null; askBtn.hidden = true; sheet.hidden = true;
     const hashParts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
     if (hashParts[0] !== "ai") document.body.classList.remove("ai-mode");
+    if (hashParts[0] !== "read" && readerId) closeReader();
     aiBtn.hidden = !key || hashParts[0] === "ai" || /^\/s\//.test(location.pathname);
     const shared = location.pathname.match(/^\/s\/([\w-]+)/);
     if (shared) { sharedScreen(shared[1]); return; }
@@ -656,6 +756,7 @@
     if (!key) { keyScreen(); return; }
     const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(dec);
     if (parts[0] === "ai") { aiScreen(); return; }
+    if (parts[0] === "read" && parts[1]) { readerScreen(parts[1]); return; }
     if (parts[0] === "course" && parts[2] === "topic") topicScreen(parts[1], parts[3]);
     else if (parts[0] === "course") topicsScreen(parts[1]);
     else if (search.value.trim()) { coursesScreenBar(); searchScreen(search.value.trim()); }
