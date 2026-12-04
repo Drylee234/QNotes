@@ -23,6 +23,16 @@
 // topic, doc, createdAt, updatedAt, messages: [{ role, text, at, offline? }] } }
 // (kept: 60 threads, 80 messages each). Settings › Old ways › lnAiView =
 // "answers" brings back the old answers list.
+//
+// Where it runs: mount(container, { host }). Without a host it's the
+// extension (chrome.storage + the service worker). The phone app passes its
+// own host (server/static/app.js: localStorage + the server's /api/ai), so the
+// same chat runs on the phone. A host is
+//   { get(keys) → Promise<{…}>, set({…}), send(msg) → Promise<reply>,
+//     sources() → Promise<{ course, topicName, topic, doc, page }>,
+//     notesText(topic) → string, onChanged?(fn(changes, area)),
+//     docs: bool (Document / Page / pictures of pages / Find topics),
+//     camera: bool (+ › Take a photo), hello?: string (the empty chat's hint) }
 
 globalThis.LazyAIChat = (() => {
   "use strict";
@@ -66,7 +76,19 @@ globalThis.LazyAIChat = (() => {
     return { list: [...set].sort((x, y) => x - y), bad };
   };
 
-  function mount(container, { onKeep } = {}) {
+  // The extension as host: chrome.storage.local and the service worker.
+  const extHost = () => ({
+    get: (keys) => new Promise((resolve) => { try { chrome.storage.local.get(keys, (r) => resolve(r || {})); } catch (_) { resolve({}); } }),
+    set: (obj) => { try { chrome.storage.local.set(obj); } catch (_) {} },
+    send,
+    sources: () => LazyAIAsk.sources(),
+    notesText: (topic) => LazyAIAsk.notesText(topic),
+    onChanged: (fn) => chrome.storage.onChanged.addListener(fn),
+    docs: true, camera: false
+  });
+
+  function mount(container, { onKeep, host } = {}) {
+    const H = host || extHost();
     let figHint = true, figAsk = false;   // lnAiFigHint; figAsk = the box's words point at a figure nobody has attached
     let pics = [], picNote = "";   // pictures attached: [{ url (sent), thumb (kept in the chat) }]
     let rangeList = [], raw = null;   // "Several pages": the pages sent as text (scope "range"); the pages' own data { label, text }
@@ -100,6 +122,7 @@ globalThis.LazyAIChat = (() => {
           <button type="button" role="menuitem" data-scope="page"><span class="aic-mi">🗐</span><span class="aic-mt">This page</span></button>
           <button type="button" role="menuitem" data-scope="notes"><span class="aic-mi">✎</span><span class="aic-mt">My notes</span></button>
           <button type="button" role="menuitem" data-pic="file" title="A figure or circuit from your book: a screenshot or photo. You can also paste (Ctrl+V) or drop one on the box."><span class="aic-mi">🖼</span><span class="aic-mt">Picture…</span></button>
+          <button type="button" role="menuitem" data-pic="camera" hidden title="Take a photo of a figure, a page or the board"><span class="aic-mi">📸</span><span class="aic-mt">Take a photo</span></button>
           <button type="button" role="menuitem" data-pic="page" title="The page you're on in the PDF reader, as a picture, so the AI can see its figures"><span class="aic-mi">📷</span><span class="aic-mt">This page as picture</span></button>
           <button type="button" role="menuitem" data-multi title="Send a bunch of pages at once (3-5, 8): as text, as pictures, or as the PDF's own raw data"><span class="aic-mi">⧉</span><span class="aic-mt">Several pages…</span></button>
           <div class="aic-menu-label">Quick</div>
@@ -110,6 +133,7 @@ globalThis.LazyAIChat = (() => {
         </div>
         <div class="aic-menu aic-model-menu" role="menu" hidden></div>
         <input type="file" class="aic-file" accept="image/*" multiple hidden>
+        <input type="file" class="aic-cam" accept="image/*" capture="environment" hidden>
         <div class="aic-multi" hidden>
           <label class="aic-multi-l">Pages <input type="text" class="aic-range" inputmode="numeric" autocomplete="off" aria-label="Which pages, for example 3-5, 8"></label>
           <div class="aic-multi-b">
@@ -137,13 +161,13 @@ globalThis.LazyAIChat = (() => {
     const save = () => {
       const ids = Object.values(threads).sort((a, b) => b.updatedAt - a.updatedAt).map((t) => t.id);
       ids.slice(MAX_THREADS).forEach((id) => delete threads[id]);
-      try { chrome.storage.local.set({ [KEY]: threads }); } catch (_) {}
+      H.set({ [KEY]: threads });
     };
     const grow = () => { input.style.height = "auto"; input.style.height = `${Math.min(input.scrollHeight, 140)}px`; };
 
     // ── what can be read now (same as the Ask bar) ──
     async function refresh() {
-      now = await LazyAIAsk.sources();
+      now = await H.sources();
       const can = { doc: !!now.doc, page: !!now.doc, notes: !!now.topic, range: !!now.doc && rangeList.length > 0 };
       menu.querySelector("[data-multi]").disabled = !now.doc;
       scopeBtns.forEach((b) => {
@@ -160,6 +184,8 @@ globalThis.LazyAIChat = (() => {
       // What's attached went away (document closed, topic changed): send plain.
       if (scope !== "none" && !can[scope]) scope = "none";
       container.querySelectorAll(".aic-doc-only").forEach((b) => { b.hidden = !can.doc; });
+      if (!H.docs) container.querySelectorAll('[data-scope="doc"], [data-scope="page"], [data-pic="page"], [data-multi]').forEach((b) => { b.hidden = true; });
+      menu.querySelector('[data-pic="camera"]').hidden = !H.camera;
       chips.replaceChildren();
       if (scope !== "none") {
         const chip = el("span", "aic-chip");
@@ -222,7 +248,7 @@ globalThis.LazyAIChat = (() => {
         const b = el("button", prefer === id ? "on" : null); b.type = "button"; b.setAttribute("role", "menuitemradio"); b.setAttribute("aria-checked", String(prefer === id));
         b.append(el("span", "aic-mi", prefer === id ? "✓" : ""), el("span", "aic-mt", label));
         if (sub) b.append(el("span", "aic-ms", sub));
-        b.addEventListener("click", () => { prefer = id; try { chrome.storage.local.set({ lnAiPrefer: id }); } catch (_) {} showModelMenu(false); drawPicker(); input.focus(); });
+        b.addEventListener("click", () => { prefer = id; H.set({ lnAiPrefer: id }); showModelMenu(false); drawPicker(); input.focus(); });
         modelMenu.append(b);
       };
       modelMenu.append(el("div", "aic-menu-label", "Which AI answers"));
@@ -248,7 +274,7 @@ globalThis.LazyAIChat = (() => {
       else if (e.key === "Escape") { e.preventDefault(); showModelMenu(false); input.focus(); }
     });
     document.addEventListener("pointerdown", (e) => { if (!modelMenu.hidden && !modelMenu.contains(e.target) && !modelBtn.contains(e.target)) showModelMenu(false); }, true);
-    const loadModels = async () => { const r = await send({ type: "AI_MODELS" }); models = r?.ok ? r.models || [] : []; drawPicker(); };
+    const loadModels = async () => { const r = await H.send({ type: "AI_MODELS" }); models = r?.ok ? r.models || [] : []; drawPicker(); };
 
     // ── drawing ──
     function drawThread() {
@@ -258,7 +284,7 @@ globalThis.LazyAIChat = (() => {
       msgsEl.replaceChildren();
       if (!t) {
         const e = el("div", "aic-empty");
-        e.append(el("div", "aic-hello", "What are we studying?"), el("div", "aic-hello-sub", "Ask anything. Press + to add the document, the page you're on, a picture of a figure, or your notes."));
+        e.append(el("div", "aic-hello", "What are we studying?"), el("div", "aic-hello-sub", H.hello || "Ask anything. Press + to add the document, the page you're on, a picture of a figure, or your notes."));
         msgsEl.append(e);
         return;
       }
@@ -297,7 +323,7 @@ globalThis.LazyAIChat = (() => {
           add.title = found.map((f) => `${f[1]} (pp. ${f[2].trim()})`).join("\n");
           add.addEventListener("click", async () => {
             add.disabled = true;
-            const r = await send({ type: "ADD_TOPICS", courseName: t.course, names: found.map((f) => f[1].trim()) });
+            const r = await H.send({ type: "ADD_TOPICS", courseName: t.course, names: found.map((f) => f[1].trim()) });
             if (!r?.ok) { add.disabled = false; add.textContent = r?.reason || "Couldn't add them"; return; }
             m.added = true; save();
             add.textContent = r.added.length ? `Added ${r.added.length} topic${r.added.length === 1 ? "" : "s"} ✓` : "They're all there already ✓";
@@ -391,6 +417,8 @@ globalThis.LazyAIChat = (() => {
     }
     const fileEl = $(".aic-file");
     fileEl.addEventListener("change", () => { addPictures(fileEl.files); fileEl.value = ""; });
+    const camEl = $(".aic-cam");
+    camEl.addEventListener("change", () => { addPictures(camEl.files); camEl.value = ""; });
     input.addEventListener("paste", (e) => {
       const files = [...(e.clipboardData?.files || [])].filter((f) => /^image\//.test(f.type));
       if (files.length) { e.preventDefault(); addPictures(files); }
@@ -402,9 +430,10 @@ globalThis.LazyAIChat = (() => {
     menu.querySelectorAll("[data-pic]").forEach((b) => b.addEventListener("click", async () => {
       showMenu(false);
       if (b.dataset.pic === "file") { fileEl.click(); return; }
+      if (b.dataset.pic === "camera") { camEl.click(); return; }
       await refresh();
       if (pics.length >= MAX_PICS) { picNote = `Up to ${MAX_PICS} pictures per message.`; refresh(); return; }
-      const r = await send({ type: "AI_PAGE_PICTURE", page: now.page });
+      const r = await H.send({ type: "AI_PAGE_PICTURE", page: now.page });
       if (!r?.ok) { picNote = r?.reason || "Couldn't take a picture of the page."; await refresh(); return; }
       const blob = await (await fetch(r.dataUrl)).blob();
       picNote = "";
@@ -446,7 +475,7 @@ globalThis.LazyAIChat = (() => {
         if (how === "raw") {
           const use = list.slice(0, MAX_RAW_PAGES);
           multiNote.textContent = "Reading the pages' own data…";
-          const r = await send({ type: "AI_PAGE_RAW", pages: use });
+          const r = await H.send({ type: "AI_PAGE_RAW", pages: use });
           if (!r?.ok) { multiNote.textContent = r?.reason || "Couldn't read the pages' own data."; return; }
           raw = { label: `Raw data · pages ${rangeText(r.pages || use)}`, text: r.text };
           picNote = [list.length > use.length ? `Raw data is for the first ${MAX_RAW_PAGES} pages only.` : "", left].filter(Boolean).join(" ");
@@ -457,7 +486,7 @@ globalThis.LazyAIChat = (() => {
           let done = 0;
           for (const n of use) {
             multiNote.textContent = `Taking page ${n} (${done + 1} of ${use.length})…`;
-            const r = await send({ type: "AI_PAGE_PICTURE", page: n });
+            const r = await H.send({ type: "AI_PAGE_PICTURE", page: n });
             if (!r?.ok) { multiNote.textContent = r?.reason || `Couldn't take a picture of page ${n}.`; break; }
             const blob = await (await fetch(r.dataUrl)).blob();
             pics.push({ url: r.dataUrl, thumb: await fitImage(blob, 160, 0.6) });
@@ -508,13 +537,13 @@ globalThis.LazyAIChat = (() => {
       t.updatedAt = Date.now();
       busy = true;
       drawThread();
-      const notes = scope === "notes" ? LazyAIAsk.notesText(now.topic) : "";
+      const notes = scope === "notes" ? H.notesText(now.topic) : "";
       let r;
       if (job === "ask") {
-        r = await send({ type: "AI_CHAT", prefer, question, scope, page: now.page, text: notes, history, images: sending.map((p) => p.url), pages: scope === "range" ? rangeList : undefined, raw: raw?.text, title: [t.course, t.topic].filter(Boolean).join(" › ") });
+        r = await H.send({ type: "AI_CHAT", prefer, question, scope, page: now.page, text: notes, history, images: sending.map((p) => p.url), pages: scope === "range" ? rangeList : undefined, raw: raw?.text, title: [t.course, t.topic].filter(Boolean).join(" › ") });
       } else {
         const task = job === "topics" ? "topicsDoc" : scope === "notes" ? job : `${job}Doc`;
-        r = await send({ type: "AI_RUN", task, text: notes || undefined, scope: scope === "page" ? "page" : scope === "range" ? "range" : "all", pages: scope === "range" ? rangeList : undefined, page: now.page });
+        r = await H.send({ type: "AI_RUN", task, text: notes || undefined, scope: scope === "page" ? "page" : scope === "range" ? "range" : "all", pages: scope === "range" ? rangeList : undefined, page: now.page });
       }
       delete reply.pending;
       if (r?.ok) { reply.text = r.note ? `${r.text}\n\n(${r.note})` : r.text; reply.offline = !!r.offline; reply.model = r.usedModel || ""; reply.service = r.usedService || ""; reply.wanted = r.wanted || ""; reply.wantedWhy = r.wantedWhy || ""; }
@@ -552,9 +581,9 @@ globalThis.LazyAIChat = (() => {
     $(".aic-drawer-close").addEventListener("click", () => showList(false));
     scrim.addEventListener("click", () => showList(false));
     drawer.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); showList(false); input.focus(); } });
-    $(".aic-group").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { group = b.dataset.g; try { chrome.storage.local.set({ lnAiGroup: group }); } catch (_) {} drawList(); }));
+    $(".aic-group").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { group = b.dataset.g; H.set({ lnAiGroup: group }); drawList(); }));
 
-    chrome.storage.local.get([KEY, "lnAiGroup", "lnAiAskScope", "lnAiShowModel", "lnAiPicker", "lnAiPrefer", "lnAiFigHint"], (r) => {
+    H.get([KEY, "lnAiGroup", "lnAiAskScope", "lnAiShowModel", "lnAiPicker", "lnAiPrefer", "lnAiFigHint"]).then((r) => {
       figHint = r?.lnAiFigHint !== false;
       threads = r?.[KEY] || {};
       showModel = r?.lnAiShowModel !== false;
@@ -564,7 +593,7 @@ globalThis.LazyAIChat = (() => {
       group = r?.lnAiGroup || "course";
       // Every visit starts plain: nothing attached until you press +.
       // Open the newest thread about what you're studying now, if any.
-      LazyAIAsk.sources().then((s) => {
+      H.sources().then((s) => {
         now = s;
         const mine = Object.values(threads).filter((t) => t.course === s.course && t.topic === s.topicName).sort((a, b) => b.updatedAt - a.updatedAt)[0];
         openId = mine?.id || null;
@@ -572,7 +601,7 @@ globalThis.LazyAIChat = (() => {
         refresh();
       });
     });
-    chrome.storage.onChanged.addListener((c, area) => {
+    H.onChanged?.((c, area) => {
       if (area === "session" && c.lnDocPages) refresh();
       if (area === "local" && (c.lnAiPicker || c.lnSyncKey || c.lnAiProvider)) { if (c.lnAiPicker) picker = c.lnAiPicker.newValue !== false; loadModels(); }
       if (area === "local" && c.lnAiFigHint) { figHint = c.lnAiFigHint.newValue !== false; refresh(); }

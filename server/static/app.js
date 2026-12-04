@@ -6,7 +6,7 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const view = $("view"), title = $("title"), crumb = $("crumb"), status = $("status");
-  const backBtn = $("back"), menuBtn = $("menu-btn"), menu = $("menu");
+  const backBtn = $("back"), menuBtn = $("menu-btn"), menu = $("menu"), aiBtn = $("ai-btn");
   const searchWrap = $("search-wrap"), search = $("search");
 
   const store = {
@@ -250,6 +250,8 @@
       `Explain this in plain words a first-year student would follow, in at most 4 short lines. Do not add facts beyond what is here.\n\n---\n${t}` },
     define: { label: "Define", maxTokens: 400, prompt: (t, course) =>
       `Define this term as it is used in ${course || "a university course"}, in one or two plain sentences a student can revise from. Return the definition only, without repeating the term.\n\n---\n${t}` },
+    mnemonic: { label: "Mnemonics", maxTokens: 1200, prompt: (t) =>
+      `Make memory aids (mnemonics) a student can use to remember these notes for an exam. For each list or group of related points: give an acronym or a short, catchy sentence built from the first letters, then show which letter stands for what. For single facts or definitions: give a vivid one-line image, rhyme or link. Keep it fun and short, at most 5 mnemonics, plain text, no headings.\n\n---\n${t}` },
     ask: { label: "", maxTokens: 1200, prompt: (t, q) =>
       `Answer this question about the passage below, for a student revising. Use the passage where it helps and add what you know freely, like a helpful classmate. Keep it under 6 lines.\n\nQuestion: ${q}\n\n--- passage ---\n${t}` }
   };
@@ -463,7 +465,7 @@
         <input class="ai-q" type="text" enterkeyhint="send" placeholder="Ask about this topic…" aria-label="Ask the AI about this topic">
         <button class="ai-go" type="submit">Ask</button></form>
       <div class="ai-row"><button type="button" class="ai-job" data-job="summarise">Summarise</button>
-        <button type="button" class="ai-job" data-job="quiz">Quiz me</button><span class="ai-why"></span></div>
+        <button type="button" class="ai-job" data-job="quiz">Quiz me</button><a class="ai-chat-link" href="#/ai">Chat ›</a><span class="ai-why"></span></div>
       <div class="ai-answers"></div>`;
     const q = box.querySelector(".ai-q"), answers = box.querySelector(".ai-answers"), why = box.querySelector(".ai-why");
     const controls = box.querySelectorAll("button, input");
@@ -500,12 +502,109 @@
     return box;
   }
 
+  // ── The AI chat (the extension's own chat, shared/ai-chat.js) ──
+  // Same chat as the extension's AI view: threads, + › My notes / Picture /
+  // Take a photo, quick jobs, which AI answers. Here it lives on the phone:
+  // chats in localStorage, questions through the server's /api/ai. The topic
+  // it can read is the last one you opened (ln-ai-ctx).
+  const AI_CTX = "ln-ai-ctx";
+  const aiCtx = () => { try { return JSON.parse(store.get(AI_CTX) || "null"); } catch (_) { return null; } };
+  // Your notes as the AI reads them: same as the extension (shared/ai-ask.js notesText).
+  function notesForAi(topic) {
+    return topicNotes(topic || {}).filter((n) => n.category !== "figure").map((n) => {
+      const pad = "  ".repeat(Math.max(0, Math.min(3, n.indent || 0)));
+      const text = String(n.text || "").replace(/<[^>]+>/g, "").trim();
+      const extra = n.annotation ? ` (my note: ${String(n.annotation).trim()})` : "";
+      return text ? pad + text.split("\n").join(`\n${pad}`) + extra : "";
+    }).filter(Boolean).join("\n");
+  }
+  async function aiPost(body) {
+    if (navigator.onLine === false) return { offline: true };
+    try {
+      const r = await fetch("/api/ai", { method: "POST", cache: "no-store",
+        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j.ok) return { ok: true, text: j.text, usedModel: j.model || "", usedService: j.provider || "", wanted: j.wanted || "", wantedWhy: j.wanted_why || "" };
+      if (r.status >= 502 && r.status <= 504 && !j.reason) return { offline: true };   // server waking up / unreachable
+      return { ok: false, reason: j.reason || "The AI isn't available right now. Try again later." };
+    } catch (_) { return { offline: true }; }
+  }
+  // No internet: the offline helpers (the extension's, background/bg_ai_offline.js) search your own notes.
+  async function offlineAnswer(task, text, extra, why) {
+    try {
+      const { offlineJob } = await import("/shared/ai-offline.js");
+      const o = offlineJob(task, text, extra, "");
+      return o.ok ? { ...o, offline: true, note: why } : { ...o, offline: true };
+    } catch (_) { return { ok: false, reason: "You're offline. The AI needs the internet." }; }
+  }
+  const PIC = /^data:image\/(png|jpeg|webp|gif);base64,/;
+  const phoneAiHost = {
+    docs: false, camera: true,
+    hello: "Ask anything. Press + to add your notes on a topic, a picture, or a photo of a figure.",
+    get: async (keys) => {
+      const out = {};
+      [].concat(keys).forEach((k) => { const v = store.get(`ln-ai:${k}`); if (v != null) { try { out[k] = JSON.parse(v); } catch (_) {} } });
+      return out;
+    },
+    set: (obj) => { Object.entries(obj).forEach(([k, v]) => store.set(`ln-ai:${k}`, JSON.stringify(v))); },
+    sources: async () => {
+      const c = aiCtx();
+      const topic = c ? courses()[c.course]?.topics?.[c.topic] : null;
+      return topic ? { course: c.course, topicName: c.topic, topic, doc: null, page: 1 } : { course: "", topicName: "", topic: null, doc: null, page: 1 };
+    },
+    notesText: notesForAi,
+    async send(m) {
+      if (m.type === "AI_MODELS") {
+        try {
+          const r = await fetch("/api/ai/models", { headers: { Authorization: `Bearer ${key}` }, cache: "no-store" });
+          const j = await r.json().catch(() => ({}));
+          return { ok: true, models: r.ok && Array.isArray(j.models) ? j.models : [] };
+        } catch (_) { return { ok: true, models: [] }; }
+      }
+      if (m.type === "AI_CHAT") {
+        const question = String(m.question || "").trim();
+        if (!question) return { ok: false, reason: "Type a question first." };
+        const plain = m.scope !== "notes", ctx = plain ? "" : String(m.text || "").trim();
+        if (!plain && !ctx) return { ok: false, reason: "That topic has no notes yet." };
+        const images = (Array.isArray(m.images) ? m.images : []).filter((u) => PIC.test(String(u))).slice(0, 8);
+        const asked = LnChatPrompt.build({ question, ctx, plain, title: m.title || "", history: m.history, images: images.length });
+        const r = await aiPost({ system: asked.system, prompt: asked.prompt, max_tokens: asked.maxTokens, prefer: m.prefer || undefined, images: images.length ? images : undefined });
+        if (!r.offline) return r;
+        if (images.length) return { ok: false, reason: "You're offline, and only the AI can read a picture. Try again when you're online." };
+        if (plain) return { ok: false, reason: "You're offline: the AI needs the internet. Press + › My notes to search your notes offline instead." };
+        return offlineAnswer("ask", ctx, question, "You're offline, so this is the offline helper (no AI).");
+      }
+      if (m.type === "AI_RUN") {
+        const job = AI_JOBS[m.task], text = String(m.text || "").trim();
+        if (!job) return { ok: false, reason: "That one only works in the extension, with a document open." };
+        if (!text) return { ok: false, reason: "That topic has no notes yet." };
+        const r = await aiPost({ system: AI_SYSTEM, prompt: job.prompt(text, m.extra), max_tokens: job.maxTokens });
+        return r.offline ? offlineAnswer(m.task, text, m.extra, "You're offline, so this is the offline helper (no AI).") : r;
+      }
+      return { ok: false, reason: "That only works in the extension's reader on your computer." };
+    }
+  };
+  function aiScreen() {
+    const c = aiCtx();
+    const has = c && courses()[c.course]?.topics?.[c.topic];
+    setBar("Ask AI", has ? `${c.course} › ${c.topic}` : "", has ? `#/course/${enc(c.course)}/topic/${enc(c.topic)}` : "#/");
+    searchWrap.hidden = true;
+    document.body.classList.add("ai-mode");
+    if (view.querySelector(".ln-ai-chat")) return;   // already open: keep what's typed and any answer on its way
+    view.replaceChildren();
+    const box = document.createElement("div");
+    view.append(box);
+    if (!globalThis.LazyAIChat || !globalThis.LnChatPrompt) { view.innerHTML = `<div class="empty">The AI chat didn't load. Check your internet and reload.</div>`; return; }
+    LazyAIChat.mount(box, { host: phoneAiHost });
+  }
+
   function topicScreen(courseName, topicName) {
     const t = courses()[courseName]?.topics?.[topicName];
     setBar(topicName, courseName, `#/course/${enc(courseName)}`);
     searchWrap.hidden = true;
     if (!t) { view.innerHTML = `<div class="empty">This topic isn't in the last sync.</div>`; return; }
     const notes = topicNotes(t);
+    store.set(AI_CTX, JSON.stringify({ course: courseName, topic: topicName }));
     view.innerHTML = notes.length
       ? `<div class="notes">${(mixedSources = new Set(notes.filter((n) => n.kind !== "typed").map((n) => n.sourceTitle || n.sourceUrl || "")).size > 1, "")}${notes.map((n, i) => noteHtml(n, notes[i + 1], notes[i - 1])).join("")}</div>`
       : `<div class="empty">No notes in this topic yet.</div>`;
@@ -545,6 +644,9 @@
   function route() {
     menu.hidden = true;
     selCtx = null; askBtn.hidden = true; sheet.hidden = true;
+    const hashParts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
+    if (hashParts[0] !== "ai") document.body.classList.remove("ai-mode");
+    aiBtn.hidden = !key || hashParts[0] === "ai" || /^\/s\//.test(location.pathname);
     const shared = location.pathname.match(/^\/s\/([\w-]+)/);
     if (shared) { sharedScreen(shared[1]); return; }
     // /login when logged out, /app when logged in (the address follows, so
@@ -553,6 +655,7 @@
     if (location.pathname !== want) history.replaceState(null, "", want + (key ? location.hash : ""));
     if (!key) { keyScreen(); return; }
     const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(dec);
+    if (parts[0] === "ai") { aiScreen(); return; }
     if (parts[0] === "course" && parts[2] === "topic") topicScreen(parts[1], parts[3]);
     else if (parts[0] === "course") topicsScreen(parts[1]);
     else if (search.value.trim()) { coursesScreenBar(); searchScreen(search.value.trim()); }
@@ -564,6 +667,7 @@
   search.addEventListener("input", () => { if (!location.hash || location.hash === "#/") route(); else location.hash = "#/"; });
   window.addEventListener("hashchange", route);
   menuBtn.addEventListener("click", (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; });
+  aiBtn.addEventListener("click", () => { location.hash = "#/ai"; });
   document.addEventListener("click", (e) => { if (!menu.contains(e.target)) menu.hidden = true; });
   $("refresh").addEventListener("click", () => { menu.hidden = true; load(); });
   $("forget").addEventListener("click", () => {

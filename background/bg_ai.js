@@ -24,6 +24,7 @@
 //   AI_SAVE_NOTE {courseName, topicName, text, category} → { ok, id?, reason? }
 
 import '../shared/ai-providers.js';
+import '../shared/ai-chat-prompt.js';   // LnChatPrompt: the chat's wording, shared with the phone app
 import { insertHighlight } from './bg_storage.js';
 import { validateHighlight } from './bg_validators.js';
 import { notifySidePanel } from './bg_sidepanel.js';
@@ -391,7 +392,6 @@ export async function handleAiRun(message) {
 // AI_CHAT { question, scope: "doc"|"page"|"range"|"notes"|"none", page?, pages? (range), text? (notes), raw? (the pages' own data), images? (data URLs),
 //           history: [{ role: "user"|"ai", text }], title? }
 //   → { ok, text, offline?, note? } | { ok: false, reason }
-const CHAT_SYSTEM = "You are a friendly, natural study buddy inside a student's note-taking app. Talk like a helpful classmate who knows the subject well: reply to greetings and small talk normally, keep answers short and clear, and use plain text (short dashed or numbered lists are fine; no markdown headings or tables). Write maths so it reads well as plain text, never LaTeX or $ signs: v1/R, i = 3·i1, x², R_eq, ⇒, Ω. When a picture helps (a circuit, a graph, a cycle, a structure), draw it as a small clean SVG in a ```svg code block (viewBox about 320 wide, black lines stroke-width 2, labels with <text> font-size 14, standard symbols: zigzag resistors, circled sources with arrows, ground symbol), then explain it in words. Never draw with text characters. Use the student's material when it's relevant, and freely add what you know to explain, give examples or fill gaps. Only point out a difference when your knowledge disagrees with their notes. FIGURES: you can only see a figure, circuit, graph or table if a picture of it is attached or its values are written in the text. If the question points at one you can't see (\"Fig. 4.40\", \"the circuit shown\", \"this graph\") say so in your FIRST sentence, say what you'd need (add a picture with + › Picture or Page as picture, or type the components, values and connections), and do NOT invent its components, values, node names or layout, and do not give a generic template as if it were the answer. If a picture IS attached: first write one short line, \"I read:\", listing what you can see (every component and value, the direction of each source arrow, the node or reference marks); say plainly which part is blurry or unreadable instead of guessing; then solve using only what you read, and check the result (units, KCL at a node) before answering. Several figures on one page: answer only the one the student names. Do NOT redraw a figure the student sent (they already have it): give the numbers first, and draw an SVG only for something new, such as a redrawn circuit they asked for or a node-voltage setup, after the answer.";
 
 export async function handleAiChat(m) {
   const question = String(m?.question || "").trim();
@@ -426,17 +426,8 @@ export async function handleAiChat(m) {
   }
   if (!cfg.on) return { ok: false, reason: "The AI is switched off. Turn it on in Settings › AI." };
 
-  const history = (Array.isArray(m.history) ? m.history : []).slice(-8)
-    .map((x) => `${x.role === "user" ? "Student" : "You"}: ${String(x.text || "").slice(0, 2000)}`).join("\n\n");
-  const prompt = (plain ? (m.title ? `(The student is studying ${m.title}.)\n\n` : "")
-    : `For reference, what the student is studying${m.title ? ` (${m.title})` : ""}:\n--- material ---\n${ctx}\n--- end of material ---\n\n`) +
-    (history ? `The conversation so far:\n${history}\n\n` : "") +
-    (images.length ? `${images.length === 1 ? "A picture is" : `${images.length} pictures are`} attached to this message (a figure from the student's book or notes). Read ${images.length === 1 ? "it" : "them"} carefully.\n\n` : "") +
-    (raw ? `The student also sent the raw data of the page${/\nPAGE \d+[^\n]*\n[\s\S]*\nPAGE \d+/.test(`\n${raw}`) ? "s" : ""}: the PDF's own instructions turned into text: every piece of writing with its position, and every line and shape drawn (coordinates in points from the top-left corner). ` +
-      `For a circuit drawn as vectors this IS the figure: labels sit next to the part they name (nearest line or zigzag), wires are the lines, a round curve box with a + and − beside it is a source. ` +
-      `Work out the connections from the coordinates, say what you made of them ("I read:"), and trust its numbers and labels over a blurry picture. If it says the figure is a pasted picture, it holds nothing of it.\n--- raw page data ---\n${raw}\n--- end of raw page data ---\n\n` : "") +
-    `Student: ${question}\n\nReply to the student's last message naturally. Their material is there to help when it's relevant; you don't have to stick to it.`;
-  const out = await ask(cfg, { system: CHAT_SYSTEM, prompt, maxTokens: images.length || raw ? 2500 : 1500, images });
+  const asked = LnChatPrompt.build({ question, ctx, plain, title: m.title || "", history: m.history, images: images.length, raw });
+  const out = await ask(cfg, { system: asked.system, prompt: asked.prompt, maxTokens: asked.maxTokens, images });
   if (!out.ok && !images.length && offlineOn && /\[(UNREACHABLE|OFFLINE|TIMEOUT|SERVER_WAKING)/.test(out.reason || "")) {
     return offline(task, ctx, question, note, "Couldn't reach the AI, so this is the offline helper (no AI).");
   }

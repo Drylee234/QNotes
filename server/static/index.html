@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
 <meta name="theme-color" content="#4f46e5" />
 <title>Q-notes</title>
 <link rel="manifest" href="/manifest.webmanifest" />
@@ -13,6 +13,7 @@
 <meta name="apple-mobile-web-app-title" content="Q-notes" />
 <link rel="stylesheet" href="/static/style.css" />
 <link rel="stylesheet" href="/static/bg.css" />
+<link rel="stylesheet" href="/shared/ai-chat.css" />
 </head>
 <body>
 <header class="bar">
@@ -21,6 +22,7 @@
     <div id="crumb" class="crumb"></div>
     <h1 id="title">Q-notes</h1>
   </div>
+  <button id="ai-btn" class="icon-btn ai-btn" type="button" aria-label="Ask AI" title="Ask AI" hidden>✨</button>
   <button id="menu-btn" class="icon-btn" type="button" aria-label="Menu" hidden>⋯</button>
   <div id="menu" class="menu" hidden>
     <button type="button" id="refresh">Refresh now</button>
@@ -36,6 +38,9 @@
 
 <footer id="status" class="status"></footer>
 
+<script src="/shared/ai-format.js"></script>
+<script src="/shared/ai-chat-prompt.js"></script>
+<script src="/shared/ai-chat.js"></script>
 <script src="/static/app.js"></script>
 <script src="/static/bg.js"></script>
 <script>if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));</script>

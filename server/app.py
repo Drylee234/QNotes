@@ -1473,6 +1473,28 @@ def app_js():
     return _named("app.js", "text/javascript")
 
 
+# The AI chat is one set of files for the extension and the phone app: the
+# phone loads them from the extension's own folders, so both stay the same.
+ROOT = os.path.dirname(HERE)
+SHARED_FILES = {
+    "ai-chat.js": ("shared/ai-chat.js", "text/javascript"),
+    "ai-chat.css": ("shared/ai-chat.css", "text/css"),
+    "ai-format.js": ("shared/ai-format.js", "text/javascript"),
+    "ai-chat-prompt.js": ("shared/ai-chat-prompt.js", "text/javascript"),
+    "ai-offline.js": ("background/bg_ai_offline.js", "text/javascript"),   # offline helpers (an ES module)
+}
+
+
+@app.get("/shared/<name>")
+def shared_file(name):
+    if name not in SHARED_FILES:
+        return jsonify(ok=False, reason="not found"), 404
+    path, mimetype = SHARED_FILES[name]
+    r = send_from_directory(ROOT, path, mimetype=mimetype)
+    r.headers["Cache-Control"] = "no-cache"
+    return r
+
+
 @app.get("/static/<path:name>")
 def static_file(name):
     return send_from_directory(os.path.join(HERE, "static"), name)

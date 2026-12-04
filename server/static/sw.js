@@ -1,8 +1,9 @@
 // Q-notes phone site — makes it installable and keeps the app shell
 // available offline. Notes themselves always come from the network (/api/*),
 // and the page keeps its own last copy.
-const CACHE = "lazy-notes-shell-v4";
-const SHELL = ["/app", "/static/style.css", "/static/app.js", "/static/bg.js", "/static/bg.css", "/manifest.webmanifest", "/static/icon-192.png"];
+const CACHE = "lazy-notes-shell-v5";
+const SHELL = ["/app", "/static/style.css", "/static/app.js", "/static/bg.js", "/static/bg.css", "/manifest.webmanifest", "/static/icon-192.png",
+  "/shared/ai-chat.js", "/shared/ai-chat.css", "/shared/ai-format.js", "/shared/ai-chat-prompt.js", "/shared/ai-offline.js"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && !k.startsWith("ln-docs")).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
