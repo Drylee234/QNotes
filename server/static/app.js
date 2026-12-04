@@ -746,7 +746,8 @@
     const hashParts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
     if (hashParts[0] !== "ai") document.body.classList.remove("ai-mode");
     if (hashParts[0] !== "read" && readerId) closeReader();
-    aiBtn.hidden = !key || hashParts[0] === "ai" || /^\/s\//.test(location.pathname);
+    aiBtn.hidden = !key || hashParts[0] === "ai" || hashParts[0] === "read" || /^\/s\//.test(location.pathname);
+    document.body.classList.toggle("has-fab", !aiBtn.hidden);
     const shared = location.pathname.match(/^\/s\/([\w-]+)/);
     if (shared) { sharedScreen(shared[1]); return; }
     // /login when logged out, /app when logged in (the address follows, so
@@ -769,6 +770,10 @@
   window.addEventListener("hashchange", route);
   menuBtn.addEventListener("click", (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; });
   aiBtn.addEventListener("click", () => { location.hash = "#/ai"; });
+  // While typing, the keyboard pushes the page up: keep the button out of the way.
+  const typingIn = (t) => t && t.matches && t.matches("input:not([type=checkbox]):not([type=range]):not([type=color]):not([type=file]), textarea, [contenteditable]");
+  document.addEventListener("focusin", (e) => { if (typingIn(e.target)) document.body.classList.add("typing"); });
+  document.addEventListener("focusout", () => document.body.classList.remove("typing"));
   document.addEventListener("click", (e) => { if (!menu.contains(e.target)) menu.hidden = true; });
   $("refresh").addEventListener("click", () => { menu.hidden = true; load(); });
   $("forget").addEventListener("click", () => {

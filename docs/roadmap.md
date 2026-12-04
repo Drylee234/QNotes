@@ -183,6 +183,13 @@ Today a topic reads like a pile of highlights. The parts that already feel like 
 - ✅ (2026-12-04) **No yellow highlight marker on the phone** (owner: "I thought we already cleaned up the look"). The extension's Study page lost it on 2026-11-29 (reading look); the phone's stylesheet still had it. Same rule now (`:root:not(.ln-old-look) .hl`).
   **Why:** highlights and typed lines should read as one note on every device.
 
+- ✅ (2026-12-04) **Phone: "✨ Ask AI" moved to the bottom right** (owner: "let it be somewhere near the bottom… on mobile we use the bottom edge more"). Was a ✨ in the top bar, out of the thumb's reach. Now a pill button bottom-right on Home, course and topic pages; hidden in the chat, in the PDF reader (its AI is already at the bottom) and while typing (the keyboard would push it over the box). The page gets room at the bottom so it never covers the last line.
+  **Why:** most people hold the phone in one hand; the bottom of the screen is where the thumb reaches (Hoober's thumb-zone research), the top corners are the hardest.
+- 💡 **Do we still need cards everywhere?** (owner, 2026-12-04). Mockups sent (Images 1–5: card now / no card / flat with thin lines / flat on a busy picture / card on a busy picture). **Claude's suggestion, waiting for the owner's pick:** "Auto": flat (no outer card, no boxes inside it, thin lines between rows) on plain colours and gradients; the frosted card only on pictures, where the text needs it. Keep the Background › Look switch to force either way.
+  **Why:** UI guidance: cards suit mixed content; a list of similar items (courses, documents) scans better as a flat list with dividers, and a box inside a box is visual noise. On a busy photo, though, text without a backing fails the contrast rule.
+- 💡 **Logo at small sizes** (owner asked for tips, 2026-12-04). Today's mark (3 lines + highlighter on indigo) is simple and works in light and dark, but at 16px the three thin lines blur together, and nothing in it says "Q". Mockups: Image 7 (same mark with 2 lines) and Image 8 (a Q whose tail is the highlighter). Not changed: waiting for the owner.
+  **Why:** tips: an icon must read at ~60px and below (one idea, 1–2 elements, 2–3 colours, no words), be tested at real sizes on light and dark, and respect Android's maskable/adaptive crop; an app icon isn't the same as a full logo.
+
 ## 4. Reader improvements
 - ✅ PDF snap-to-word, Home/End, full screen, floating panel.
 - 💡 "Fit to width" leaves room for the floating panel. *(Claude's idea, from its own PDF test run; not the owner's.)*

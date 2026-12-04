@@ -285,3 +285,4 @@ seen → cause → what changed (commit) or what's still open.
 - Owner picked a white background on the phone (phone in dark mode): the card stayed black and "Last synced" stayed white on white. Whose: ours (the colours followed dark mode, not the background). Fixed: text and card follow the background (roadmap §3), card switchable.
 - Owner still saw the yellow highlight marker on the phone after the extension's 2026-11-29 cleanup. Whose: ours (the phone's stylesheet wasn't updated). Fixed.
 - Owner wants the strongest AI first ("let me enjoy while I can"): Claude added, Gemini + Claude first. Claude costs credits, so it's capped per day (`ANTHROPIC_DAILY`).
+- Owner: the AI shortcut should be at the bottom on the phone ("we use the bottom edge more"); moved. Asked "do we still need to card everything": mockups sent, waiting. Asked for logo tips: mockups sent, nothing changed.

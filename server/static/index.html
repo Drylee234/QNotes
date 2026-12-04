@@ -22,7 +22,6 @@
     <div id="crumb" class="crumb"></div>
     <h1 id="title">Q-notes</h1>
   </div>
-  <button id="ai-btn" class="icon-btn ai-btn" type="button" aria-label="Ask AI" title="Ask AI" hidden>✨</button>
   <button id="menu-btn" class="icon-btn" type="button" aria-label="Menu" hidden>⋯</button>
   <div id="menu" class="menu" hidden>
     <button type="button" id="refresh">Refresh now</button>
@@ -37,6 +36,9 @@
 <main id="view"></main>
 
 <footer id="status" class="status"></footer>
+
+<!-- Ask AI sits at the bottom, where the thumb reaches (not in the top bar). -->
+<button id="ai-btn" class="ai-fab" type="button" aria-label="Ask AI" hidden><span aria-hidden="true">✨</span> Ask AI</button>
 
 <script src="/shared/ai-format.js"></script>
 <script src="/shared/ai-chat-prompt.js"></script>
