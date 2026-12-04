@@ -395,10 +395,12 @@ body.snipping .textLayer { pointer-events: none; user-select: none; }
 /* ── Pages not drawn yet: a soft placeholder with the page number, never a blank hole ── */
 .page:not(.drawn)::after { content: attr(data-page); position: absolute; inset: 0; display: grid; place-items: center;
   color: #b9bcc6; font: 600 13px/1 system-ui, sans-serif;
-  background: linear-gradient(100deg, #fff 30%, #f3f4f7 50%, #fff 70%) 0 0 / 300% 100%; animation: ld-shimmer 1.6s linear infinite; }
+  background: linear-gradient(100deg, #fff 30%, #f3f4f7 50%, #fff 70%) 0 0 / 300% 100%; }
+/* Only pages near the screen shimmer: an animation on every page of a big book costs every frame. */
+.page.near:not(.drawn)::after { animation: ld-shimmer 1.6s linear infinite; }
 .page:not(.drawn):has(canvas)::after { content: none; }   /* zooming: the old picture shows until the new one is ready */
 @keyframes ld-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
-@media (prefers-reduced-motion: reduce) { .page:not(.drawn)::after { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .page.near:not(.drawn)::after { animation: none; } }
 
 /* ── Where a chapter starts: its name in the gap above the page (shared/pdf-chapters.js) ── */
 .page.chapter-start { margin-top: 30px; }

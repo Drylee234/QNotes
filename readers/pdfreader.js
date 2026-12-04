@@ -31,11 +31,8 @@ const MAX_SCALE = 5 * CSS_UNITS;
 // Chrome's zoom steps (+ / − buttons, Ctrl +/−, one mouse-wheel notch with Ctrl).
 const ZOOM_STEPS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5].map((z) => z * CSS_UNITS);
 const pct = (s) => Math.round((s / CSS_UNITS) * 100);
-function zoomStep(dir) {
-  // Next step up/down from where you are (a fit-width 137% goes to 150% / 125%).
-  if (dir > 0) return ZOOM_STEPS.find((z) => z > scale * 1.01) ?? MAX_SCALE;
-  return [...ZOOM_STEPS].reverse().find((z) => z < scale / 1.01) ?? MIN_SCALE;
-}
+// Next step up/down from where you are (a fit-width 137% goes to 150% / 125%).
+const zoomStep = (dir) => stepFrom(scale, dir);
 const PAGE_GAP  = 16;
 
 // ---------------------------------------------------------------------------
@@ -68,6 +65,7 @@ let pages      = [];        // [{ num, el, page, baseViewport, rendered, renderT
 let chapters   = [];
 const live = () => pages.filter(Boolean);
 let scale      = 1;
+let gesture    = null;   // a Ctrl+wheel / pinch zoom in progress (see zoomGesture)
 let rotation   = 0;   // 0 / 90 / 180 / 270, turned with ↻ or R
 // "width" / "page": follow the window (and the outline panel) when it
 // resizes; null after a manual zoom. Remembered between documents.
@@ -671,9 +669,13 @@ function clampScale(s) {
 // 100% in points) and one for all (--s on #viewer: the zoom), so a zoom step is
 // one style change, and the text layer (sized by --scale-factor) follows live.
 function layoutPages() {
+  pages.forEach(sizePage);
+  applyZoom();
+}
+// A zoom only changes the one number on #viewer (the page sizes stay).
+function applyZoom() {
   viewerEl.style.setProperty("--s", String(scale));
   viewerEl.style.setProperty("--scale-factor", String(scale));
-  pages.forEach(sizePage);
   updateZoomUi();
 }
 function sizePage(p) {
@@ -702,6 +704,7 @@ function onIntersect(entries) {
     const p = pages[Number(entry.target.dataset.page) - 1];
     if (!p) return;
     p.near = entry.isIntersecting;
+    p.el.classList.toggle("near", p.near);   // only these shimmer while waiting (hundreds of animations = lag)
     if (p.near) want(p); else wanted.delete(p);
   });
 }
@@ -711,6 +714,7 @@ function want(p) {
   pumpDraw();
 }
 function pumpDraw() {
+  if (gesture) return;   // mid-zoom: nothing is drawn until you stop
   while (drawing < 2 && wanted.size) {
     const mid = scrollY + window.innerHeight / 2;
     let best = null, bestD = Infinity;
@@ -819,6 +823,7 @@ function rotatePages(step = 90) {
   // Everything is drawn again (the text layer too: it's laid out per rotation).
   drawn.forEach((p) => { p.renderTask?.cancel(); p.el.querySelectorAll(".textLayer").forEach((l) => textLayers.delete(l)); p.el.replaceChildren(); p.el.classList.remove("drawn"); p.rendered = false; p.textReady = false; p.textRot = null; });
   drawn.clear();
+  pages.forEach(sizePage);
   const keep = fitMode ? null : scale;
   const old = scale;
   scale = 0;   // force a full re-render even if the zoom stays the same
@@ -858,7 +863,7 @@ function setScale(newScale, { fit = null, at = null, spot = null } = {}) {
   scale = newScale;
   wanted.clear();
   drawn.forEach((p) => { p.renderTask?.cancel(); p.renderTask = null; p.rendered = false; });
-  layoutPages();
+  applyZoom();
   keepSpot(spot);
 
   clearTimeout(sharpTimer);
@@ -1556,35 +1561,49 @@ document.addEventListener("keydown", (e) => {
 });
 
 // Ctrl+wheel zooms the pages only, not the toolbar (Chrome's own page zoom would).
-// A trackpad pinch (Chrome sends small Ctrl+wheel steps) zooms smoothly around
-// the fingers, live; a mouse-wheel notch goes to the next zoom step, around the
-// pointer, like Chrome's PDF viewer. Changes are put together once per frame.
-{
-  // The spot under the pointer is taken once per gesture (pointer still, events
-  // coming), so rounding to whole pixels can't make it creep step after step.
-  let pending = null, raf = 0, held = null;
-  addEventListener("wheel", (e) => {
-    if (!e.ctrlKey && !e.metaKey) return;
-    e.preventDefault();               // no Chrome page zoom
-    if (!pdfDoc) return;
-    // A mouse notch: lines/pages, or a whole number of 20+ px. A pinch: small or fractional.
-    const notch = e.deltaMode !== 0 || (Math.abs(e.deltaY) >= 20 && Number.isInteger(e.deltaY));
-    const from = pending?.scale ?? scale;
-    const to = notch ? (e.deltaY < 0 ? stepFrom(from, 1) : stepFrom(from, -1)) : from * Math.exp(-e.deltaY * 0.01);
-    pending = { scale: clampScale(to), x: e.clientX, y: e.clientY };
-    if (!raf) raf = requestAnimationFrame(() => {
-      raf = 0;
-      const z = pending; pending = null;
-      const now = performance.now();
-      if (!held || held.x !== z.x || held.y !== z.y || now - held.t > 400) held = { ...spotAt(z.x, z.y) };
-      held.t = now;
-      setScale(z.scale, { spot: held });
-    });
-  }, { passive: false });
-  function stepFrom(s, dir) {
-    if (dir > 0) return ZOOM_STEPS.find((z) => z > s * 1.01) ?? MAX_SCALE;
-    return [...ZOOM_STEPS].reverse().find((z) => z < s / 1.01) ?? MIN_SCALE;
+// A trackpad pinch (Chrome sends small Ctrl+wheel steps) zooms smoothly; a
+// mouse-wheel notch goes to the next zoom step, like Chrome's PDF viewer.
+// While the events keep coming, the pages are only stretched as one picture
+// around the pointer (cheap: no layout, nothing drawn, so no lag even on a
+// 400-page book); ~0.15 s after the last one the real zoom is set, anchored on
+// the same spot of the same page, so nothing jumps, and the pages sharpen.
+function zoomGesture(target, x, y) {
+  if (!gesture) {
+    const r = viewerEl.getBoundingClientRect();
+    gesture = { from: scale, to: scale, spot: spotAt(x, y), timer: 0 };
+    wanted.clear();
+    drawn.forEach((p) => { p.renderTask?.cancel(); p.renderTask = null; p.rendered = false; });
+    viewerEl.style.transformOrigin = `${x - r.left}px ${y - r.top}px`;
+    viewerEl.style.willChange = "transform";
   }
+  gesture.to = clampScale(target);
+  viewerEl.style.transform = `scale(${gesture.to / gesture.from})`;
+  zoomLabel.value = `${pct(gesture.to)}%`;
+  clearTimeout(gesture.timer);
+  gesture.timer = setTimeout(endGesture, 150);
+}
+function endGesture() {
+  const g = gesture;
+  gesture = null;
+  viewerEl.style.transform = "";
+  viewerEl.style.transformOrigin = "";
+  viewerEl.style.willChange = "";
+  if (Math.abs(g.to - scale) < 0.0005) { kickVisible(); updateZoomUi(); return; }
+  setScale(g.to, { spot: g.spot });
+}
+addEventListener("wheel", (e) => {
+  if (!e.ctrlKey && !e.metaKey) return;
+  e.preventDefault();               // no Chrome page zoom
+  if (!pdfDoc) return;
+  // A mouse notch: lines/pages, or a whole number of 20+ px. A pinch: small or fractional.
+  const notch = e.deltaMode !== 0 || (Math.abs(e.deltaY) >= 20 && Number.isInteger(e.deltaY));
+  const from = gesture?.to ?? scale;
+  const to = notch ? stepFrom(from, e.deltaY < 0 ? 1 : -1) : from * Math.exp(-e.deltaY * 0.01);
+  zoomGesture(to, e.clientX, e.clientY);
+}, { passive: false });
+function stepFrom(s, dir) {
+  if (dir > 0) return ZOOM_STEPS.find((z) => z > s * 1.01) ?? MAX_SCALE;
+  return [...ZOOM_STEPS].reverse().find((z) => z < s / 1.01) ?? MIN_SCALE;
 }
 
 // ---------------------------------------------------------------------------
