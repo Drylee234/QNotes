@@ -14,6 +14,9 @@ total free allowance is the sum of all of them.
     CLOUDFLARE_KEY    https://dash.cloudflare.com › AI › Workers AI › API token
       + CLOUDFLARE_ACCOUNT_ID  (the account id shown on that page)
     SAMBANOVA_KEY     https://cloud.sambanova.ai/apis
+    ANTHROPIC_KEY     https://console.anthropic.com › API keys      (sk-ant-…, paid: costs credits)
+      + ANTHROPIC_DAILY  Claude questions per day for the whole server (default 100)
+      + ANTHROPIC_EFFORT how hard Claude thinks: low (default, quicker), medium, high
 
 The old single-service set-up (AI_KEY + AI_PROVIDER + AI_MODEL) still works and
 is added to the pool.
@@ -28,12 +31,16 @@ Optional:
 How a question is routed
   1. Only routes (service + model) that aren't resting and have room left
      this minute and today are considered.
-  2. The best tier first (big models), and inside a tier the route with the
+  2. The strong ones first: Gemini's and Claude's best models (PREMIUM below,
+     or your own list in AI_PREMIUM=gemini,anthropic). Only when those are
+     used up, resting or out of credit do the others get a turn: then the
+     best tier first (big models), and inside a tier the route with the
      largest share of today's allowance still unused, so the load spreads.
   3. "Too many requests" → that route rests (until the time the service gives,
      or a minute, or till midnight UTC for a daily limit) and the next is tried.
      Model not found → skipped for a day. Key refused → that service skipped
-     for an hour. Service error / timeout → rests 2 minutes.
+     for an hour. Out of credit (Claude) → skipped for 6 hours.
+     Service error / timeout → rests 2 minutes.
   4. At most 5 tries and ~50 seconds in all (the extension waits 60).
   5. A question that carries a picture (a figure from a textbook) only goes to
      routes that can read pictures (VISION below, or your own list in
@@ -129,6 +136,15 @@ SERVICES = {
             ("@cf/meta/llama-3.1-8b-instruct", 3, 60, 300),
         ],
     },
+    "anthropic": {
+        # Paid: every question costs credits. One daily allowance for all
+        # Claude models (ANTHROPIC_DAILY), so a busy day can't empty the account.
+        "env": "ANTHROPIC_KEY", "shape": "anthropic", "base": "https://api.anthropic.com/v1", "bucket": 100,
+        "models": [
+            ("claude-opus-5-5", 1, 50, 100),
+            ("claude-sonnet-5-5", 1, 50, 100),
+        ],
+    },
     "sambanova": {
         "env": "SAMBANOVA_KEY", "shape": "openai", "base": "https://api.sambanova.ai/v1",
         "models": [
@@ -138,6 +154,10 @@ SERVICES = {
         ],
     },
 }
+
+# The strong services: their tier-1 models are always tried before anyone
+# else's. AI_PREMIUM=gemini,anthropic on Render changes the list ("none" = off).
+PREMIUM = ("gemini", "anthropic")
 
 # The old single-service names (AI_PROVIDER) → this table.
 LEGACY = {"groq": "groq", "gemini": "gemini", "openrouter": "openrouter", "anthropic": "anthropic"}
@@ -196,6 +216,13 @@ class Router:
         self.rest = {}        # route name or "svc:<service>" → until (epoch s)
         self.why = {}         # same keys → last reason (for /api/ai/status)
         self.users = {}       # user key → count today
+        p = (self.env.get("AI_PREMIUM") or "").strip().lower()
+        self.premium = set(PREMIUM) if not p else {x.strip() for x in p.split(",") if x.strip() and x.strip() != "none"}
+        self.limits = {}      # service → daily allowance shared by its models
+        try:
+            self.limits["anthropic"] = max(0, int(self.env.get("ANTHROPIC_DAILY", "100")))
+        except ValueError:
+            pass
         try:
             self.cap = int(self.env.get("AI_DAILY_CAP", "40"))
         except ValueError:
@@ -229,9 +256,9 @@ class Router:
             prov = (e.get("AI_PROVIDER") or "groq").strip().lower()
             model = (e.get("AI_MODEL") or "").strip()
             base = (e.get("AI_BASE") or "").strip().rstrip("/")
-            if prov == "anthropic":
-                routes.append(Route("anthropic", model or "claude-opus-5-5", 1, 50, 100000, old_key, "anthropic",
-                                    base or "https://api.anthropic.com/v1", None))
+            if prov == "anthropic" and not any(r.service == "anthropic" for r in routes):
+                routes.append(Route("anthropic", model or "claude-opus-5-5", 1, 50, 100, old_key, "anthropic",
+                                    base or "https://api.anthropic.com/v1", "anthropic:*"))
             elif prov in SERVICES and not any(r.service == prov and r.key == old_key for r in routes):
                 s = SERVICES[prov]
                 for (m, tier, rpm, rpd) in ([x for x in s["models"] if x[0] == model] or [(model, 1, 30, 1000)] if model else s["models"]):
@@ -257,6 +284,8 @@ class Router:
             self.day, self.used, self.users = _today(), {}, {}
 
     def _limit_of(self, r):
+        if r.bucket and r.service in self.limits:
+            return self.limits[r.service]
         return SERVICES.get(r.service, {}).get("bucket") or r.rpd
 
     def _count(self, r):
@@ -290,7 +319,8 @@ class Router:
         why = self.why.get(r.name) or self.why.get(f"svc:{r.service}")
         if self.rest.get(r.name, 0) > now or self.rest.get(f"svc:{r.service}", 0) > now:
             return {"used up": "its allowance is used up for now", "model not found": "it doesn't exist any more",
-                    "key refused": "its key was refused", "blocked": "its service blocked the server"}.get(why, "it had a problem a moment ago")
+                    "key refused": "its key was refused", "blocked": "its service blocked the server",
+                    "no credit": "its credit has run out"}.get(why, "it had a problem a moment ago")
         if self._count(r) >= self._limit_of(r):
             return "today's allowance for it is used up"
         return "it has had too many questions this minute"
@@ -305,6 +335,9 @@ class Router:
         free = [r for r in self.routes if r.name not in tried and self._ok_now(r, now) and self._sees(r, pictures)]
         if not free:
             return None
+        # Gemini's and Claude's best first; the rest only when those can't answer.
+        strong = [r for r in free if r.service in self.premium and r.tier == 1]
+        free = strong or free
         best_tier = min(r.tier for r in free)
         tier = [r for r in free if r.tier == best_tier]
         # Most of today's allowance left (as a share) first; ties → fewest used.
@@ -374,7 +407,8 @@ class Router:
             if prefer and r.name == prefer:
                 wanted_why = {"AI_RATE_LIMIT": "its allowance is used up", "AI_MODEL_NOT_FOUND": "it doesn't exist any more",
                               "AI_TIMEOUT": "it took too long", "AI_KEY_REFUSED": "its key was refused",
-                              "AI_BLOCKED": "its service blocked the server"}.get(code, "it had a problem")
+                              "AI_BLOCKED": "its service blocked the server",
+                              "AI_NO_CREDIT": "its credit has run out", "AI_REFUSED": "it declined that question"}.get(code, "it had a problem")
             last = (code, reason, status, upstream)
             with self.lock:
                 if rest:
@@ -419,6 +453,17 @@ class Router:
             payload = {"model": model, "max_tokens": max_tokens, "messages": [{"role": "user", "content": content}]}
             if system:
                 payload["system"] = system
+            if re.match(r"claude-(opus|sonnet|haiku|fable)-5", model):
+                # Claude 5 models always think a little; thinking counts against
+                # max_tokens, so give it room, and keep it quick (effort).
+                effort = (self.env.get("ANTHROPIC_EFFORT") or "low").strip().lower()
+                payload["max_tokens"] = max_tokens + 4000
+                payload["output_config"] = {"effort": effort if effort in ("low", "medium", "high") else "low"}
+                if re.match(r"claude-(opus|sonnet)-5-5", model):
+                    # A question Claude's safety check declines is retried on a
+                    # model that can answer it, inside the same call.
+                    headers["anthropic-beta"] = "server-side-fallback-2026-07-01"
+                    payload["fallbacks"] = "default"
         else:
             url = f"{r.base}/chat/completions"
             headers = {"Authorization": f"Bearer {r.key}"}
@@ -471,6 +516,8 @@ class Router:
                 # Account-wide services (OpenRouter, Mistral, Cloudflare) rest as a whole.
                 rest_key = f"svc:{r.service}" if r.bucket else r.name
                 return False, ("AI_RATE_LIMIT", f"{who}: allowance used up. {detail}", 502, st, (rest_key, secs, "used up"))
+            if st == 402 or (st == 400 and re.search(r"credit balance|billing", raw, re.I)):
+                return False, ("AI_NO_CREDIT", f"{who}: out of credit; top up at console.anthropic.com or the free models carry on. {detail}", 502, st, (f"svc:{r.service}", 6 * 3600, "no credit"))
             if st in (401, 403) and ("1010" in raw or "cloudflare" in raw.lower()) and r.service != "cloudflare":
                 return False, ("AI_BLOCKED", f"{who}: the service's firewall blocked this server. {detail}", 502, st, (f"svc:{r.service}", 3600, "blocked"))
             if st in (401, 403):
@@ -496,6 +543,8 @@ class Router:
             parts = ((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
             text = "".join(p.get("text") or "" for p in parts if not p.get("thought"))
         elif r.shape == "anthropic":
+            if data.get("stop_reason") == "refusal":
+                return False, ("AI_REFUSED", f"{who}: declined to answer that.", 502, None, None)
             text = "".join(b.get("text") or "" for b in (data.get("content") or []) if b.get("type") == "text")
         else:
             text = ((data.get("choices") or [{}])[0].get("message") or {}).get("content") or ""

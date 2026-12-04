@@ -121,7 +121,9 @@ New Google accounts are only made from the extension; on the phone Google only l
 ## Many free AI services at once (auto-routing)
 
 Put one key per service on Render › lazy-notes › Environment. A service without
-a key is skipped. Every question goes to the best model that still has free
+a key is skipped. The strong ones answer first: Gemini's and Claude's best
+models. Only when those are used up, resting or out of credit do the others
+(Groq, Cerebras, …) get a turn: then the best model that still has free
 allowance left today, spread evenly; "too many requests" → the next one is tried
 at once. Full list, models and rules: `ai_router.py` (top of the file).
 
@@ -135,6 +137,10 @@ at once. Full list, models and rules: `ai_router.py` (top of the file).
 | `GITHUB_MODELS_KEY` | GitHub › Settings › Developer settings › fine-grained token, "Models: read" |
 | `CLOUDFLARE_KEY` + `CLOUDFLARE_ACCOUNT_ID` | dash.cloudflare.com › AI › Workers AI |
 | `SAMBANOVA_KEY` | https://cloud.sambanova.ai/apis |
+| `ANTHROPIC_KEY` | https://console.anthropic.com › API keys (Claude; **paid**, every question uses credits) |
+| `ANTHROPIC_DAILY` | Claude questions per day for the whole server (default 100; 0 = Claude off) |
+| `ANTHROPIC_EFFORT` | how hard Claude thinks: `low` (default, quicker), `medium`, `high` |
+| `AI_PREMIUM` | which services go first (default `gemini,anthropic`; `none` = no favourites) |
 | `AI_DAILY_CAP` | questions per account per day (default 40, 0 = no cap; the server key has none) |
 | `AI_MODELS_<SERVICE>` | your own model list, comma-separated, e.g. `AI_MODELS_GROQ` |
 

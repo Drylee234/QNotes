@@ -280,3 +280,8 @@ seen → cause → what changed (commit) or what's still open.
 - Owner asked for (1) sending several pages at once and (2) sending "the raw encoding that we turn into displayable text" in case the AI understands that better. Built both (**+ › Several pages…**: as text / pictures / raw data). The second was read as "the PDF page's own data (text with positions + lines and shapes)", not the AI's answers' LaTeX; if the owner meant something else, ask. Tried on a synthetic vector circuit: raw data was as good as the picture (5/6 vs 3/6, small sample). A scanned page has no raw data.
 - Found: with a picture attached the AI often re-drew the circuit as an SVG and ran out of room before answering. Prompt fixed.
 
+
+## 2026-12-04 · background colours, yellow marker, Claude
+- Owner picked a white background on the phone (phone in dark mode): the card stayed black and "Last synced" stayed white on white. Whose: ours (the colours followed dark mode, not the background). Fixed: text and card follow the background (roadmap §3), card switchable.
+- Owner still saw the yellow highlight marker on the phone after the extension's 2026-11-29 cleanup. Whose: ours (the phone's stylesheet wasn't updated). Fixed.
+- Owner wants the strongest AI first ("let me enjoy while I can"): Claude added, Gemini + Claude first. Claude costs credits, so it's capped per day (`ANTHROPIC_DAILY`).

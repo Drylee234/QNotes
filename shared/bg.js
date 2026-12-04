@@ -2,11 +2,15 @@
    Used by the web app (server/static/bg.js, a copy) and the extension's Study page
    (shared/bg.js). Keep the two copies the same.
    Saved per device in localStorage; the page's own CSS keeps notes on a readable card.
+   Text follows the background: a light background gets dark text and a light card,
+   a dark one light text and a dark card (<html data-bg-tone="light|dark">), whatever
+   the phone's or computer's dark mode says. The card can be switched off (qn-bg-card).
    Where the button goes: <script src="bg.js" data-mount="#some-el"> puts a button in
    that element; with no data-mount it adds "Background…" to the web app's ⋯ menu. */
 (() => {
   const MOUNT = document.currentScript && document.currentScript.dataset.mount;
   const KEY = "qn-bg";
+  const CARD_KEY = "qn-bg-card";   // "off" = no card behind the notes
   const PRESETS = [
     { id: "none", name: "None", css: "" },
     { id: "dawn", name: "Dawn", css: "linear-gradient(135deg,#ffecd2,#fcb69f)" },
@@ -30,6 +34,44 @@
     if (v.kind === "image" && v.data) return `center/cover no-repeat url("${v.data}")`;
     return "";
   }
+  // ── Is the background light or dark? (so the text can be the opposite) ──
+  // Relative luminance (WCAG); above ~0.18 black text has more contrast than white.
+  function lum(hex) {
+    let h = hex.replace("#", "");
+    if (h.length === 3) h = h.split("").map((c) => c + c).join("");
+    const ch = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255)
+      .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+  }
+  const toneOfLum = (l) => (l > 0.18 ? "light" : "dark");
+  function toneOfCss(css) {
+    const hexes = css.match(/#[0-9a-f]{6}\b|#[0-9a-f]{3}\b/gi);
+    if (!hexes) return null;
+    return toneOfLum(hexes.reduce((a, h) => a + lum(h), 0) / hexes.length);
+  }
+  // A picture: average luminance of a small copy of it.
+  function toneOfImage(src) {
+    return new Promise((res) => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const c = document.createElement("canvas"); c.width = 32; c.height = 32;
+          const g = c.getContext("2d"); g.drawImage(img, 0, 0, 32, 32);
+          const d = g.getImageData(0, 0, 32, 32).data;
+          let sum = 0;
+          for (let i = 0; i < d.length; i += 4) sum += lum("#" + [d[i], d[i + 1], d[i + 2]].map((n) => n.toString(16).padStart(2, "0")).join(""));
+          res(toneOfLum(sum / (d.length / 4)));
+        } catch { res(null); }
+      };
+      img.onerror = () => res(null);
+      img.src = src;
+    });
+  }
+  function toneOf(v) {
+    if (v.kind === "image") return v.tone || null;
+    return toneOfCss(cssFor(v));
+  }
+
   const layer = document.createElement("div");
   layer.className = "bg-layer";
   document.body.prepend(layer);
@@ -38,8 +80,20 @@
     layer.style.background = css;
     layer.style.filter = v.kind === "image" && v.blur ? `blur(${v.blur}px)` : "";
     layer.style.inset = v.kind === "image" && v.blur ? `-${v.blur * 2}px` : "0";
-    document.documentElement.classList.toggle("has-bg", !!css);
+    const root = document.documentElement;
+    root.classList.toggle("has-bg", !!css);
+    const tone = css ? toneOf(v) : null;
+    if (tone) root.dataset.bgTone = tone; else delete root.dataset.bgTone;
+    root.classList.toggle("bg-nocard", !!css && cardOff());
+    // An older saved picture without its tone: work it out once and keep it.
+    if (v.kind === "image" && v.data && !v.tone) {
+      toneOfImage(v.data).then((t) => {
+        const now = read();
+        if (t && now.kind === "image" && now.data === v.data) { now.tone = t; save(now); apply(now); }
+      });
+    }
   }
+  const cardOff = () => { try { return localStorage.getItem(CARD_KEY) === "off"; } catch { return false; } };
   apply();
 
   // Shrink a picture so it fits in storage (~ a few hundred KB).
@@ -79,7 +133,10 @@
       <label class="bg-pick">Choose a picture…<input type="file" accept="image/*" hidden></label>
       <label class="g-ang-l">Blur <input type="range" class="i-blur" min="0" max="20" value="0"><span class="i-blur-v">0px</span></label>
       <div class="bg-msg"></div>
-    </div>`;
+    </div>
+    <div class="bg-title">Look</div>
+    <label class="bg-card-l"><input type="checkbox" class="bg-card"> Card behind the notes</label>
+    <div class="bg-hint">Text colour follows the background by itself. Without the card, text sits right on the background: fine on plain colours, harder to read on busy pictures.</div>`;
   document.body.append(sheet);
   const $s = (q) => sheet.querySelector(q);
   const grid = $s(".bg-grid");
@@ -106,8 +163,14 @@
     msg.textContent = "Loading…";
     try {
       const data = await shrink(f);
-      msg.textContent = set({ kind: "image", data, blur: +blur.value }) ? "" : "That picture is too big to save on this device. Try a smaller one.";
+      const tone = await toneOfImage(data);
+      msg.textContent = set({ kind: "image", data, blur: +blur.value, tone }) ? "" : "That picture is too big to save on this device. Try a smaller one.";
     } catch (err) { msg.textContent = err.message; }
+  });
+  const cardBox = $s(".bg-card");
+  cardBox.addEventListener("change", () => {
+    try { if (cardBox.checked) localStorage.removeItem(CARD_KEY); else localStorage.setItem(CARD_KEY, "off"); } catch {}
+    apply();
   });
   function set(v) {
     const ok = save(v);
@@ -123,6 +186,7 @@
     const v = read();
     if (v.kind === "gradient") { from.value = v.from; to.value = v.to; ang.value = v.angle; }
     if (v.kind === "image") { blur.value = v.blur || 0; $s(".i-blur-v").textContent = blur.value + "px"; }
+    cardBox.checked = !cardOff();
     preview(); mark(); msg.textContent = ""; sheet.hidden = false;
   }
   $s(".bg-close").addEventListener("click", () => { sheet.hidden = true; });

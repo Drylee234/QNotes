@@ -175,6 +175,7 @@ Tests: Playwright scripts lived in the session scratchpad (gone). Pattern: `chro
   - [ ] `GITHUB_MODELS_KEY`: https://github.com/settings/tokens › fine-grained token with "Models: read"
   - [ ] `CLOUDFLARE_KEY` + `CLOUDFLARE_ACCOUNT_ID`: dash.cloudflare.com › AI › Workers AI › "Use REST API"
   - [ ] `SAMBANOVA_KEY`: https://cloud.sambanova.ai/apis
+  - [ ] `ANTHROPIC_KEY` (Claude, **paid**, added 2026-12-04): https://console.anthropic.com › API keys. Gemini and Claude are tried first; out of credit → Claude rests 6 h and the free ones answer. `ANTHROPIC_DAILY` (default 100) caps Claude questions per day.
   - Optional: `AI_DAILY_CAP` (questions per account per day, default 40; the owner has no cap).
 - [ ] **Email for password resets**: SMTP settings on Render (Gmail app password or Brevo free), see server/README.md.
 - [ ] **Gmail connector for Claude** (owner asked, 2026-11-28): note a Gmail connector already showed up in Claude's tools on 2026-11-28; check it's the Q-notes/support Gmail. It lets Claude read/draft mail in chats (e.g. testers' replies, Web Store emails). It does NOT send the server's reset emails: those need the SMTP settings above.

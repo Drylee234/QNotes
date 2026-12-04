@@ -491,19 +491,40 @@ body.is-reordering, body.is-reordering * { cursor: grabbing !important; user-sel
 :root:not(.ln-old-look) #page-subtitle { display: none; }
 
 /* ── Custom background on the Study page (shared/bg.js) ──
-   Only on Study; Home and AI keep the plain look. Notes sit on a readable card. */
+   Only on Study; Home and AI keep the plain look. The text follows the background,
+   not the computer's dark mode: bg.js marks <html data-bg-tone="light|dark">.
+   Notes sit on a frosted card in the background's own tone (switch: Background › Look). */
+html[data-bg-tone="light"] body:has(#study-view.visible) {
+  --bg: #ffffff; --canvas: #f4f4f6; --surface: #f7f7f8; --hover: #efeff2;
+  --border: #e3e3e8; --border-strong: #c9c9d1;
+  --pri: #16161a; --sec: #55555f; --dim: #6e6e78;
+  --accent: #4f46e5; --accent-hover: #4338ca; --accent-soft: rgba(79, 70, 229, 0.08); --on-accent: #ffffff;
+  --danger: #c0392b; --marker: rgba(253, 224, 71, 0.55); --shadow: 0 4px 20px rgba(0, 0, 0, 0.10);
+  color-scheme: light; color: var(--pri);
+}
+html[data-bg-tone="dark"] body:has(#study-view.visible) {
+  --bg: #18181b; --canvas: #0f0f11; --surface: #1f1f23; --hover: #27272c;
+  --border: #2c2c32; --border-strong: #3d3d45;
+  --pri: #ececf0; --sec: #a1a1aa; --dim: #8b8b95;
+  --accent: #818cf8; --accent-hover: #a5b4fc; --accent-soft: rgba(129, 140, 248, 0.12); --on-accent: #111114;
+  --danger: #ef6461; --marker: rgba(253, 224, 71, 0.2); --shadow: 0 4px 24px rgba(0, 0, 0, 0.5);
+  color-scheme: dark; color: var(--pri);
+}
 .bg-layer { position: fixed; inset: 0; z-index: -1; pointer-events: none; display: none; }
 html.has-bg body:has(#study-view.visible) .bg-layer { display: block; }
 html.has-bg body:has(#study-view.visible) { background: transparent; }
 html.has-bg body:has(#study-view.visible) :is(#header, #study-dock) {
-  background: color-mix(in srgb, var(--bg) 85%, transparent);
-  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2);
 }
 html.has-bg #study-view.visible {
   padding: 10px 12px 14px; border-radius: 14px;
-  background: color-mix(in srgb, var(--bg) 90%, transparent);
-  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
-  box-shadow: 0 4px 24px rgba(0,0,0,.12);
+  background: color-mix(in srgb, var(--bg) 74%, transparent);
+  border: 1px solid color-mix(in srgb, var(--bg) 40%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2);
+  box-shadow: 0 4px 24px rgba(0,0,0,.10);
 }
+html.has-bg #study-view.visible #study-picker { background: transparent; box-shadow: none; }
+html.has-bg.bg-nocard #study-view.visible { background: none; border-color: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 @media (min-width: 900px) { html.has-bg #study-view.visible { max-width: 860px; margin: 20px auto; padding: 18px 26px 24px; } }
 #study-picker .bg-open-btn { margin-left: auto; }
