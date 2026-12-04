@@ -301,3 +301,5 @@ seen → cause → what changed (commit) or what's still open.
 - Owner suggested the thumb button instead of the reader's one-line AI bar: made the default, one line kept as an option.
 - Owner named the versions: v1 basic, v2 usable, v3 AI, v4 mobile (now). In the handoff; manifest version 4.0.
 
+## 2026-12-04 (latest+1) · "Zoom on PC can get better, compare it to Chrome"
+- Owner compared our PC reader's zoom with Chrome's. Whose: ours. Measured: page jumped ~600 px after letting go of a pinch, left side unreachable when zoomed in, Ctrl+wheel far too sensitive, toolbar slid sideways. Rebuilt to behave like Chrome (roadmap §4). Note for the owner: the % shown changed meaning (100% = Chrome's 100% = real size).

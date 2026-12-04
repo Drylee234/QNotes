@@ -23,8 +23,19 @@ const PDF_OPTIONS = {
   isEvalSupported:     false   // extension pages don't allow eval anyway
 };
 
-const MIN_SCALE = 0.4;
-const MAX_SCALE = 4;
+// Zoom as Chrome's PDF viewer shows it: 100% = the page's real size
+// (96 CSS px per inch; a PDF point is 1/72 inch). `scale` = CSS px per point.
+const CSS_UNITS = 96 / 72;
+const MIN_SCALE = 0.25 * CSS_UNITS;
+const MAX_SCALE = 5 * CSS_UNITS;
+// Chrome's zoom steps (+ / − buttons, Ctrl +/−, one mouse-wheel notch with Ctrl).
+const ZOOM_STEPS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5].map((z) => z * CSS_UNITS);
+const pct = (s) => Math.round((s / CSS_UNITS) * 100);
+function zoomStep(dir) {
+  // Next step up/down from where you are (a fit-width 137% goes to 150% / 125%).
+  if (dir > 0) return ZOOM_STEPS.find((z) => z > scale * 1.01) ?? MAX_SCALE;
+  return [...ZOOM_STEPS].reverse().find((z) => z < scale / 1.01) ?? MIN_SCALE;
+}
 const PAGE_GAP  = 16;
 
 // ---------------------------------------------------------------------------
@@ -656,23 +667,26 @@ function clampScale(s) {
   return Math.min(MAX_SCALE, Math.max(MIN_SCALE, s));
 }
 
+// Page boxes are sized by CSS from two numbers each (--pw/--ph: the page at
+// 100% in points) and one for all (--s on #viewer: the zoom), so a zoom step is
+// one style change, and the text layer (sized by --scale-factor) follows live.
 function layoutPages() {
+  viewerEl.style.setProperty("--s", String(scale));
+  viewerEl.style.setProperty("--scale-factor", String(scale));
   pages.forEach(sizePage);
   updateZoomUi();
 }
 function sizePage(p) {
   const vp = p.baseViewport;
-  p.el.style.setProperty("--scale-factor", String(scale));
-  p.el.style.width  = `${Math.floor(vp.width * scale)}px`;
-  p.el.style.height = `${Math.floor(vp.height * scale)}px`;
-  p.el.style.marginBottom = `${PAGE_GAP}px`;
+  p.el.style.setProperty("--pw", vp.width.toFixed(3));
+  p.el.style.setProperty("--ph", vp.height.toFixed(3));
 }
 
 function updateZoomUi() {
-  if (document.activeElement !== zoomLabel) zoomLabel.value = `${Math.round(scale * 100)}%`;
+  if (document.activeElement !== zoomLabel) zoomLabel.value = `${pct(scale)}%`;
   const sel = $("zoom-mode");
   sel.value = fitMode || "custom";
-  sel.querySelector('[value="custom"]').textContent = `${Math.round(scale * 100)}%`;
+  sel.querySelector('[value="custom"]').textContent = `${pct(scale)}%`;
 }
 
 // ── Drawing: pages near the screen wait in `wanted`; the one nearest the
@@ -680,7 +694,8 @@ function updateZoomUi() {
 // their pictures back (a long book would otherwise fill the memory). ──
 const wanted = new Set();
 const drawn = new Set();
-const KEEP_DRAWN = 14;
+// How many drawn pages to keep: fewer when zoomed in (big pictures).
+const keepDrawn = () => Math.max(4, Math.min(14, Math.floor(160e6 / Math.max(1, canvasPixels(pages[currentPage - 1] || pages[0])))));
 let drawing = 0;
 function onIntersect(entries) {
   entries.forEach((entry) => {
@@ -709,6 +724,7 @@ function pumpDraw() {
   }
 }
 function freeFar() {
+  const KEEP_DRAWN = keepDrawn();
   if (drawn.size <= KEEP_DRAWN) return;
   const far = [...drawn].filter((p) => !p.near).sort((a, b) => Math.abs(b.num - currentPage) - Math.abs(a.num - currentPage));
   for (const p of far.slice(0, drawn.size - KEEP_DRAWN)) {
@@ -718,12 +734,23 @@ function freeFar() {
     p.el.classList.remove("drawn");
     p.rendered = false;
     p.textReady = false;
+    p.textRot = null;
     drawn.delete(p);
   }
 }
 
-// Draws a page. The old picture (after a zoom) stays, stretched, until the
-// new one is ready, so the page never flashes blank.
+// Pixels a page's picture takes at this zoom (capped: a huge zoom draws a
+// little softer rather than run out of memory).
+const MAX_CANVAS_PX = 24e6;
+function canvasPixels(p) {
+  const v = p.baseViewport, dpr = window.devicePixelRatio || 1;
+  return Math.min(MAX_CANVAS_PX, v.width * scale * v.height * scale * dpr * dpr);
+}
+
+// Draws a page's picture. After a zoom the old picture stays, stretched to the
+// new size, until the sharp one is ready, so the page never flashes blank. The
+// text layer and saved highlights are kept (they follow the zoom by themselves);
+// they're only built the first time, or after the page is turned.
 async function renderPage(p) {
   if (p.rendered) return;
   p.rendered = true;
@@ -734,42 +761,46 @@ async function renderPage(p) {
 
   const viewport = page.getViewport({ scale, rotation });
   const dpr = window.devicePixelRatio || 1;
+  const k = Math.min(dpr, Math.sqrt(MAX_CANVAS_PX / (viewport.width * viewport.height)));
 
   const canvas = document.createElement("canvas");
-  canvas.width  = Math.floor(viewport.width * dpr);
-  canvas.height = Math.floor(viewport.height * dpr);
-  canvas.style.width  = `${Math.floor(viewport.width)}px`;
-  canvas.style.height = `${Math.floor(viewport.height)}px`;
-
-  const textLayerEl = document.createElement("div");
-  textLayerEl.className = "textLayer";
+  canvas.width  = Math.floor(viewport.width * k);
+  canvas.height = Math.floor(viewport.height * k);
 
   p.renderTask?.cancel();
   p.renderTask = page.render({
     canvasContext: canvas.getContext("2d"),
     viewport,
-    transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null
+    transform: k !== 1 ? [k, 0, 0, k, 0, 0] : null
   });
 
   try {
     await p.renderTask.promise;
     if (at !== scale) return;
-    p.el.querySelectorAll(".textLayer").forEach((l) => textLayers.delete(l));
-    p.el.replaceChildren(canvas, textLayerEl);
+    const old = p.el.querySelector(":scope > canvas");
+    if (old) old.replaceWith(canvas); else p.el.prepend(canvas);
     p.el.classList.add("drawn");
     drawn.add(p);
     loaded();
-    const textLayer = new pdfjsLib.TextLayer({
-      textContentSource: page.streamTextContent(),
-      container: textLayerEl,
-      viewport
-    });
-    await textLayer.render();
-    // PDF.js lays rotated text out unrotated; CSS turns the layer to match.
-    textLayerEl.dataset.mainRotation = String(rotation);
-    registerTextLayer(textLayerEl);
-    p.textReady = true;
-    drawHighlights(p);
+    if (p.textRot !== rotation) {
+      p.el.querySelectorAll(":scope > :not(canvas)").forEach((c) => { if (c.classList.contains("textLayer")) textLayers.delete(c); c.remove(); });
+      p.textReady = false;
+      p.textRot = rotation;
+      const textLayerEl = document.createElement("div");
+      textLayerEl.className = "textLayer";
+      p.el.appendChild(textLayerEl);
+      const textLayer = new pdfjsLib.TextLayer({
+        textContentSource: page.streamTextContent(),
+        container: textLayerEl,
+        viewport
+      });
+      await textLayer.render();
+      // PDF.js lays rotated text out unrotated; CSS turns the layer to match.
+      textLayerEl.dataset.mainRotation = String(rotation);
+      registerTextLayer(textLayerEl);
+      p.textReady = true;
+      drawHighlights(p);
+    }
     freeFar();
   } catch (err) {
     if (err?.name !== "RenderingCancelledException") {
@@ -785,50 +816,53 @@ function rotatePages(step = 90) {
   if (!pdfDoc) return;
   rotation = (rotation + step + 360) % 360;
   pages.forEach((p) => { p.baseViewport = p.page ? p.page.getViewport({ scale: 1, rotation }) : turned(p); });
+  // Everything is drawn again (the text layer too: it's laid out per rotation).
+  drawn.forEach((p) => { p.renderTask?.cancel(); p.el.querySelectorAll(".textLayer").forEach((l) => textLayers.delete(l)); p.el.replaceChildren(); p.el.classList.remove("drawn"); p.rendered = false; p.textReady = false; p.textRot = null; });
+  drawn.clear();
   const keep = fitMode ? null : scale;
   const old = scale;
   scale = 0;   // force a full re-render even if the zoom stays the same
-  pages.forEach((p) => { p.el.querySelectorAll("canvas").forEach((c) => c.remove()); });
   setScale(fitMode ? fitScale(fitMode) : keep ?? old, { fit: fitMode });
   buildThumbs();
 }
 
-// A new zoom: boxes resized at once (the old pictures stretched to fit, text
-// and marks hidden until redrawn), the same spot kept on screen, then the
-// pages on screen are drawn sharp again.
-function setScale(newScale, { fit = null } = {}) {
+// A spot in the document = a page and where in it (0–1 across and down), so
+// whatever is under the pointer (or the middle of the window) stays exactly
+// there through a zoom, gaps between pages and centring included.
+function spotAt(x, y) {
+  const p = pages[pageIndexAt(scrollY + y)] || pages[0];
+  const r = p.el.getBoundingClientRect();
+  return { p, fx: (x - r.left) / r.width, fy: (y - r.top) / r.height, x, y };
+}
+function keepSpot(spot) {
+  const r = spot.p.el.getBoundingClientRect();
+  window.scrollTo({ left: scrollX + r.left + spot.fx * r.width - spot.x, top: scrollY + r.top + spot.fy * r.height - spot.y, behavior: "instant" });
+}
+
+// A new zoom, at once: the boxes grow or shrink (pictures stretched, text and
+// highlights following), the spot under the pointer / the middle of the window
+// stays put, and a moment after the zooming stops the pages on screen are drawn
+// sharp. `at`: { x, y } on screen to zoom around (default: the middle).
+let sharpTimer = null;
+function setScale(newScale, { fit = null, at = null, spot = null } = {}) {
   newScale = clampScale(newScale);
   fitMode = fit;
   if (fit) { try { localStorage.setItem("ln-pdf-fit", fit); } catch (_) {} }
-  if (!pdfDoc || Math.abs(newScale - scale) < 0.001) {
+  if (!pdfDoc || Math.abs(newScale - scale) < 0.0005) {
     updateZoomUi();
     return;
   }
-
-  // Remember how far into the current page we are.
-  const cur = pages[currentPage - 1] || pages[0];
-  const rect = cur.el.getBoundingClientRect();
-  const offsetRatio = (-rect.top + toolbarHeight()) / rect.height;
+  const top = toolbarHeight();
+  spot ||= spotAt(at?.x ?? window.innerWidth / 2, at?.y ?? top + (window.innerHeight - top) / 2);
 
   scale = newScale;
   wanted.clear();
-  drawn.forEach((p) => {
-    p.renderTask?.cancel();
-    p.renderTask = null;
-    p.rendered = false;
-    p.textReady = false;
-    p.el.querySelectorAll(".textLayer").forEach((l) => textLayers.delete(l));
-    p.el.querySelectorAll(":scope > :not(canvas)").forEach((c) => c.remove());
-    const c = p.el.querySelector("canvas");
-    if (c) { c.style.width = "100%"; c.style.height = "100%"; }
-  });
+  drawn.forEach((p) => { p.renderTask?.cancel(); p.renderTask = null; p.rendered = false; });
   layoutPages();
+  keepSpot(spot);
 
-  const top = cur.el.offsetTop + offsetRatio * cur.el.offsetHeight - toolbarHeight();
-  window.scrollTo({ top });
-
-  // The observer only fires on changes; queue the pages near the screen now.
-  kickVisible();
+  clearTimeout(sharpTimer);
+  sharpTimer = setTimeout(kickVisible, 140);
 }
 function kickVisible() {
   const lo = scrollY - 800, hi = scrollY + window.innerHeight + 800;
@@ -1081,10 +1115,12 @@ function drawHighlights(p) {
       const mark = document.createElement("div");
       mark.className = `hl-mark hl-mark--${(n.category || "").replace(/\s+/g, "-")}`;
       mark.dataset.noteId = n.id;
-      mark.style.left   = `${b.left - 1}px`;
-      mark.style.top    = `${b.top}px`;
-      mark.style.width  = `${b.width + 2}px`;
-      mark.style.height = `${b.height}px`;
+      // In % of the page, so the marks follow a zoom without being redrawn.
+      const W = pageRect.width / 100, H = pageRect.height / 100;
+      mark.style.left   = `${(b.left - 1) / W}%`;
+      mark.style.top    = `${b.top / H}%`;
+      mark.style.width  = `${(b.width + 2) / W}%`;
+      mark.style.height = `${b.height / H}%`;
       layer.appendChild(mark);
     });
   });
@@ -1121,9 +1157,19 @@ function setCurrentPage(num) {
   updateStatus();
 }
 
+// Zoomed wider than the window: the toolbar stays put while the pages scroll
+// sideways (as in Chrome), instead of sliding off with them.
+let toolbarX = 0;
+function holdToolbar() {
+  if (scrollX === toolbarX) return;
+  toolbarX = scrollX;
+  $("toolbar").style.transform = toolbarX ? `translateX(${toolbarX}px)` : "";
+}
+
 // Current page = the one covering the middle of the screen.
 let scrollRaf = null;
 window.addEventListener("scroll", () => {
+  holdToolbar();
   if (scrollRaf || !pdfDoc) return;
   scrollRaf = requestAnimationFrame(() => {
     scrollRaf = null;
@@ -1153,19 +1199,19 @@ $("next-page").addEventListener("click", () => goToPage(currentPage + 1));
 // Type a zoom: "125", "125%" or "1.25"; Enter applies, Esc puts it back.
 zoomLabel.addEventListener("focus", () => zoomLabel.select());
 zoomLabel.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") { zoomLabel.value = `${Math.round(scale * 100)}%`; zoomLabel.blur(); return; }
+  if (e.key === "Escape") { zoomLabel.value = `${pct(scale)}%`; zoomLabel.blur(); return; }
   if (e.key !== "Enter") return;
   e.preventDefault();
   const n = parseFloat(zoomLabel.value.replace(",", "."));
   // Whole numbers are percent (125 → 125%); a small decimal is a factor (1.5 → 150%).
-  if (n > 0) setScale(/[.,]/.test(zoomLabel.value) && !/%/.test(zoomLabel.value) && n < 10 ? n : n / 100);
+  if (n > 0) setScale((/[.,]/.test(zoomLabel.value) && !/%/.test(zoomLabel.value) && n < 10 ? n : n / 100) * CSS_UNITS);
   zoomLabel.blur();
   updateZoomUi();
 });
-zoomLabel.addEventListener("blur", () => { zoomLabel.value = `${Math.round(scale * 100)}%`; });
-$("zoom-in").addEventListener("click",  () => setScale(scale * 1.2));
+zoomLabel.addEventListener("blur", () => { zoomLabel.value = `${pct(scale)}%`; });
+$("zoom-in").addEventListener("click",  () => setScale(zoomStep(1)));
 $("rotate-btn")?.addEventListener("click", (e) => rotatePages(e.shiftKey ? -90 : 90));
-$("zoom-out").addEventListener("click", () => setScale(scale / 1.2));
+$("zoom-out").addEventListener("click", () => setScale(zoomStep(-1)));
 function refit() {
   if (fitMode && pdfDoc) setScale(fitScale(fitMode), { fit: fitMode });
 }
@@ -1498,8 +1544,8 @@ document.addEventListener("keydown", (e) => {
   if (document.querySelector(".lazy-notes-popup")?.style.display === "block") return;
 
   if (e.ctrlKey || e.metaKey) {
-    if (e.key === "=" || e.key === "+") { e.preventDefault(); setScale(scale * 1.2); }
-    if (e.key === "-")                  { e.preventDefault(); setScale(scale / 1.2); }
+    if (e.key === "=" || e.key === "+") { e.preventDefault(); setScale(zoomStep(1)); }
+    if (e.key === "-")                  { e.preventDefault(); setScale(zoomStep(-1)); }
     if (e.key === "0")                  { e.preventDefault(); setScale(fitScale("width"), { fit: "width" }); }
     return;
   }
@@ -1509,40 +1555,36 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "ArrowLeft"  || e.key === "PageUp")   { e.preventDefault(); goToPage(currentPage - 1); }
 });
 
-// Trackpad pinch (Chrome sends it as Ctrl+wheel) zooms the pages only, not
-// the toolbar (Chrome's own page zoom would). While pinching the pages are
-// stretched as a preview around the fingers; a moment after the pinch stops
-// they're re-rendered sharp at the new zoom, with that spot kept in place.
+// Ctrl+wheel zooms the pages only, not the toolbar (Chrome's own page zoom would).
+// A trackpad pinch (Chrome sends small Ctrl+wheel steps) zooms smoothly around
+// the fingers, live; a mouse-wheel notch goes to the next zoom step, around the
+// pointer, like Chrome's PDF viewer. Changes are put together once per frame.
 {
-  let pinch = null;   // { factor, x, y, timer }
+  // The spot under the pointer is taken once per gesture (pointer still, events
+  // coming), so rounding to whole pixels can't make it creep step after step.
+  let pending = null, raf = 0, held = null;
   addEventListener("wheel", (e) => {
     if (!e.ctrlKey && !e.metaKey) return;
     e.preventDefault();               // no Chrome page zoom
     if (!pdfDoc) return;
-    const viewer = $("viewer");
-    if (!pinch) {
-      const r = viewer.getBoundingClientRect();
-      pinch = { factor: 1, x: e.clientX, y: e.clientY, timer: null };
-      viewer.style.transformOrigin = `${e.clientX - r.left}px ${e.clientY - r.top}px`;
-      viewer.style.willChange = "transform";
-    }
-    const target = clampScale(scale * pinch.factor * Math.exp(-e.deltaY * 0.01));
-    pinch.factor = target / scale;
-    viewer.style.transform = `scale(${pinch.factor})`;
-    clearTimeout(pinch.timer);
-    pinch.timer = setTimeout(() => {
-      const { factor, x, y } = pinch;
-      pinch = null;
-      // Where the fingers were, in the document, before zooming.
-      const docX = scrollX + x, docY = scrollY + y;
-      viewer.style.transform = "";
-      viewer.style.transformOrigin = "";
-      viewer.style.willChange = "";
-      if (Math.abs(factor - 1) < 0.01) return;
-      setScale(scale * factor);
-      scrollTo({ left: docX * factor - x, top: docY * factor - y });
-    }, 180);
+    // A mouse notch: lines/pages, or a whole number of 20+ px. A pinch: small or fractional.
+    const notch = e.deltaMode !== 0 || (Math.abs(e.deltaY) >= 20 && Number.isInteger(e.deltaY));
+    const from = pending?.scale ?? scale;
+    const to = notch ? (e.deltaY < 0 ? stepFrom(from, 1) : stepFrom(from, -1)) : from * Math.exp(-e.deltaY * 0.01);
+    pending = { scale: clampScale(to), x: e.clientX, y: e.clientY };
+    if (!raf) raf = requestAnimationFrame(() => {
+      raf = 0;
+      const z = pending; pending = null;
+      const now = performance.now();
+      if (!held || held.x !== z.x || held.y !== z.y || now - held.t > 400) held = { ...spotAt(z.x, z.y) };
+      held.t = now;
+      setScale(z.scale, { spot: held });
+    });
   }, { passive: false });
+  function stepFrom(s, dir) {
+    if (dir > 0) return ZOOM_STEPS.find((z) => z > s * 1.01) ?? MAX_SCALE;
+    return [...ZOOM_STEPS].reverse().find((z) => z < s / 1.01) ?? MIN_SCALE;
+  }
 }
 
 // ---------------------------------------------------------------------------
