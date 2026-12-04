@@ -408,3 +408,12 @@ body.read-mode #view { padding: 0; height: 100dvh; }
 /* Reader: the AI as a thumb button (default) instead of the one line; the sheet only shows once opened. */
 .rd-ai-fab { position: absolute; z-index: 6; }
 .rd.rd-fab .rd-sheet.min { display: none; }
+
+/* ── New topic on the phone (app.js newTopicRow) ── */
+.new-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-size: 11px; font-weight: 700; vertical-align: 2px; }
+.new-topic .row { width: 100%; text-align: left; font: inherit; color: var(--accent); }
+.new-topic .row .doc-kind { color: var(--accent); }
+.nt-form { display: flex; gap: 8px; padding: 8px 4px; }
+.nt-form[hidden] { display: none; }
+.nt-name { flex: 1; min-width: 0; height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--pri); font: inherit; font-size: 16px; }
+.nt-add { flex: none; height: 44px; padding: 0 18px; border: 0; border-radius: 10px; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; }

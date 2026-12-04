@@ -4,6 +4,14 @@
 
 > **Renamed to Q-notes (2026-11-28).** The app is called **Q-notes** everywhere people see it. Internal names (storage keys `lazynotes`/`ln…`, sync format `app: "lazy-notes"`, repo `Drylee234/QNotes (was Lazy-Notes; GitHub redirects)`, Render `lazy-notes-c07b`) stay as they are: never rename them, notes would be lost.
 
+## Versions (owner, 2026-12-04)
+The owner counts Q-notes' versions like this; use these names in handoffs, the roadmap and replies:
+- **v1**: the first basic version (highlight and save notes).
+- **v2**: made usable (Study view, readers, panel, settings, fixes from daily use).
+- **v3**: AI added (AI help, chat, jobs, the server's AI router).
+- **v4** (now, from 2026-12): mobile (the phone site: notes, PDF reader with the AI, phone PDFs filed under courses, topics made on the phone). `manifest.json` "version" is 4.0 to match.
+(The roadmap's older group heading "V3: online" means "needs the internet", not the owner's v3.)
+
 ## 0. Instructions for Claude (read first)
 
 **Read in this order:** `CLAUDE.md` → this file → `docs/roadmap.md` (every idea/bug with its Why, by group) → `docs/usage-notes.md` (real usage + slips). Together they are the full context; nothing lives only in a chat.
@@ -117,7 +125,9 @@ You are continuing work from a previous chat. That chat is gone; this file is th
 | Settings: everyday first · Fine-tuning (helpers that are on) · Old ways (all off; tick = bring back) · ↺ on changed lines · Find box | user: tell revert switches from useful ones |
 | Tour: tour.html + tour/slides.js (text) + tour/positions.js & *.png (made by tools/make-tour-shots.js); opens on install/update (lnTourOnReload) | user asked; rerun the maker after UI changes |
 | Phone site: PWA (manifest, icons 192/512/maskable, /sw.js); source line only when a topic mixes sources | user asked |
-| Long PDFs (≥120 pages) open one section at a time, cut from the outline (shared/pdf-sections.js; PC readers/pdfreader.js, phone server/static/reader.js); off: `ln-pdf-sections` / `ln-read-sections` = "off" | owner, 2026-12-04 |
+| PDFs read as one; the chapter shows in a status bar (PC bottom) / under the title (phone), names above chapter pages (shared/pdf-chapters.js). Pages: empty boxes at once, drawn nearest-first, far ones freed; loading card. (A literal split into sections was built and removed the same day: owner meant ReadEra's status bar.) | owner, 2026-12-04 |
+| Phone reader AI: ✨ Ask AI button (default) or one line (`ln-read-ai`) | owner, 2026-12-04 |
+| Topics made on the phone: `ln-new-topics` on the phone → `POST /api/changes` → extension `bg_phone.js` adds them after a sync | owner, 2026-12-04 |
 | Card behind the notes: Auto (default, card only on busy backgrounds) / Always / Never (`qn-bg-card` missing/"on"/"off"; bg.js measures busy, `html[data-bg-busy]`) | owner, 2026-12-04 |
 | Phone PDFs can be filed under a course/topic (`ln-local-docs` entries `course`, `topic`; phone only) | owner, 2026-12-04 |
 | Logo ideas dropped | owner: "leave all your logo ideas" |

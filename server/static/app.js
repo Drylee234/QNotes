@@ -34,6 +34,7 @@
       snap = await r.json();
       store.set("ln-snapshot", JSON.stringify(snap));
       route();
+      sendNewTopics();   // topics made here while offline
     } catch (err) {
       status.textContent = snap ? `Offline · showing what was synced ${ago(snap.savedAt)}` : `Couldn't reach the server (${err.message}).`;
     }
@@ -50,6 +51,61 @@
   }
 
   const courses = () => snap?.data?.lazynotes?.courses || {};
+
+  // ── Topics made on this phone (to file a PDF under). The phone only reads your
+  // notes, so a new topic goes to the server (/api/changes) and the extension
+  // adds it on its next sync; until it comes back in a sync it's kept here
+  // (ln-new-topics [{ course, topic, at, sent }]) and shown with a "New" mark. ──
+  const NEW_TOPICS = "ln-new-topics";
+  const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+  function newTopics() {
+    let list = [];
+    try { list = JSON.parse(store.get(NEW_TOPICS) || "[]"); } catch (_) {}
+    // Arrived in a sync: no longer only on this phone.
+    const left = list.filter((t) => !Object.keys(courses()[t.course]?.topics || {}).some((k) => same(k, t.topic)));
+    if (left.length !== list.length) store.set(NEW_TOPICS, JSON.stringify(left));
+    return left;
+  }
+  const newTopicsIn = (course) => newTopics().filter((t) => t.course === course);
+  async function sendNewTopics() {
+    const list = newTopics();
+    let changed = false;
+    for (const t of list.filter((x) => !x.sent)) {
+      try {
+        const r = await fetch("/api/changes", { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ kind: "add_topic", course: t.course, topic: t.topic }) });
+        if (r.ok) { t.sent = true; changed = true; }
+      } catch (_) { break; }   // offline: try again next time the app opens
+    }
+    if (changed) store.set(NEW_TOPICS, JSON.stringify(list));
+  }
+  // → the topic's name (an existing one with the same name, if any), or "" if no name.
+  function addTopic(course, raw) {
+    const name = String(raw || "").replace(/\s+/g, " ").trim().slice(0, 80);
+    if (!name) return "";
+    const have = Object.keys(courses()[course]?.topics || {}).find((k) => same(k, name)) || newTopicsIn(course).find((t) => same(t.topic, name))?.topic;
+    if (have) return have;
+    const list = newTopics();
+    list.push({ course, topic: name, at: Date.now(), sent: false });
+    store.set(NEW_TOPICS, JSON.stringify(list));
+    sendNewTopics();
+    return name;
+  }
+  // A small "+ New topic" row that turns into a name box.
+  function newTopicRow(course, onAdded) {
+    const li = document.createElement("li");
+    li.className = "new-topic";
+    li.innerHTML = `<button type="button" class="row nt-open"><span class="doc-kind">+</span><span class="row-main"><div class="row-name">New topic</div></span></button>
+      <form class="nt-form" hidden autocomplete="off"><input class="nt-name" type="text" maxlength="80" enterkeyhint="done" placeholder="Topic name" aria-label="Topic name"><button type="submit" class="nt-add">Add</button></form>`;
+    const form = li.querySelector("form"), input = li.querySelector("input");
+    li.querySelector(".nt-open").addEventListener("click", () => { li.querySelector(".nt-open").hidden = true; form.hidden = false; input.focus(); });
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const name = addTopic(course, input.value);
+      if (name) onAdded(name);
+    });
+    return li;
+  }
   const timeOf = (n) => Date.parse(n.timestamp) || 0;
   const orderOf = (n) => (typeof n.order === "number" ? n.order : timeOf(n));
 
@@ -229,11 +285,17 @@
     if (!c) { view.innerHTML = `<div class="empty">This course isn't in the last sync.</div>`; return; }
     const ts = Object.entries(c.topics || {}).map(([name, t]) => ({ name, count: topicNotes(t).length, last: lastTime(t) }))
       .sort((a, b) => b.last - a.last);
-    view.innerHTML = ts.length ? `<ul class="list">${ts.map((t) => `
+    const fresh = newTopicsIn(courseName);
+    view.innerHTML = `<ul class="list">${fresh.map((t) => `
+      <li><a class="row" href="#/course/${enc(courseName)}/topic/${enc(t.topic)}"><span class="row-main">
+        <div class="row-name">${esc(t.topic)} <span class="new-tag">New</span></div>
+        <div class="row-meta">Made on this phone · reaches your computer at its next sync</div>
+      </span><span class="chev">›</span></a></li>`).join("")}${ts.map((t) => `
       <li><a class="row" href="#/course/${enc(courseName)}/topic/${enc(t.name)}"><span class="row-main">
         <div class="row-name">${esc(t.name)}</div>
         <div class="row-meta">${t.count} note${t.count === 1 ? "" : "s"}${t.last ? ` · ${ago(new Date(t.last).toISOString())}` : ""}</div>
-      </span><span class="chev">›</span></a></li>`).join("")}</ul>` : `<div class="empty">No topics yet.</div>`;
+      </span><span class="chev">›</span></a></li>`).join("")}</ul>${ts.length || fresh.length ? "" : `<div class="empty">No topics yet.</div>`}`;
+    view.querySelector(".list").appendChild(newTopicRow(courseName, (name) => { location.hash = `#/course/${enc(courseName)}/topic/${enc(name)}`; }));
     const docBox = docsBlock(courseName);
     if (docBox) view.appendChild(docBox);
   }
@@ -478,16 +540,18 @@
       fileSheet.querySelector(".fs-x").addEventListener("click", () => { fileSheet.hidden = true; });
     };
     const showTopics = (c) => {
-      const ts = Object.keys(courses()[c]?.topics || {});
+      const ts = [...newTopicsIn(c).map((x) => x.topic), ...Object.keys(courses()[c]?.topics || {})];
       fileSheet.innerHTML = `<div class="fs-head"><button type="button" class="fs-back" aria-label="Courses">‹</button><strong class="fs-c"></strong><button type="button" class="fs-x" aria-label="Close">✕</button></div>
         <ul class="list fs-list">${ts.map((t) => `<li><button type="button" class="row" data-t="${esc(t)}"><span class="row-main"><div class="row-name">${esc(t)}</div></span>${d.course === c && d.topic === t ? '<span class="fs-on">✓</span>' : ""}</button></li>`).join("")}
         <li><button type="button" class="row" data-t=""><span class="row-main"><div class="row-name fs-whole">The whole course (no one topic)</div></span>${d.course === c && !d.topic ? '<span class="fs-on">✓</span>' : ""}</button></li></ul>`;
       fileSheet.querySelector(".fs-c").textContent = c;
+      fileSheet.querySelector(".fs-list").appendChild(newTopicRow(c, (name) => put(c, name)));
       fileSheet.querySelectorAll("[data-t]").forEach((b) => b.addEventListener("click", () => put(c, b.dataset.t)));
       fileSheet.querySelector(".fs-back").addEventListener("click", showCourses);
       fileSheet.querySelector(".fs-x").addEventListener("click", () => { fileSheet.hidden = true; });
     };
     if (d.course && courses()[d.course]) showTopics(d.course); else showCourses();
+    fileSheet.scrollTop = 0;
     fileSheet.hidden = false;
   }
   const placeOf = (d) => (d.course ? `${d.course}${d.topic ? ` › ${d.topic}` : ""}` : "");
@@ -760,7 +824,15 @@
     const t = courses()[courseName]?.topics?.[topicName];
     setBar(topicName, courseName, `#/course/${enc(courseName)}`);
     searchWrap.hidden = true;
-    if (!t) { view.innerHTML = `<div class="empty">This topic isn't in the last sync.</div>`; return; }
+    if (!t) {
+      const mine = newTopicsIn(courseName).some((x) => same(x.topic, topicName));
+      view.innerHTML = mine
+        ? `<div class="empty">No notes yet: this topic was made on this phone. It reaches your computer at its next sync, ready for notes there.</div>`
+        : `<div class="empty">This topic isn't in the last sync.</div>`;
+      const box = mine && docsBlock(courseName, topicName);
+      if (box) view.appendChild(box);
+      return;
+    }
     const notes = topicNotes(t);
     store.set(AI_CTX, JSON.stringify({ course: courseName, topic: topicName }));
     view.innerHTML = notes.length

@@ -1,5 +1,6 @@
 import { buildReport } from './bg_diag.js';
 import { sendWantedDocs } from './bg_docs.js';
+import { applyPhoneChanges } from './bg_phone.js';
 // Q-notes — sync your notes to your own server, so the phone site can
 // read them. The server is often asleep (free hosts) or off, so this is
 // patient and quiet: changes are marked pending, pushed after a short pause,
@@ -113,6 +114,7 @@ async function push({ manual = false } = {}) {
 
     await chrome.alarms.clear(ALARM_RETRY);
     sendWantedDocs(cfg.url, cfg.key).catch(() => {});   // documents a phone asked for again
+    applyPhoneChanges(cfg.url, cfg.key).catch(() => {}); // topics made on the phone (bg_phone.js)
     return await setState({ pending: false, stopped: false, failures: 0, nextTryAt: null, lastError: null, lastOkAt: Date.now() });
   } finally {
     running = false;
@@ -150,6 +152,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.type === "SYNC_IF_PENDING") {
     getState().then((st) => {
       if (st.pending && !st.stopped) push();
+      // Topics made on the phone since: picked up now rather than at the next sync.
+      else if (!st.stopped) config().then((cfg) => cfg && applyPhoneChanges(cfg.url, cfg.key, { soon: true })).catch(() => {});
     });
     return;   // no reply needed; keep this listener non-async (see handoff #9)
   }

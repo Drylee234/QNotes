@@ -155,6 +155,9 @@ class Store:
             c.execute("CREATE TABLE IF NOT EXISTS resets (hash TEXT PRIMARY KEY, user_id BIGINT NOT NULL, expires TEXT NOT NULL)")
             c.execute("CREATE TABLE IF NOT EXISTS doc_marks (sha TEXT NOT NULL, user_key TEXT NOT NULL, state TEXT NOT NULL, "
                       "name TEXT, kind TEXT, at TEXT NOT NULL, PRIMARY KEY (sha, user_key))")
+            # Changes made on the phone (for now: a new topic), waiting for the
+            # extension to apply them on its next sync; then deleted.
+            c.execute(f"CREATE TABLE IF NOT EXISTS phone_changes (id {serial}, user_key TEXT NOT NULL, at TEXT NOT NULL, body {js} NOT NULL)")
         self._backfill_emails()
 
     def _backfill_emails(self):
@@ -378,6 +381,24 @@ class Store:
         with self._conn() as c:
             row = c.execute(self.q("SELECT name, kind, body FROM docs WHERE sha = ? AND user_key = ?"), (sha, user_key)).fetchone()
         return (row[0], row[1], bytes(row[2])) if row else None
+
+    # ── changes made on the phone, for the extension ──
+    def change_add(self, user_key, body):
+        with self._conn() as c:
+            if c.execute(self.q("SELECT COUNT(*) FROM phone_changes WHERE user_key = ?"), (user_key,)).fetchone()[0] >= 200:
+                return False
+            c.execute(self.q("INSERT INTO phone_changes (user_key, at, body) VALUES (?, ?, ?)"),
+                      (user_key, now_iso(), json.dumps(body, separators=(",", ":"))))
+        return True
+
+    def change_list(self, user_key):
+        with self._conn() as c:
+            rows = c.execute(self.q("SELECT id, at, body FROM phone_changes WHERE user_key = ? ORDER BY id"), (user_key,)).fetchall()
+        return [{"id": r[0], "at": r[1], **(r[2] if isinstance(r[2], dict) else json.loads(r[2]))} for r in rows]
+
+    def change_done(self, user_key, change_id):
+        with self._conn() as c:
+            c.execute(self.q("DELETE FROM phone_changes WHERE id = ? AND user_key = ?"), (change_id, user_key))
 
     # ── shared topics ──
     def add_share(self, share_id, owner_id, to_user_id, title, body):
@@ -1166,6 +1187,49 @@ def docs_want(sha):
         return jsonify(ok=False, reason="wrong or missing key"), 401
     body = request.get_json(silent=True) or {}
     store.doc_mark(user_key_of(w), sha, "wanted", str(body.get("name") or "")[:200], str(body.get("kind") or "pdf"))
+    return jsonify(ok=True)
+
+
+# --------------------------------------------------------------------------
+# Changes made on the phone, applied by the extension on its next sync
+# (the phone only reads the notes; this is how it adds to them).
+#   POST   /api/changes        { kind: "add_topic", course, topic } → queued
+#   GET    /api/changes        → { items: [{ id, at, kind, course, topic }] }
+#   DELETE /api/changes/<id>   the extension applied it
+# --------------------------------------------------------------------------
+CHANGE_KINDS = {"add_topic"}
+
+
+@app.post("/api/changes")
+def changes_add():
+    w = who()
+    if w is None:
+        return jsonify(ok=False, reason="wrong or missing key"), 401
+    b = request.get_json(silent=True) or {}
+    kind = b.get("kind")
+    course = re.sub(r"\s+", " ", str(b.get("course") or "")).strip()[:120]
+    topic = re.sub(r"\s+", " ", str(b.get("topic") or "")).strip()[:80]
+    if kind not in CHANGE_KINDS or not course or not topic:
+        return jsonify(ok=False, reason="A new topic needs a course and a name."), 400
+    if not store.change_add(user_key_of(w), {"kind": kind, "course": course, "topic": topic}):
+        return jsonify(ok=False, reason="Too many changes waiting for your computer. Open Chrome there so they sync."), 429
+    return jsonify(ok=True)
+
+
+@app.get("/api/changes")
+def changes_list():
+    w = who()
+    if w is None:
+        return jsonify(ok=False, reason="wrong or missing key"), 401
+    return jsonify(ok=True, items=store.change_list(user_key_of(w)))
+
+
+@app.delete("/api/changes/<int:change_id>")
+def changes_done(change_id):
+    w = who()
+    if w is None:
+        return jsonify(ok=False, reason="wrong or missing key"), 401
+    store.change_done(user_key_of(w), change_id)
     return jsonify(ok=True)
 
 

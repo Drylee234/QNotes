@@ -294,3 +294,10 @@ seen → cause → what changed (commit) or what's still open.
 - Owner picked "between Images 2, 3 and 4" for cards, adapting when the background is busy: built as Auto (roadmap §3).
 - Owner: "leave all your logo ideas". Dropped, marked ❌ in the roadmap.
 
+## 2026-12-04 (latest) · "not a literal split"; speed; zoom; topics on the phone; versions
+- Owner: sections meant ReadEra's way (read normally, the status bar says which chapter), not a split. Whose: Claude's misreading. Split removed; chapter status bar built.
+- Owner: big PDFs slow on PC, zoom shakes on both, wants the current page drawn first and a loading page. Whose: ours. Fixed (roadmap §4).
+- Owner: phone topics needed now that PDFs are filed there. Built through a change queue the extension applies.
+- Owner suggested the thumb button instead of the reader's one-line AI bar: made the default, one line kept as an option.
+- Owner named the versions: v1 basic, v2 usable, v3 AI, v4 mobile (now). In the handoff; manifest version 4.0.
+
