@@ -24,6 +24,10 @@
   color: var(--accent) !important; font-weight: 600; cursor: pointer; justify-content: center; }
 .bg-msg { font-size: 13px; color: var(--danger); }
 .bg-msg:empty { display: none; }
-.bg-card-l { display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: 14px; color: var(--pri); }
-.bg-card-l input { width: 20px; height: 20px; accent-color: var(--accent); }
+.bg-card-l { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 10px; min-height: 40px; font-size: 14px; color: var(--pri); }
+.bg-seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px; background: var(--surface, rgba(127,127,127,.12)); }
+.bg-seg label { position: relative; padding: 7px 12px; border-radius: 8px; font-size: 13px; color: var(--sec); cursor: pointer; }
+.bg-seg input { position: absolute; opacity: 0; pointer-events: none; }
+.bg-seg label:has(input:checked) { background: var(--bg); color: var(--pri); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.bg-seg label:has(input:focus-visible) { outline: 2px solid var(--accent); }
 .bg-hint { font-size: 12.5px; color: var(--dim); line-height: 1.45; }

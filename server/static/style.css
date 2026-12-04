@@ -242,8 +242,11 @@ html.has-bg #search { background-color: color-mix(in srgb, var(--bg) 78%, transp
   -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 html.has-bg .status { color: var(--sec); }
 @media (min-width: 760px) { html.has-bg main { max-width: 820px; margin: 20px auto 0; padding: 20px 28px 28px; } }
-/* No card (Background › Look): text right on the background, in its tone. */
+/* No card (Background › Look: Never, or Auto on a plain background): text right on the
+   background, in its tone; rows and inputs keep a light see-through box so you can still
+   see what's tappable (between "no card" and "flat"). */
 html.has-bg.bg-nocard main { background: none; border-color: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+html.has-bg.bg-nocard main :is(.row, .ai, .ai-card) { background-color: color-mix(in srgb, var(--surface) 45%, transparent); border-color: transparent; }
 /* The PDF reader and the chat fill the screen: no margin around them. */
 html.has-bg body.read-mode main { margin: 0; border-radius: 0; border: 0; box-shadow: none; }
 

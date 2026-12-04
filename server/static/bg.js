@@ -4,13 +4,17 @@
    Saved per device in localStorage; the page's own CSS keeps notes on a readable card.
    Text follows the background: a light background gets dark text and a light card,
    a dark one light text and a dark card (<html data-bg-tone="light|dark">), whatever
-   the phone's or computer's dark mode says. The card can be switched off (qn-bg-card).
+   the phone's or computer's dark mode says.
+   The card behind the notes (qn-bg-card): "auto" (default) shows it only when the
+   background is busy (a detailed picture, a gradient running from light to dark), so
+   plain backgrounds stay open and busy ones stay readable; "on" always; "off" never.
+   <html data-bg-busy> marks a busy background.
    Where the button goes: <script src="bg.js" data-mount="#some-el"> puts a button in
    that element; with no data-mount it adds "Background…" to the web app's ⋯ menu. */
 (() => {
   const MOUNT = document.currentScript && document.currentScript.dataset.mount;
   const KEY = "qn-bg";
-  const CARD_KEY = "qn-bg-card";   // "off" = no card behind the notes
+  const CARD_KEY = "qn-bg-card";   // "on" | "off" | missing = auto (card only on busy backgrounds)
   const PRESETS = [
     { id: "none", name: "None", css: "" },
     { id: "dawn", name: "Dawn", css: "linear-gradient(135deg,#ffecd2,#fcb69f)" },
@@ -44,32 +48,53 @@
     return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
   }
   const toneOfLum = (l) => (l > 0.18 ? "light" : "dark");
+  const hexesOf = (css) => css.match(/#[0-9a-f]{6}\b|#[0-9a-f]{3}\b/gi);
   function toneOfCss(css) {
-    const hexes = css.match(/#[0-9a-f]{6}\b|#[0-9a-f]{3}\b/gi);
+    const hexes = hexesOf(css);
     if (!hexes) return null;
     return toneOfLum(hexes.reduce((a, h) => a + lum(h), 0) / hexes.length);
   }
-  // A picture: average luminance of a small copy of it.
-  function toneOfImage(src) {
+  // A gradient is busy when it runs from light to dark: no one text colour suits both ends.
+  function busyCss(css) {
+    const l = (hexesOf(css) || []).map(lum);
+    return l.length > 1 && Math.max(...l) > 0.4 && Math.min(...l) < 0.1;
+  }
+  // A picture, from a small copy of it, blurred as it will be shown:
+  // tone = average luminance; busy = lots of edges (detail behind the text) or strong
+  // light/dark patches. Measured on test pictures: plain photos/skies ~0.004–0.006
+  // edge, busy patterns 0.018+, so the line sits at 0.012.
+  function lookOfImage(src, blur = 0) {
     return new Promise((res) => {
       const img = new Image();
       img.onload = () => {
         try {
-          const c = document.createElement("canvas"); c.width = 32; c.height = 32;
-          const g = c.getContext("2d"); g.drawImage(img, 0, 0, 32, 32);
-          const d = g.getImageData(0, 0, 32, 32).data;
-          let sum = 0;
-          for (let i = 0; i < d.length; i += 4) sum += lum("#" + [d[i], d[i + 1], d[i + 2]].map((n) => n.toString(16).padStart(2, "0")).join(""));
-          res(toneOfLum(sum / (d.length / 4)));
-        } catch { res(null); }
+          const N = 96, c = document.createElement("canvas"); c.width = N; c.height = N;
+          const g = c.getContext("2d");
+          if (blur) g.filter = `blur(${(blur * N / Math.max(320, innerWidth || 412)).toFixed(2)}px)`;
+          g.drawImage(img, -N * 0.1, -N * 0.1, N * 1.2, N * 1.2);
+          const d = g.getImageData(0, 0, N, N).data, L = [];
+          for (let i = 0; i < d.length; i += 4) L.push(lum("#" + [d[i], d[i + 1], d[i + 2]].map((n) => n.toString(16).padStart(2, "0")).join("")));
+          const mean = L.reduce((a, b) => a + b, 0) / L.length;
+          const sd = Math.sqrt(L.reduce((a, b) => a + (b - mean) ** 2, 0) / L.length);
+          let e = 0, k = 0;
+          for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+            if (x < N - 1) { e += Math.abs(L[y * N + x] - L[y * N + x + 1]); k++; }
+            if (y < N - 1) { e += Math.abs(L[y * N + x] - L[(y + 1) * N + x]); k++; }
+          }
+          res({ tone: toneOfLum(mean), busy: e / k > 0.012 || sd > 0.22 });
+        } catch { res({ tone: null, busy: null }); }
       };
-      img.onerror = () => res(null);
+      img.onerror = () => res({ tone: null, busy: null });
       img.src = src;
     });
   }
   function toneOf(v) {
     if (v.kind === "image") return v.tone || null;
     return toneOfCss(cssFor(v));
+  }
+  function busyOf(v) {
+    if (v.kind === "image") return v.busy !== false;   // not measured yet: play safe
+    return busyCss(cssFor(v));
   }
 
   const layer = document.createElement("div");
@@ -84,16 +109,21 @@
     root.classList.toggle("has-bg", !!css);
     const tone = css ? toneOf(v) : null;
     if (tone) root.dataset.bgTone = tone; else delete root.dataset.bgTone;
-    root.classList.toggle("bg-nocard", !!css && cardOff());
-    // An older saved picture without its tone: work it out once and keep it.
-    if (v.kind === "image" && v.data && !v.tone) {
-      toneOfImage(v.data).then((t) => {
+    const busy = !!css && busyOf(v);
+    root.toggleAttribute("data-bg-busy", busy);
+    const mode = cardMode();
+    root.classList.toggle("bg-nocard", !!css && (mode === "off" || (mode === "auto" && !busy)));
+    // A picture not yet measured (or measured at another blur): work it out once and keep it.
+    if (v.kind === "image" && v.data && (!v.tone || typeof v.busy !== "boolean" || (v.busyAt || 0) !== (v.blur || 0))) {
+      lookOfImage(v.data, v.blur || 0).then((look) => {
         const now = read();
-        if (t && now.kind === "image" && now.data === v.data) { now.tone = t; save(now); apply(now); }
+        if (look.tone && now.kind === "image" && now.data === v.data && (now.blur || 0) === (v.blur || 0)) {
+          Object.assign(now, look, { busyAt: now.blur || 0 }); save(now); apply(now);
+        }
       });
     }
   }
-  const cardOff = () => { try { return localStorage.getItem(CARD_KEY) === "off"; } catch { return false; } };
+  const cardMode = () => { try { const m = localStorage.getItem(CARD_KEY); return m === "on" || m === "off" ? m : "auto"; } catch { return "auto"; } };
   apply();
 
   // Shrink a picture so it fits in storage (~ a few hundred KB).
@@ -135,8 +165,11 @@
       <div class="bg-msg"></div>
     </div>
     <div class="bg-title">Look</div>
-    <label class="bg-card-l"><input type="checkbox" class="bg-card"> Card behind the notes</label>
-    <div class="bg-hint">Text colour follows the background by itself. Without the card, text sits right on the background: fine on plain colours, harder to read on busy pictures.</div>`;
+    <div class="bg-card-l">Card behind the notes
+      <span class="bg-seg" role="radiogroup" aria-label="Card behind the notes">
+        <label><input type="radio" name="bg-card" value="auto"> Auto</label><label><input type="radio" name="bg-card" value="on"> Always</label><label><input type="radio" name="bg-card" value="off"> Never</label>
+      </span></div>
+    <div class="bg-hint">Text colour follows the background by itself. Auto: no card on plain backgrounds; on a busy picture the card comes back so the text stays readable.</div>`;
   document.body.append(sheet);
   const $s = (q) => sheet.querySelector(q);
   const grid = $s(".bg-grid");
@@ -163,15 +196,14 @@
     msg.textContent = "Loading…";
     try {
       const data = await shrink(f);
-      const tone = await toneOfImage(data);
-      msg.textContent = set({ kind: "image", data, blur: +blur.value, tone }) ? "" : "That picture is too big to save on this device. Try a smaller one.";
+      const look = await lookOfImage(data, +blur.value);
+      msg.textContent = set({ kind: "image", data, blur: +blur.value, ...look, busyAt: +blur.value }) ? "" : "That picture is too big to save on this device. Try a smaller one.";
     } catch (err) { msg.textContent = err.message; }
   });
-  const cardBox = $s(".bg-card");
-  cardBox.addEventListener("change", () => {
-    try { if (cardBox.checked) localStorage.removeItem(CARD_KEY); else localStorage.setItem(CARD_KEY, "off"); } catch {}
+  sheet.querySelectorAll("input[name=bg-card]").forEach((r) => r.addEventListener("change", () => {
+    try { if (r.value === "auto") localStorage.removeItem(CARD_KEY); else localStorage.setItem(CARD_KEY, r.value); } catch {}
     apply();
-  });
+  }));
   function set(v) {
     const ok = save(v);
     if (ok) { apply(v); mark(); }
@@ -186,7 +218,7 @@
     const v = read();
     if (v.kind === "gradient") { from.value = v.from; to.value = v.to; ang.value = v.angle; }
     if (v.kind === "image") { blur.value = v.blur || 0; $s(".i-blur-v").textContent = blur.value + "px"; }
-    cardBox.checked = !cardOff();
+    const m = cardMode(); sheet.querySelectorAll("input[name=bg-card]").forEach((r) => { r.checked = r.value === m; });
     preview(); mark(); msg.textContent = ""; sheet.hidden = false;
   }
   $s(".bg-close").addEventListener("click", () => { sheet.hidden = true; });
