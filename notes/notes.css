@@ -440,3 +440,4 @@ a.note-page-tag:hover { color: var(--accent); }
    above it don't break. */
 :root:not(.ln-old-look) .note--list-head[data-vd]:not([data-vd="0"]) { margin-top: 0 !important; padding-top: 7px !important; }
 .note:has([contenteditable="true"], textarea) > .note-page-tag { display: none; }
+.note-table caption { caption-side: top; text-align: left; padding: 0 0 4px; font-style: italic; color: var(--sec); }

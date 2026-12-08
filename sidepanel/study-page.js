@@ -955,8 +955,12 @@ const StudyPage = (() => {
       if (category === "header" || category === "sub topic" || category === "list head") return 0;
       const a = anchorNote();
       if (a) {
+        // Right after a note that has notes under it (Passive Transport above
+        // Simple Diffusion): one level in, so it goes inside, above them,
+        // and doesn't cut the list off from its head.
         const next = shown[shown.indexOf(a) + 1];
-        return Math.max(a.indent || 0, next && (next.indent || 0) > (a.indent || 0) ? next.indent || 0 : 0);
+        if (next && noteParents(shown).get(String(next.id)) === String(a.id)) return Math.min(3, (a.indent || 0) + 1);
+        return a.indent || 0;
       }
       if (followLists && category !== "list point") return 0;
       const last = shown[shown.length - 1];

@@ -1181,9 +1181,33 @@
   // Where the chip row goes: right after the hidden category row.
   function row4Placeholder(container, row3) { return row3.nextSibling; }
 
+  // Table picked on a PDF selection: rows and cells rebuilt from where the
+  // words sit (the PDF only has loose words, so they came out run together);
+  // picking another type puts the words back as they were.
+  let beforeTable = null;
+  function tableFromPdf(cat) {
+    const host = globalThis.LazyNotesHost;
+    if (cat === "table") {
+      if (beforeTable !== null || !host?.tableText || !currentRange || /\t/.test(currentSelectedText || "")) return;
+      let t = null;
+      try { t = host.tableText(currentRange); } catch (_) {}
+      if (!t) return;
+      beforeTable = currentSelectedText;
+      currentSelectedText = t;
+      if (textEditEl) { textEditEl.value = t; fitTextEdit(); }
+    } else if (beforeTable !== null) {
+      if (!textEditEl || textEditEl.value === currentSelectedText) {
+        currentSelectedText = beforeTable;
+        if (textEditEl) { textEditEl.value = beforeTable; fitTextEdit(); }
+      }
+      beforeTable = null;
+    }
+  }
+
   function selectCategoryOption(cat) {
     if (!CHIP[cat] || (cat === "list head" && !listHeadOn)) cat = cat === "list head" ? "list point" : "generic";
     selectedCategory = cat;
+    tableFromPdf(cat);
     Object.entries(chipEls).forEach(([k, b]) => {
       b.classList.toggle("on", k === cat);
       b.setAttribute("aria-checked", String(k === cat));
@@ -1679,6 +1703,7 @@
     if (!parseList(selectedText, currentRange) && !/	/.test(selectedText)) selectedText = joinBrokenLines(selectedText);
 
     currentSelectedText     = selectedText;
+    beforeTable             = null;
     currentParagraphElement = paragraphElement;
 
     popupContainer.style.display = "block";

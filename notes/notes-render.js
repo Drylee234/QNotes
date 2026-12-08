@@ -25,8 +25,20 @@ const PICK_TYPES = ["header", "sub topic", "definition", "formula", "list point"
 
 // A table's text → rows of cells. Rows are lines; cells are split by tabs
 // (a table copied from a web page), else by "|", else by 2+ spaces.
+// A title line over a table (rows with tabs or pipes, the title without):
+// "Table 1: Roles of Cellular Organelles". "" when there's none.
+function tableCaption(text) {
+  const lines = String(text ?? "").split(/\n/).filter((l) => l.trim());
+  if (lines.length < 2) return "";
+  const sep = lines.some((l) => l.includes("\t")) ? "\t" : lines.filter((l) => l.includes("|")).length >= 2 ? "|" : null;
+  return sep && !lines[0].includes(sep) && lines.slice(1).some((l) => l.includes(sep)) ? lines[0].trim() : "";
+}
+
+// Rows of cells. A line break inside a cell is kept as U+2028 (a table
+// rebuilt from a PDF, pdfreader-host.js).
 function parseTable(text) {
-  const lines = String(text ?? "").split(/\n/).map((l) => l.replace(/\s+$/, "")).filter((l) => l.trim());
+  let lines = String(text ?? "").split(/\n/).map((l) => l.replace(/[ \t\r\f\v]+$/, "")).filter((l) => l.trim());
+  if (tableCaption(text)) lines = lines.slice(1);
   const by = lines.some((l) => l.includes("\t")) ? /\t/
     : lines.filter((l) => l.includes("|")).length >= Math.ceil(lines.length / 2) ? /\|/ : /\s{2,}/;
   let rows = lines.map((l) => {
@@ -41,11 +53,16 @@ function parseTable(text) {
 function renderTable(text) {
   const table = document.createElement("table");
   table.className = "note-table";
+  const cap = tableCaption(text);
+  if (cap) table.createCaption().textContent = cap;
   parseTable(text).forEach((cells, i) => {
     const tr = table.insertRow();
     cells.forEach((c) => {
       const cell = document.createElement(i === 0 ? "th" : "td");
-      cell.textContent = c;
+      String(c).split("\u2028").forEach((part, k) => {
+        if (k) cell.appendChild(document.createElement("br"));
+        cell.appendChild(document.createTextNode(part));
+      });
       tr.appendChild(cell);
     });
   });

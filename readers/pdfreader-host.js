@@ -35,7 +35,107 @@ globalThis.LazyNotesReader = {
   }
 };
 
+// ── A table selected in the PDF → rows and cells (2026-12-08) ──
+// A PDF has no table, only words placed on the page, so selecting one gave
+// all the cells run together. This rebuilds it from where the words sit:
+// lines by height, columns where several lines start at the same x, a line
+// with nothing in the first column continuing the row above (a cell with
+// several lines). Returns tab-separated rows ("\t" between cells, "\n"
+// between rows, U+2028 for a line break inside a cell), with a title line
+// first when one sits over the table; null when it doesn't look like a table.
+// boxes: [{ text, x, y, w, h }] in page pixels.
+function lnTableFromBoxes(boxes) {
+  const B = boxes.filter((b) => b && String(b.text).trim() && b.h > 0);
+  if (B.length < 4) return null;
+  const hs = B.map((b) => b.h).sort((a, b) => a - b);
+  const h = hs[Math.floor(hs.length / 2)];
+  // Lines: boxes whose middles are within half a line of each other.
+  const lines = [];
+  [...B].sort((a, b) => (a.y + a.h / 2) - (b.y + b.h / 2)).forEach((b) => {
+    const cy = b.y + b.h / 2, last = lines[lines.length - 1];
+    if (last && Math.abs(cy - last.cy) <= h * 0.5) { last.boxes.push(b); last.cy = (last.cy * (last.boxes.length - 1) + cy) / last.boxes.length; }
+    else lines.push({ cy, boxes: [b] });
+  });
+  lines.forEach((l) => l.boxes.sort((a, b) => a.x - b.x));
+  const kept = lines.filter((l) => !/^\s*\d{1,4}\s*$/.test(l.boxes.map((b) => b.text).join("")));   // page numbers
+  // Column starts: where a line starts, or a word after a wide gap.
+  const starts = [];
+  kept.forEach((l) => l.boxes.forEach((b, i) => {
+    if (i === 0 || b.x - (l.boxes[i - 1].x + l.boxes[i - 1].w) > h * 1.8) starts.push(b.x);
+  }));
+  starts.sort((a, b) => a - b);
+  const groups = [];
+  starts.forEach((x) => {
+    const g = groups[groups.length - 1];
+    if (g && x - g.xs[g.xs.length - 1] <= h * 0.8) g.xs.push(x); else groups.push({ xs: [x] });
+  });
+  const anchors = [];
+  groups.filter((g) => g.xs.length >= 2).map((g) => Math.min(...g.xs)).forEach((x) => {
+    if (!anchors.length || x - anchors[anchors.length - 1] > h * 2) anchors.push(x);
+  });
+  if (anchors.length < 2) return null;
+  const colOf = (x) => { let c = 0; anchors.forEach((a, i) => { if (x + h * 0.6 >= a) c = i; }); return c; };
+  // Each line as cells.
+  const cellsOf = (l) => {
+    const cells = anchors.map(() => "");
+    const lastIn = anchors.map(() => null);
+    l.boxes.forEach((b) => {
+      const c = colOf(b.x), p = lastIn[c];
+      const glue = p && b.x - (p.x + p.w) > h * 0.15 ? " " : "";
+      cells[c] += glue + String(b.text);
+      lastIn[c] = b;
+    });
+    return cells.map((t) => t.replace(/\s+/g, " ").trim());
+  };
+  const rowsIn = kept.map(cellsOf);
+  const multi = (r) => r.filter(Boolean).length >= 2;
+  const first = rowsIn.findIndex(multi);
+  if (first < 0 || rowsIn.filter(multi).length < 2) return null;
+  const caption = rowsIn.slice(0, first).map((r) => r.filter(Boolean).join(" ")).join(" ").trim();
+  const rows = [];
+  rowsIn.slice(first).forEach((r) => {
+    const cur = rows[rows.length - 1];
+    // Continues the row above: nothing in the first column (or only a
+    // lowercase word: a wrapped first cell).
+    const cont = cur && (!r[0] || (/^[a-z(]/.test(r[0]) && r.slice(1).every((c) => !c)));
+    if (!cont) { rows.push([...r]); return; }
+    r.forEach((t, i) => {
+      if (!t) return;
+      if (!cur[i]) { cur[i] = t; return; }
+      // A wrapped line (ends mid-sentence, next starts lowercase) joins with
+      // a space; a new item in the cell starts on its own line.
+      cur[i] += /[a-z,;(-]$/.test(cur[i]) && /^[a-z(]/.test(t) ? " " + t : "\u2028" + t;
+    });
+  });
+  const out = rows.map((r) => r.map((c) => c.replace(/\t/g, " ")).join("\t"));
+  return (caption ? caption + "\n" : "") + out.join("\n");
+}
+globalThis.lnTableFromBoxes = lnTableFromBoxes;
+
 globalThis.LazyNotesHost = {
+  // The selection as a table (Table type), or null. See lnTableFromBoxes.
+  tableText(range) {
+    if (!range) return null;
+    const layers = [...document.querySelectorAll(".textLayer")].filter((l) => range.intersectsNode(l));
+    if (!layers.length) return null;
+    const boxes = [];
+    layers.forEach((layer) => layer.querySelectorAll("span").forEach((sp) => {
+      if (sp.querySelector("span") || !range.intersectsNode(sp)) return;
+      let text = sp.textContent;
+      // The first and last pieces: only the selected part.
+      const tn = sp.firstChild;
+      if (tn && tn.nodeType === Node.TEXT_NODE) {
+        let a = 0, b = text.length;
+        if (range.startContainer === tn) a = range.startOffset;
+        if (range.endContainer === tn) b = range.endOffset;
+        text = text.slice(a, b);
+      }
+      const r = sp.getBoundingClientRect();
+      if (r.width && r.height && text.trim()) boxes.push({ text, x: r.left, y: r.top, w: r.width, h: r.height });
+    }));
+    return lnTableFromBoxes(boxes);
+  },
+
   // The PDF outline section the selection is in: { title, depth } or null.
   sectionFor(el) {
     const page = this.pageOf(el);

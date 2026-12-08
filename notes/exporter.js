@@ -105,7 +105,8 @@ function mdNotes(notes, depth) {
       case "definition": out.push(`**${text}**`); break;
       case "formula":    out.push(mdCode(note.text)); break;
       case "table": {
-        const rows = parseTable(note.text).map((r) => `| ${r.map((c) => mdInline(c).replace(/\|/g, "\\|")).join(" | ")} |`);
+        if (tableCaption(note.text)) out.push(`*${tableCaption(note.text)}*`, "");
+        const rows = parseTable(note.text).map((r) => `| ${r.map((c) => mdInline(c).replace(/\|/g, "\\|").replace(/\u2028/g, "<br>")).join(" | ")} |`);
         if (rows.length) rows.splice(1, 0, `|${" --- |".repeat(parseTable(note.text)[0].length)}`);
         out.push(rows.join("\n"));
         break;
@@ -220,7 +221,12 @@ function htmlNotes(notes, depth) {
       case "list head":  out.push(`<h${Math.min(hd + 1, 6)}>${text}</h${Math.min(hd + 1, 6)}>`); break;
       case "definition": out.push(`<p class="definition"><strong>${text}</strong></p>`); break;
       case "formula":    out.push(`<pre class="formula"><code>${text}</code></pre>`); break;
-      case "table":      out.push(`<table class="note-table">${parseTable(note.text).map((r, i) => `<tr>${r.map((c) => { const t = i ? "td" : "th"; const e = document.createElement("i"); e.textContent = c; return `<${t}>${e.innerHTML}</${t}>`; }).join("")}</tr>`).join("")}</table>`); break;
+      case "table": {
+        const esc = (c) => { const e = document.createElement("i"); e.textContent = c; return e.innerHTML.replace(/\u2028/g, "<br>"); };
+        const cap = tableCaption(note.text);
+        out.push(`<table class="note-table">${cap ? `<caption>${esc(cap)}</caption>` : ""}${parseTable(note.text).map((r, i) => `<tr>${r.map((c) => { const t = i ? "td" : "th"; return `<${t}>${esc(c)}</${t}>`; }).join("")}</tr>`).join("")}</table>`);
+        break;
+      }
       case "figure":     out.push(`<figure class="figure">${/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(note.image || "") ? `<img src="${note.image}" alt="${text}">` : ""}${note.text ? `<figcaption>${text}</figcaption>` : ""}</figure>`); break;
       default:           out.push(isPlainHead(notes, i)
         ? `<p class="list-head"><strong>${text.replace(/\s*[:：]$/, "")}:</strong></p>`

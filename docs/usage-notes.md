@@ -316,3 +316,6 @@ seen → cause → what changed (commit) or what's still open.
 - Owner: "build it" (both indent fixes) + write a note between two notes + empty lines at a note's edge still stripped + "try to implement" choosing the next note's level before saving. All built, tested in Chromium on the Transport notes' shape (both ways it might be stored). Alert to the owner: keeping edge empty lines undoes the 2026-11-27 trim for typed notes (that trim was for highlights' stray line breaks, still trimmed); switch `lnKeepEdgeLines`.
 - Owner's recording of saving a table (PDF p.10–11, Table type): came out as one bold run-on paragraph. Whose: ours. Logged (roadmap §2), not built.
 - Owner: with a background on, Settings don't show. Whose: ours (header blur trapped the full-panel Settings). Fixed with one CSS line, tested.
+- Owner, on the edge-lines alert: "that's for highlights, when I type the notes it's different": the trim was for highlights; typed notes keep their empty lines. Nothing changed.
+- Owner asked how to insert under Passive Transport above Simple Diffusion ("right now I type it then move it all the way up"). The ＋ / Ctrl+Enter built the same day already does it; it now lands inside Passive Transport (one level in) instead of cutting its list off. Habit tip: ＋ on the note you want to write after.
+- Owner: "do the table fix" → built (roadmap §2).
