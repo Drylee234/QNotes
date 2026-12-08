@@ -304,3 +304,8 @@ seen → cause → what changed (commit) or what's still open.
 ## 2026-12-04 (latest+1) · "Zoom on PC can get better, compare it to Chrome"
 - Owner compared our PC reader's zoom with Chrome's. Whose: ours. Measured: page jumped ~600 px after letting go of a pinch, left side unreachable when zoomed in, Ctrl+wheel far too sensitive, toolbar slid sideways. Rebuilt to behave like Chrome (roadmap §4). Note for the owner: the % shown changed meaning (100% = Chrome's 100% = real size).
 - Owner asked "does the lag also disappear". Honest answer after measuring: not with the first version (it was laggier while pinching on a big book). Whose: ours (Claude reported "no snap" without measuring smoothness). Fixed the gesture path and a hidden cost from the loading shimmer; lesson: measure frame times old vs new for any zoom/scroll change, not only positions.
+
+## 2026-12-08 · Tables; a note that wouldn't delete ("p1"); indentation history
+- Owner: table noting "is ass", "but neither is the main" (unclear what "the main" is: asked). Logged in roadmap §2, not built.
+- Owner: sometimes can't delete a note because of the "p1" at its end. Whose: probably ours (hover page tag). Not reproduced; screenshot asked. Logged, not built.
+- Owner asked for the history of everything on indentation → `docs/indentation-history.md`.
