@@ -309,3 +309,4 @@ seen → cause → what changed (commit) or what's still open.
 - Owner: table noting "is ass", "but neither is the main" (unclear what "the main" is: asked). Logged in roadmap §2, not built.
 - Owner: sometimes can't delete a note because of the "p1" at its end. Whose: probably ours (hover page tag). Not reproduced; screenshot asked. Logged, not built.
 - Owner asked for the history of everything on indentation → `docs/indentation-history.md`.
+- Owner: tried to outdent a list point out of its list; ⇤ did nothing, ⇥ moved it once, then "3 levels deep at most"; the first point seemed to belong to nothing. Whose: ours. Points are stored at the head's level but drawn one step in, so ⇤ silently can't move a point that looks indented. Habit tip given: changing a point to Plain is a type change (⋯ / Alt+M), not an outdent. Logged with ideas (roadmap §2), not built.

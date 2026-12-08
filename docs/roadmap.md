@@ -111,6 +111,12 @@ Today a topic reads like a pile of highlights. The parts that already feel like 
 - 🐞 **Noting tables is bad** (owner, 2026-12-08: "the table noting functionality is ass"; "but neither is the main"). Not specified yet: saving a table from a PDF/page, how it shows in Study, or editing it. Ask for a screenshot of a table saved and how it should look.
   **Why:** the owner's books have tables; a note of one should read like the table.
 
+- 🐞 **Can't outdent a list point out of its list** (owner, 2026-12-08). Wanted a point out of the list ("it was supposed to not be one"): ⇤ did nothing, only ⇥ seemed to move it, it moved once, then "Can't indent further: notes go 3 levels deep at most"; the first point also seemed to belong to no point.
+  **Cause found (simulated with the real code):** list points are saved at the *same* level as their list head (e.g. 0) but drawn one step in under it (design A). So a point that looks indented is already at level 0: ⇤ has nowhere to go and fails **silently** (the "can't" message only exists for ⇥). ⇥ then sets it to 1, which nests it under the point above (drawn 2 steps in). The 3-level limit counts everything nested under the note too, and the message doesn't say so. Not reproduced: ⇥ looking like an outdent (needs a screenshot).
+  **Why:** the arrows must move what you see; a note that "can't move" must say why.
+  Existing way (📘): a point that shouldn't be a point is a *type* change, not an indent: edit it → ⋯ (Alt+M) → type Plain; it then leaves the list.
+  Ideas (not built, owner to pick): (1) ⇤ on a list point at the head's level turns it out of the list (asks: "Make it a Plain note?"); (2) ⇤ that can't move says why; (3) the 3-level message names the deep note that blocks it.
+
 ## 2b. Unclear to the owner (explain, or redesign)
 - 📘💡 **"Extension context invalidated"** (checked 2026-11-29: the highlighter script already goes quiet after a reload; the error the owner saw likely comes from another script sending a message without catching it) (owner screenshot, 2026-11-28, extensions page errors): the old copy of Q-notes still running in an open tab after a reload/update tries to talk to the extension. Harmless; refresh the tab. Idea: catch it quietly in content scripts (and maybe show "Q-notes was updated, refresh this tab").
   **Why:** a red error on the extensions page looks like something broke.
