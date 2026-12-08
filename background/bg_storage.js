@@ -211,6 +211,13 @@ export async function insertHighlight(id, payload, courseName, topicName) {
     inheritIndent = Math.min(3, lvl + 1);
   }
 
+  // Placed by hand in the Study tab (a level picked before saving, or
+  // "write a note after this one").
+  const placed = placeOf(topic, payload.place);
+  if (placed) {
+    if (placed.indent !== null) inheritIndent = placed.indent;
+    if (placed.order !== null) placeOrder = placed.order;
+  }
 
   topic.highlights[id] = {
     ...(inheritIndent ? { indent: inheritIndent } : {}),
@@ -234,6 +241,27 @@ export async function insertHighlight(id, payload, courseName, topicName) {
 
   await setLazyNotes(data);
   return topic.highlights[id];
+}
+
+// place: { indent?: 0-3, after?: id } from the Study tab's note box.
+// Returns { indent, order } (null = not set), or null for no place.
+// after: right after that note, before the one that follows it now.
+function placeOf(topic, place) {
+  if (!place || typeof place !== "object") return null;
+  const indent = typeof place.indent === "number" && Number.isFinite(place.indent)
+    ? Math.max(0, Math.min(3, Math.round(place.indent))) : null;
+  let order = null;
+  if (place.after != null) {
+    const ord = (n) => (typeof n.order === "number" ? n.order : (Date.parse(n.timestamp) || 0));
+    const all = [...Object.values(topic.highlights || {}), ...Object.values(topic.notes || {})].sort((a, b) => ord(a) - ord(b));
+    const a = topic.highlights?.[place.after] || topic.notes?.[place.after];
+    const i = a ? all.indexOf(a) : -1;
+    if (i >= 0) {
+      const next = all[i + 1];
+      order = next ? (ord(a) + ord(next)) / 2 : ord(a) + 1000;
+    }
+  }
+  return indent === null && order === null ? null : { indent, order };
 }
 
 // A new note sits at the indent of the last note in the topic, so you stay
@@ -287,14 +315,19 @@ export async function countHighlights(courseName, topicName) {
 // Typed notes — nested at courses[course].topics[topic].notes
 // ---------------------------------------------------------------------------
 
-export async function insertTypedNote(id, courseName, topicName, text) {
+export async function insertTypedNote(id, courseName, topicName, text, place = null) {
   const data = await getLazyNotes();
   const topic = data.courses[courseName]?.topics?.[topicName];
   if (!topic) return null;
 
   if (!topic.notes) topic.notes = {};
-  const indent = await followIndent(topic, "typed");
-  topic.notes[id] = { ...(indent ? { indent } : {}), text, timestamp: new Date().toISOString(), edited: null };
+  const placed = placeOf(topic, place);
+  const indent = placed && placed.indent !== null ? placed.indent : await followIndent(topic, "typed");
+  topic.notes[id] = {
+    ...(indent ? { indent } : {}),
+    ...(placed && placed.order !== null ? { order: placed.order } : {}),
+    text, timestamp: new Date().toISOString(), edited: null
+  };
 
   await setLazyNotes(data);
   return topic.notes[id];

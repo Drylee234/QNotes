@@ -242,6 +242,7 @@ const StudyPage = (() => {
     // Keep keyboard focus on the same note across a redraw (a move or indent
     // can redraw more than once).
     const hadFocus = noteList.contains(document.activeElement) ? document.activeElement.closest(".note")?.dataset.id : null;
+    const scroller = scrollerOf(noteList), keepTop = scroller ? scroller.scrollTop : 0;
     noteList.innerHTML = "";
     shown = entries;
     entries.forEach((entry) => {
@@ -250,6 +251,9 @@ const StudyPage = (() => {
       noteList.appendChild(el);
     });
     LnFold.apply(noteList, entries);   // ▾ / ▸ on headers, sub topics, list heads
+    if (focusAfterDraw) LnFold.reveal(noteList, entries, focusAfterDraw);
+    if (scroller) scroller.scrollTop = keepTop;   // emptying the list scrolled it to the top
+    try { NextPlace.draw(); } catch (_) {}   // (not set up yet on the first draw)
     rovingAfterRender();
     const refocus = focusAfterDraw || hadFocus;
     if (refocus) {
@@ -277,6 +281,14 @@ const StudyPage = (() => {
         ?.scrollIntoView({ block: "nearest" });
       scrollToId = null;
     }
+  }
+
+  function scrollerOf(el) {
+    for (let e = el; e && e !== document.body; e = e.parentElement) {
+      const o = getComputedStyle(e).overflowY;
+      if ((o === "auto" || o === "scroll") && e.scrollHeight > e.clientHeight) return e;
+    }
+    return document.scrollingElement;
   }
 
   // No topic open (no course picked, or a course without topics).
@@ -329,7 +341,7 @@ const StudyPage = (() => {
       box.insertQuoteAt(null, note.text);
     });
     el.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && e.target === el) {
+      if (e.key === "Enter" && e.target === el && !e.ctrlKey && !e.metaKey) {   // Ctrl+Enter: write after it
         e.preventDefault();
         edit();
       }
@@ -350,7 +362,7 @@ const StudyPage = (() => {
       edit();
     });
     el.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && e.target === el) {
+      if (e.key === "Enter" && e.target === el && !e.ctrlKey && !e.metaKey) {   // Ctrl+Enter: write after it
         e.preventDefault();
         edit();
       }
@@ -367,6 +379,10 @@ const StudyPage = (() => {
   const NEST_PX = 18;
   const kindOf = (n) => (n.kind === "typed" ? "typed" : "highlight");
 
+  // Settings › More options › "＋ on notes: write a note after it" (lnWriteAfter).
+  let writeAfterOn = true;
+  chrome.storage.local.get("lnWriteAfter", (r) => { writeAfterOn = r?.lnWriteAfter !== false; });
+  chrome.storage.onChanged.addListener((c, a) => { if (a === "local" && "lnWriteAfter" in c) { writeAfterOn = c.lnWriteAfter.newValue !== false; requestRender(); } });
   function arrangeable(el, note) {
     const nest = Math.max(0, Math.min(3, note.indent || 0));
     if (nest) {
@@ -391,6 +407,16 @@ const StudyPage = (() => {
       return b;
     };
     tools.append(handle, btn("⇤", "Outdent (Shift+Tab)", -1), btn("⇥", "Indent (Tab)", 1));
+    if (writeAfterOn) {
+      const add = document.createElement("button");
+      add.type = "button";
+      add.className = "note-indent note-add";
+      add.textContent = "+";
+      add.title = "Write a note right after this one (Ctrl+Enter)";
+      add.setAttribute("aria-label", add.title);
+      add.addEventListener("click", (e) => { e.stopPropagation(); NextPlace.writeAfter(note); });
+      tools.append(add);
+    }
     el.prepend(tools);
     handle.addEventListener("mousedown", (e) => e.preventDefault());   // no native drag / text selection
     handle.addEventListener("pointerdown", (e) => startReorder(e, el, note));
@@ -417,7 +443,7 @@ const StudyPage = (() => {
     const lead = many ? shown.filter((n) => picked.has(String(n.id))) : [note];
     const plan = indentPlan(shown, lead, delta, alone || indentAlone);
     if (!plan.items.length) {
-      if (plan.stuck && delta > 0) showError("Can't indent further: notes go 3 levels deep at most.");
+      if (indentStuckText(plan, delta)) showError(indentStuckText(plan, delta));
       return;
     }
     focusAfterDraw = note.id;
@@ -656,6 +682,10 @@ const StudyPage = (() => {
     } else if (e.key === "Escape" && picked.size) {
       e.preventDefault();
       clearPicked();
+    } else if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key === "Enter") {
+      if (!note) return;
+      e.preventDefault();
+      NextPlace.writeAfter(note);
     } else if (e.key === "Home" || e.key === "End") {
       e.preventDefault();
       setActiveNote(e.key === "Home" ? els[0] : els[els.length - 1]);
@@ -759,8 +789,8 @@ const StudyPage = (() => {
 
   // Storage is the judge of success: another extension page answering the
   // message first could hand back an empty reply even though it saved.
-  async function saveTypedNote({ id, courseName, topicName, text }) {
-    const reply = await send({ type: "SAVE_TYPED_NOTE", id, courseName, topicName, text });
+  async function saveTypedNote({ id, courseName, topicName, text, place = null }) {
+    const reply = await send({ type: "SAVE_TYPED_NOTE", id, courseName, topicName, text, ...(place ? { place } : {}) });
     if (reply?.ok) return true;
     if (await typedNoteText({ courseName, topicName }, id) === text.replace(/\s+$/, "")) return true;
     showError(`Couldn't save your note: ${reply?.reason || "unknown error"}`);
@@ -837,8 +867,15 @@ const StudyPage = (() => {
     if (boxEditing) noteList.querySelector(`.note[data-id="${CSS.escape(String(boxEditing.id))}"]`)?.classList.add("in-box");
   }
 
+  // A typed note's words: empty lines at its edges kept when
+  // Settings › "Keep empty lines…" is on (lnKeepEdgeLines, default on).
+  let keepEdges = true;
+  chrome.storage.local.get("lnKeepEdgeLines", (r) => { keepEdges = r?.lnKeepEdgeLines !== false; });
+  chrome.storage.onChanged.addListener((c, a) => { if (a === "local" && "lnKeepEdgeLines" in c) keepEdges = c.lnKeepEdgeLines.newValue !== false; });
+  const typedWords = (box) => (keepEdges && box.rawValue !== undefined ? box.rawValue : String(box.value || "").trim());
+
   async function submitComposer() {
-    const text = composerInput.value.trim();
+    const text = typedWords(composerInput);
     if (boxEditing) {
       const { id, where } = boxEditing;
       if (text && await saveTypedNote({ id, ...where, text })) { scrollToId = id; stopBoxEdit(); }
@@ -856,22 +893,157 @@ const StudyPage = (() => {
       chrome.runtime.sendMessage({   // no reply for highlights, same as a drop
         type: "NEW_HIGHLIGHT", id, text: words, context: null, category: composerType.value,
         course: target.courseName, topic: target.topicName, annotation: "",
-        sourceUrl: null, sourceTitle: null, anchor: null
+        sourceUrl: null, sourceTitle: null, anchor: null, place: NextPlace.forSave(composerType.value)
       });
       dropPendingMoves(composerInput);
       composerInput.value = "";
       scrollToId = id;
+      NextPlace.saved(id);
       return;
     }
 
     const id = crypto.randomUUID();
-    if (!await saveTypedNote({ id, ...target, text })) return;
+    if (!await saveTypedNote({ id, ...target, text, place: NextPlace.forSave("") })) return;
 
     await finishMoves(composerInput, text);
     composerInput.value = "";
     autoGrow(composerInput);
     scrollToId = id;
+    NextPlace.saved(id);
   }
+
+  // ── Where the next note lands (2026-12-08, owner) ──
+  // A line over the note box says where the note you're typing will go
+  // ("Lands under “Passive Transport” · level 1") and a dashed line in the
+  // list shows the spot. Alt+← / Alt+→ in the note box change the level
+  // before saving; ＋ on a note (or Ctrl+Enter on it) writes the next notes
+  // right after it, until Esc or ×. Settings › More options › "Show where
+  // the next note lands" (lnNextNoteBar).
+  const NextPlace = (() => {
+    let after = null;      // id: write after this note (null = at the end)
+    let level = null;      // 0-3 picked with Alt+←/→ (null = automatic)
+    let barOn = true, followLists = false;
+    chrome.storage.local.get(["lnNextNoteBar", "lnIndentFollowLists"], (r) => { barOn = r?.lnNextNoteBar !== false; followLists = r?.lnIndentFollowLists === true; draw(); });
+    chrome.storage.onChanged.addListener((c, a) => {
+      if (a !== "local") return;
+      if ("lnNextNoteBar" in c) { barOn = c.lnNextNoteBar.newValue !== false; draw(); }
+      if ("lnIndentFollowLists" in c) followLists = c.lnIndentFollowLists.newValue === true;
+    });
+    const bar = document.createElement("div");
+    bar.id = "composer-place";
+    bar.innerHTML = '<span class="cp-text"></span><span class="cp-btns">' +
+      '<button type="button" class="cp-out" title="One level out (Alt+←)" aria-label="One level out">⇤</button>' +
+      '<button type="button" class="cp-in" title="One level in (Alt+→)" aria-label="One level in">⇥</button>' +
+      '<button type="button" class="cp-end" title="Back to writing at the end (Esc)" aria-label="Back to the end">×</button></span>';
+    bar.querySelectorAll("button").forEach((b) => { b.tabIndex = -1; b.addEventListener("mousedown", (e) => e.preventDefault()); });
+    bar.querySelector(".cp-out").addEventListener("click", () => shift(-1));
+    bar.querySelector(".cp-in").addEventListener("click", () => shift(1));
+    bar.querySelector(".cp-end").addEventListener("click", () => { after = null; level = null; draw(); });
+    composer.prepend(bar);
+    const mark = document.createElement("div");
+    mark.className = "next-mark";
+    mark.setAttribute("aria-hidden", "true");
+
+    const words = (n, max = 28) => {
+      const t = String(n?.text || "").replace(/[#*=>_`]/g, "").replace(/\s+/g, " ").trim();
+      return t.length > max ? t.slice(0, max - 1) + "…" : t;
+    };
+    const anchorNote = () => (after != null ? shown.find((n) => String(n.id) === String(after)) : null) || null;
+    // The level the background would give it (bg_storage.js followIndent),
+    // or the one picked.
+    function autoLevel(category) {
+      if (category === "header" || category === "sub topic" || category === "list head") return 0;
+      const a = anchorNote();
+      if (a) {
+        const next = shown[shown.indexOf(a) + 1];
+        return Math.max(a.indent || 0, next && (next.indent || 0) > (a.indent || 0) ? next.indent || 0 : 0);
+      }
+      if (followLists && category !== "list point") return 0;
+      const last = shown[shown.length - 1];
+      return last ? Math.min(3, last.indent || 0) : 0;
+    }
+    const category = () => composerType.value || "";
+    const levelNow = () => (level !== null ? level : autoLevel(category()));
+    // The note list with the new note put in, to see what it sits under.
+    function preview() {
+      const fake = { id: "__next__", kind: category() ? "highlight" : "typed", category: category() || undefined, indent: levelNow(), text: composerInput.value || "" };
+      const a = anchorNote();
+      const list = [...shown];
+      list.splice(a ? list.indexOf(a) + 1 : list.length, 0, fake);
+      const parent = noteParents(list);
+      return { list, parent, fake };
+    }
+    function shift(d) {
+      level = Math.max(0, Math.min(3, levelNow() + d));
+      draw();
+    }
+    function draw() {
+      const want = barOn && !!target && !boxEditing && (after != null || composer.matches(":focus-within"));
+      bar.hidden = !want;
+      if (!want) { mark.remove(); return; }
+      const { list, parent, fake } = preview();
+      const owner = list.find((n) => String(n.id) === parent.get("__next__"));
+      const lv = levelNow();
+      const a = anchorNote();
+      const under = owner ? `under “${words(owner)}”` : "at the left edge";
+      bar.querySelector(".cp-text").textContent = `Level ${lv}${level !== null ? " (picked)" : ""} · ` +
+        (a ? `after “${words(a, 22)}”` + (owner && owner !== a ? `, ${under}` : "") : under);
+      bar.title = "Where your next note goes. Alt+← / Alt+→: level · Esc or ×: back to the end";
+      bar.querySelector(".cp-out").disabled = lv <= 0;
+      bar.querySelector(".cp-in").disabled = lv >= 3;
+      bar.querySelector(".cp-end").hidden = after == null && level === null;
+      bar.classList.toggle("inserting", after != null);
+      // The dashed line: where it goes, as deep as it will be drawn.
+      let d = 0;
+      try { d = LnReading.drawDepths(list, parent).get("__next__") || 0; } catch (_) {}
+      let subs = 0;
+      for (let p = parent.get("__next__"); p; p = parent.get(p)) if (list.find((n) => String(n.id) === p)?.category === "sub topic") subs++;
+      if (fake.category === "header" || fake.category === "sub topic") { d = 0; subs = 0; }
+      mark.style.setProperty("--mark-px", `${d * 20 + subs * 18}px`);
+      const els = [...noteList.querySelectorAll(".note[data-id]")].filter((el) => !el.classList.contains("note--folded-away"));
+      const at = a ? noteList.querySelector(`.note[data-id="${CSS.escape(String(a.id))}"]`) : els[els.length - 1];
+      if (at) at.after(mark); else noteList.appendChild(mark);
+    }
+    composer.addEventListener("focusin", draw);
+    composer.addEventListener("focusout", () => setTimeout(draw, 0));
+    composerInput.addEventListener("input", () => { if (!bar.hidden) draw(); });
+    composerType.addEventListener("change", draw);
+    composerInput.addEventListener("keydown", (e) => {
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === "ArrowLeft" || e.key === "ArrowRight") && barOn && !boxEditing) {
+        e.preventDefault();
+        e.stopPropagation();
+        habit("key-alt-indent-box");
+        shift(e.key === "ArrowRight" ? 1 : -1);
+      } else if (e.key === "Escape" && !boxEditing && (after != null || level !== null) && !composerInput.value.trim()) {
+        e.preventDefault();
+        after = null; level = null; draw();
+      }
+    }, true);
+    return {
+      draw,
+      // Write the next note(s) right after this one.
+      writeAfter(note) {
+        after = note.id; level = null;
+        stopBoxEdit();
+        composerInput.focus();
+        draw();
+        requestAnimationFrame(() => mark.scrollIntoView({ block: "center" }));
+      },
+      // What to send with a save (null: the usual place).
+      forSave(cat) {
+        if (after == null && level === null) return null;
+        return { ...(after != null ? { after } : {}), indent: level !== null ? level : autoLevel(cat || "") };
+      },
+      // Saved: keep writing after the new note when inserting; the level
+      // picked was for that note only.
+      saved(id) {
+        if (after != null) after = id;
+        level = null;
+        setTimeout(draw, 0);
+      },
+      forget(id) { if (String(after) === String(id)) { after = null; draw(); } }
+    };
+  })();
 
   // Tab after typing goes to "Save as" (arrow keys or a letter pick the
   // type), Enter there saves; Shift+Tab goes back. In a list, Tab indents.
@@ -978,7 +1150,7 @@ const StudyPage = (() => {
         closeEditor();
         return;
       }
-      const text = input.value.trim();
+      const text = typedWords(input);
       // Emptying a note doesn't delete it (that's the × button): keep it.
       if (!text || text === note.text) {
         closeEditor();

@@ -85,7 +85,8 @@
   }
   const inlineText = (el) => inlineNodes([...el.childNodes]);
 
-  function toText(root) {
+  // keepEdges: empty lines at the start / end stay (only spaces at line ends go).
+  function toText(root, keepEdges = false) {
     const lines = [];
     const pushText = (t) => t.replace(/\n$/, "").split("\n").forEach((l) => lines.push(l));
 
@@ -123,6 +124,10 @@
       flush();
     };
     walk(root);
+    if (keepEdges) {
+      const t = lines.join("\n").replace(/[ \t\u00a0]+$/gm, "");
+      return t.trim() ? t : "";
+    }
     return lines.join("\n").replace(/^\s*\n/, "").replace(/\s+$/, "");
   }
 
@@ -179,6 +184,9 @@
         get: () => toText(box),
         set: (v) => { box.innerHTML = v ? toHtml(v) : ""; updateEmpty(); }
       },
+      // The words with empty lines at the edges kept (Settings › "Keep empty
+      // lines at the start / end of your typed notes").
+      rawValue: { get: () => toText(box, true) },
       disabled: {
         get: () => disabled,
         set: (v) => { disabled = !!v; box.contentEditable = disabled ? "false" : "true"; box.classList.toggle("is-disabled", disabled); }

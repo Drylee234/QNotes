@@ -13,14 +13,16 @@ export async function handleSaveTypedNote(message) {
   if (!result.valid) return { ok: false, reason: result.reason };
 
   const { courseName, topicName } = message;
-  const text = message.text.replace(/\s+$/, "");
+  // Spaces at line ends go; empty lines at the edges stay (the panel
+  // trims them unless "Keep empty lines…" is on).
+  const text = message.text.replace(/[ \t\u00a0]+$/gm, "");
 
   const updated = message.id
     ? await updateTypedNote(message.id, courseName, topicName, text)
     : null;
 
   const id = message.id || crypto.randomUUID();
-  if (!updated && !(await insertTypedNote(id, courseName, topicName, text))) {
+  if (!updated && !(await insertTypedNote(id, courseName, topicName, text, message.place || null))) {
     // The topic went away after the check above (deleted in another window).
     return { ok: false, reason: `Topic "${topicName}" no longer exists.` };
   }

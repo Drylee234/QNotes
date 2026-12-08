@@ -880,7 +880,7 @@ async function renderDisplay() {
   function indentBy(note, delta, alone = false) {
     const plan = indentPlan(shown, [note], delta, alone || indentAlone);
     if (plan.items.length) arrange(plan.items, note.id);
-    else if (plan.stuck && delta > 0) alert("Can't indent further: notes go 3 levels deep at most.");
+    else if (indentStuckText(plan, delta)) alert(indentStuckText(plan, delta));
   }
   // Same as the Study tab: the note's order goes between its new
   // neighbours, or the topic is renumbered when they're too close.

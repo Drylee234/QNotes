@@ -79,7 +79,7 @@ function typedNoteBlocks(text) {
 // Returns safe HTML (everything is escaped first). Used by the Study tab,
 // All notes and the HTML export.
 // ---------------------------------------------------------------------------
-function typedNoteHtml(text) {
+function typedNoteHtml(text, { keepEdges = false } = {}) {
   const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const inline = (s) => esc(s)
     .replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, "<strong>$1</strong>")
@@ -130,8 +130,10 @@ function typedNoteHtml(text) {
     para.push(line);
   });
   flushAll();
-  while (out[0] === '<div class="tn-blank"></div>') out.shift();
-  while (out[out.length - 1] === '<div class="tn-blank"></div>') out.pop();
+  if (!keepEdges) {
+    while (out[0] === '<div class="tn-blank"></div>') out.shift();
+    while (out[out.length - 1] === '<div class="tn-blank"></div>') out.pop();
+  }
   return out.join("");
 }
 

@@ -28,11 +28,17 @@ Gathered 2026-12-08 from `docs/roadmap.md`, `docs/usage-notes.md`, `docs/handoff
 17. 💡 **List points always share one indent** ("perhaps"). Alert given: automatic would cost nesting a point under a point. ⏸ Parked: owner never nests a point under a point.
 18. 💡 **See where the next note lands before saving** (a dashed "lands here" line + "Goes under X · level N · Alt+← out" over the note box; Alt+←/→ before saving). ⏸ Parked. Owner's real need: outdent before saving, since the guess is usually too deep.
 
+## 2026-12-08 — arrows that matched the screen
+19. Owner's recording: on "Osmotic Pressure" ⇥ moved it left, ⇤ right; ⇤ at the edge silent. Cause: a list point stayed in its head's list whatever its level. **Built:** a point outdented past its head joins the list at its level; ⇤/⇥ take as many saved steps as needed to visibly move; "can't" messages say why; moving into a folded note opens it; the list keeps its scroll.
+20. "Passive Transport:" + its meaning, then Simple Diffusion / Facilitated diffusion: the points had no head. **Built:** a Plain or typed "Term:" line heads the points after its own nested notes.
+21. #18 built: line over the note box with the next note's level and owner, dashed line in the list, Alt+←/→ before saving (`lnNextNoteBar`).
+22. Write a note between two notes: ＋ / Ctrl+Enter on a note (`lnWriteAfter`).
+
 ## Still open (not built)
 - C: numbered lists that follow indents (1. → a. → i.).
 - Drag-to-indent / horizontal edge bar instead of ⇤ ⇥.
 - Different gap inside a level vs at an indent change.
-- #17 and #18 above (parked).
+- #17 above (parked).
 
 ## Settings that bring old indent behaviour back
 `lnIndentAlone`, `lnIndentFollowLists`, `lnOldNoteLook`, `lnNoteGap`, `lnToolsSize` (all under Settings › Old ways).

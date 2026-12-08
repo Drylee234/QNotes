@@ -528,3 +528,25 @@ html.has-bg #study-view.visible #study-picker { background: transparent; box-sha
 html.has-bg.bg-nocard #study-view.visible { background: none; border-color: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 @media (min-width: 900px) { html.has-bg #study-view.visible { max-width: 860px; margin: 20px auto; padding: 18px 26px 24px; } }
 #study-picker .bg-open-btn { margin-left: auto; }
+
+/* ── Where the next note lands (study-page.js NextPlace) ── */
+#composer-place {
+  flex-basis: 100%; display: flex; align-items: center; gap: 6px; min-width: 0;
+  padding: 0 2px 4px; font-size: 11px; color: var(--dim);
+}
+#composer-place[hidden] { display: none; }
+#composer-place .cp-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#composer-place.inserting .cp-text { color: var(--accent); }
+#composer-place .cp-btns { display: flex; gap: 2px; flex: none; }
+#composer-place button {
+  width: 22px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: transparent;
+  color: var(--sec); font-size: 13px; font-weight: 700; cursor: pointer;
+}
+#composer-place button:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent); }
+#composer-place button:disabled { opacity: .35; cursor: default; }
+#composer-place button[hidden] { display: none; }
+#note-list .next-mark {
+  height: 0; margin: 3px 4px 3px calc(18px + var(--mark-px, 0px));
+  border-top: 2px dashed var(--accent); opacity: .7; pointer-events: none;
+}
+#note-list .note-add { font-size: 16px; }
