@@ -79,6 +79,11 @@ Today a topic reads like a pile of highlights. The parts that already feel like 
   Was: 💡 Editing your most recent typed note happens back in the note box (where you type), not in place in the list.
   **Why:** you're usually still writing that thought; going back to the box feels like one continuous note, not editing a separate item.
 
+- 💡 **The topic as one big note, like Notepad** (owner, 2026-12-08: "remove the individuality of the notes and make them one big thing"). Type anywhere in the topic; Enter = new line at the same level; Tab / Shift+Tab (or ⇤ ⇥ beside the line you're on) indent any line(s); the type picker (Plain, Header, Point…) only matters while noting down; to make a line a head (or anything) later, select it and pick a type from a small bar that pops up (or Alt+1…7). Highlights from documents sit in it like typed lines, with their page tag on hover.
+  **Why:** separate note boxes make the owner click into a note (edit) and Esc out before any key works, the ⇤ ⇥ live far away at the edge, text can't be selected across notes, and the structure is guessed from types instead of being what you see.
+  **Test run (2026-12-08, Claude, standalone page on the Transport notes, not in the app):** feels like a normal document: writing an example under "Simple Diffusion" = click its end, Enter, type. Selecting three factor lines and pressing Alt+1 made them Plain at once. Head → Enter gives its first point one level in. No level limit (went 7 deep). Found: in a Notepad-style page, outdenting a middle point ("Saturation") makes the deeper line after it ("Competition") its child (how Word/Docs behave): it's the only way that moves nothing, but it surprised Claude once. Mouse ⇤ ⇥ beside the line can cover a bullet on narrow lines. Phone: no Tab key, so the ⇤ ⇥ beside the line are the only way.
+  **Goes with "what you see is what's saved" (owner liked the idea, 2026-12-08):** each note's saved level = the level it's drawn at (today a list point is saved at its head's level but drawn one step in, and who-owns-what is guessed: `noteParents`). One-time change: saved level := drawn level for every note (looks identical, checked topic by topic), then a note simply sits under the nearest less-indented line above it. **3-level limit removed** (owner: "perhaps we can remove the 3 level limit"). Explained badly the first time (owner: "I don't get your idea"): show with images next time.
+
 ## 2. UX (how it behaves)
 - ✅ Bigger ⋮⋮ ⇤ ⇥ arrange buttons on the left edge.
 - ✅ Settings regrouped (everyday · Fine-tuning · Old ways · ↺ · find box).
@@ -138,6 +143,15 @@ Today a topic reads like a pile of highlights. The parts that already feel like 
 
 - 🐞 ✅ **Settings didn't show with a custom background** (owner, 2026-12-08; fixed same day). With a background on, ⚙ opened Settings as a thin strip at the top with the notes still showing. Cause: the header's frosted blur (`backdrop-filter`) makes the header the box that full-panel Settings fill. Fix: no blur on the header while Settings are open (study.css). Tested in Chromium with Night and Dawn.
   **Why:** settings must always be reachable, whatever the background.
+
+- 🐞 **Dashed "lands here" line didn't follow ⇥ on the next-note bar** (owner screenshot, 2026-12-08: bar said "Level 0 (picked) · at the left edge"). Likely cause: the bar's ⇥ changes the saved level by one, but the drawn depth comes from the guessed owner (`noteParents`), so one step can draw the same (or jump two). Same root as the ⇤ ⇥ bug fixed today in the list. Not built.
+  **Why:** the line is there to show where the note goes; if it doesn't move, the bar can't be trusted.
+- 🐞 **Next-note bar: "you can only go one level in"** (owner, 2026-12-08). The bar's ⇥ stops at one level deeper than the note above (by design: deeper has no owner). Owner wants to choose any level. Not built; goes away with "what you see is what's saved" + no level limit (§1).
+  **Why:** the owner often knows the note belongs deeper before saving it.
+- 🐞 **⇤ ⇥ at the edge are a stress, and keys need edit + Esc first** (owner, 2026-12-08): for one-line notes the trip to the left edge is long; Alt+←/→ only work after clicking into the note (edit) and pressing Esc. Ideas: ⇤ ⇥ beside the line / at the hovered note's start; a single click picks a note (no edit) so Alt+←/→ work at once; or the Notepad-style topic (§1), where Tab works wherever the caret is. Not built.
+  **Why:** indenting is the owner's most common tidy-up; every extra trip or key adds up.
+- 🐞 **Can't select (highlight) text on the Study page** (owner, 2026-12-08). Cause found: every note is `draggable = true` (study-page.js:308), so dragging over words starts moving the note instead of selecting. Fix idea: drag only from ⋮⋮ (already there), words selectable; or the Notepad-style topic (§1). Not built.
+  **Why:** copying a line, or (with §1) selecting lines to change their type, needs normal selection.
 
 ## 2b. Unclear to the owner (explain, or redesign)
 - 📘💡 **"Extension context invalidated"** (checked 2026-11-29: the highlighter script already goes quiet after a reload; the error the owner saw likely comes from another script sending a message without catching it) (owner screenshot, 2026-11-28, extensions page errors): the old copy of Q-notes still running in an open tab after a reload/update tries to talk to the extension. Harmless; refresh the tab. Idea: catch it quietly in content scripts (and maybe show "Q-notes was updated, refresh this tab").
@@ -256,6 +270,9 @@ Today a topic reads like a pile of highlights. The parts that already feel like 
 - ✅ **Fixed (2026-11-27):** with the pop-up open, a click on the still-selected text brought the pop-up back (Chrome clears that selection only after mouseup), and Enter then saved the words again. The click is now read after Chrome finishes (`afterMouseUp`, content.js), on PDFs and web pages. Tested in Chromium. Note: a **double-click** still selects a word and opens the pop-up (normal browser behaviour; a trackpad tap can count as a double-click).
   Original report: 🐞 **Clicking away after a highlight counts as a new highlight** (owner, 2026-11-27): after saving, a click elsewhere on the PDF is often taken as starting another selection (pop-up / tiny selection).
   **Why:** stray pop-ups break flow. Suspects: snap-to-word (`lnDocSnap`, 28px) or the keyboard cursor turning a click into a 1-word selection. Check with both switched off.
+
+- 💡 **Edge tab like Claude's side bar** (owner, 2026-12-08): remove the tiny notes/pen edge tab in the PDF reader; one button instead: **click = dock**, **hover = opens it the edge-tab way** (slides over, goes when the mouse leaves). Float stays as it is. Alert (rule 8): nothing lost, the hover-open the owner asked for (#3/#4) stays on the same button. Not built: images first.
+  **Why:** dock, float and edge tab are three ways to the same panel, and the tab is small and hard to hit.
 
 ## 5. All notes / editing
 - ✅ Typed notes editable there; ↑ ↓ ⇤ ⇥ and Alt + arrows.

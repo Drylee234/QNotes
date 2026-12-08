@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Q-notes test run: one big note</title>
+<style>
+  :root { --bg:#16171b; --card:#1f2026; --ink:#e7e7ea; --dim:#9a9aa3; --accent:#8b8cf8; --guide:#3a3b45; --step:22px; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 "Segoe UI", system-ui, sans-serif; }
+  header.top { position:sticky; top:0; z-index:5; display:flex; gap:10px; align-items:center; padding:10px 14px; background:#1a1b20; border-bottom:1px solid #2a2b33; font-size:13px; color:var(--dim); }
+  header.top b { color:var(--ink); font-weight:600; }
+  header.top .sp { flex:1; }
+  header.top kbd, .help kbd { background:#2a2b33; border-radius:4px; padding:0 5px; font:12px ui-monospace, monospace; color:var(--ink); }
+  main { max-width:760px; margin:14px auto 40px; padding:0 12px; }
+  .help { font-size:12.5px; color:var(--dim); margin:0 0 10px; line-height:1.7; }
+  #doc { background:var(--card); border-radius:12px; padding:14px 16px 40px 26px; outline:none; min-height:60vh; caret-color:var(--accent); }
+  .ln { position:relative; padding-left:calc(var(--lv) * var(--step)); min-height:1.5em; margin:0; white-space:pre-wrap; word-wrap:break-word; }
+  /* guide lines: one per level, like Study's */
+  .ln::before { content:""; position:absolute; left:2px; top:0; bottom:0; width:calc(var(--lv) * var(--step)); pointer-events:none;
+    background-image:repeating-linear-gradient(to right, var(--guide) 0 1.5px, transparent 1.5px var(--step)); opacity:.8; }
+  .ln[data-lv="0"]::before { display:none; }
+  .ln[data-t="header"] { font-size:19px; font-weight:700; margin-top:10px; letter-spacing:.2px; }
+  .ln[data-t="sub"] { font-size:16.5px; font-weight:650; color:#c9c9ff; margin-top:8px; }
+  .ln[data-t="head"] { font-weight:600; }
+  .ln[data-t="point"] > .b { position:absolute; margin-left:-14px; color:var(--dim); user-select:none; }
+  .ln[data-t="def"] .term { font-weight:650; }
+  .ln[data-t="imp"] { color:#ffd27a; }
+  .ln[data-src]:hover::after { content:attr(data-src); position:absolute; right:-4px; top:2px; font-size:11px; color:var(--dim); background:#2a2b33; border-radius:4px; padding:0 4px; user-select:none; }
+  .ln.cur { background:linear-gradient(to right, transparent calc(var(--lv) * var(--step) - 6px), #25263000 0); }
+  /* the small tools that follow the line you're on */
+  #mini { position:absolute; display:none; gap:2px; z-index:4; }
+  #mini button, #typebar button { background:#2a2b33; color:var(--ink); border:0; border-radius:6px; font-size:13px; padding:2px 7px; cursor:pointer; }
+  #mini button:hover, #typebar button:hover { background:#3a3b48; }
+  #typebar { position:absolute; display:none; z-index:6; background:#24252c; border:1px solid #34353f; border-radius:8px; padding:4px; gap:3px; box-shadow:0 6px 20px #0008; }
+  #typebar button .k { color:var(--dim); font-size:11px; margin-left:3px; }
+  #typebar button.on { outline:1.5px solid var(--accent); }
+  #toast { position:fixed; left:50%; bottom:18px; transform:translateX(-50%); background:#2a2b33; padding:6px 12px; border-radius:8px; font-size:13px; opacity:0; transition:opacity .2s; }
+  #toast.on { opacity:1; }
+</style>
+</head>
+<body>
+<header class="top"><b>BME213 (Physiology)</b> › TRANSPORT OF SUBSTANCE THROUGH THE CELL MEMBRANE <span class="sp"></span> test run, not the real app</header>
+<main>
+  <p class="help">Type anywhere like Notepad. <kbd>Enter</kbd> new line (same level) · <kbd>Tab</kbd> / <kbd>Shift+Tab</kbd> in / out (works on several lines) · select words or lines → a type bar pops up (or <kbd>Alt+1…7</kbd>) · no level limit · the ⇤ ⇥ follow the line you're on.</p>
+  <div id="doc" contenteditable="true" spellcheck="false"></div>
+</main>
+<div id="mini"><button data-d="-1" title="Out (Shift+Tab)">⇤</button><button data-d="1" title="In (Tab)">⇥</button></div>
+<div id="typebar"></div>
+<div id="toast"></div>
+<script>
+// Each line = one note: type (t), level (lv, no limit), text, where it came from.
+const NOTES = [
+  ["header",0,"TRANSPORT OF SUBSTANCE THROUGH THE CELL MEMBRANE"],
+  ["sub",0,"Passive Transport"],
+  ["head",0,"Passive Transport:"],
+  ["plain",1,"means the movement of substances across the cell membrane without energy from the cell","p.3"],
+  ["point",1,"Simple Diffusion"],
+  ["plain",2,"small non-polar molecules (O2, CO2) pass straight through the lipid bilayer","p.4"],
+  ["point",1,"Facilitated diffusion"],
+  ["plain",2,"needs a carrier or channel protein; still moves down the concentration gradient","p.5"],
+  ["head",2,"Characteristics of facilitated diffusion:"],
+  ["point",3,"Specificity"],
+  ["point",3,"Saturation"],
+  ["point",3,"Competition"],
+  ["point",1,"Osmotic Pressure"],
+  ["head",0,"FACTORS AFFECTING NET RATE OF DIFFUSION"],
+  ["point",1,"Concentration difference","p.7"],
+  ["point",1,"Membrane permeability","p.7"],
+  ["point",1,"Temperature","p.7"],
+  ["sub",0,"Active Transport"],
+  ["def",1,"Active transport: movement of substances against their concentration gradient using energy (ATP)","p.9"],
+  ["head",1,"Protein channels are gated, i.e. opened and closed, through various methods:","p.10"],
+  ["point",2,"Voltage gated channels"],
+  ["point",2,"Ligand gated channels"],
+  ["point",2,"Mechanically gated channels"],
+  ["imp",1,"Na⁺/K⁺ pump: 3 Na⁺ out, 2 K⁺ in for each ATP","p.11"],
+];
+const TYPES = [["plain","Plain"],["header","Header"],["sub","Sub topic"],["head","List head"],["point","Point"],["def","Definition"],["imp","Important"]];
+const doc = document.getElementById("doc"), mini = document.getElementById("mini"), typebar = document.getElementById("typebar"), toast = document.getElementById("toast");
+
+function line(t, lv, text, src) {
+  const el = document.createElement("p");
+  el.className = "ln";
+  setLine(el, t, lv);
+  if (src) el.dataset.src = src;
+  el.appendChild(document.createTextNode(text || "\u200B"));   // an empty line still needs a spot for the caret
+  paint(el);
+  return el;
+}
+function setLine(el, t, lv) {
+  if (t != null) el.dataset.t = t;
+  if (lv != null) { lv = Math.max(0, lv); el.dataset.lv = lv; el.style.setProperty("--lv", lv); }
+}
+// Bullet for points, bold term for definitions (display only, text untouched).
+function paint(el) {
+  el.querySelectorAll(".b").forEach((b) => b.remove());
+  const plain = el.textContent;
+  if (el.dataset.t === "point") { const b = document.createElement("span"); b.className = "b"; b.contentEditable = "false"; b.textContent = ["•","◦","▪"][(+el.dataset.lv) % 3]; el.prepend(b); }
+  if (el.dataset.t === "def" && !el.querySelector(".term")) {
+    const i = plain.indexOf(":");
+    if (i > 0) { el.textContent = ""; const s = document.createElement("span"); s.className = "term"; s.textContent = plain.slice(0, i + 1); el.append(s, plain.slice(i + 1)); }
+  }
+  if (el.dataset.t !== "def" && el.querySelector(".term")) el.textContent = plain;
+}
+NOTES.forEach(([t, lv, x, s]) => doc.appendChild(line(t, lv, x, s)));
+
+const lineOf = (node) => { while (node && node !== doc) { if (node.classList?.contains("ln")) return node; node = node.parentNode; } return null; };
+function selLines() {
+  const s = getSelection(); if (!s.rangeCount) return [];
+  const a = lineOf(s.anchorNode), b = lineOf(s.focusNode);
+  if (!a || !b) return [];
+  const all = [...doc.children]; let i = all.indexOf(a), j = all.indexOf(b); if (i > j) [i, j] = [j, i];
+  return all.slice(i, j + 1);
+}
+function say(m) { toast.textContent = m; toast.classList.add("on"); clearTimeout(say.t); say.t = setTimeout(() => toast.classList.remove("on"), 1300); }
+
+// Indent: the lines picked, and what sits under them (a deeper run right after), move together.
+function indent(d, alone) {
+  const ls = selLines(); if (!ls.length) return;
+  const all = [...doc.children], moving = new Set(ls);
+  if (!alone) ls.forEach((l) => { const lv = +l.dataset.lv; for (let k = all.indexOf(l) + 1; k < all.length && +all[k].dataset.lv > lv; k++) moving.add(all[k]); });
+  if (d < 0 && [...moving].some((l) => +l.dataset.lv === 0)) { say("Already at the left edge"); return; }
+  const cc = caretAt();
+  moving.forEach((l) => { setLine(l, null, +l.dataset.lv + d); paint(l); });
+  putCaret(cc); place();
+}
+function caretAt() { const s = getSelection(); const l = lineOf(s.anchorNode); if (!l || !s.isCollapsed) return null; const r = document.createRange(); r.setStart(l, 0); r.setEnd(s.anchorNode, s.anchorOffset); return { l, n: r.toString().replace(/[•◦▪]/g, "").length }; }
+function putCaret(c) { if (!c) return; const w = document.createTreeWalker(c.l, NodeFilter.SHOW_TEXT, { acceptNode: (x) => x.parentNode.classList?.contains("b") ? 2 : 1 }); let left = c.n, t, last = null; while ((t = w.nextNode())) { last = t; if (left <= t.length) { const r = document.createRange(); r.setStart(t, left); r.collapse(true); getSelection().removeAllRanges(); getSelection().addRange(r); return; } left -= t.length; } const r = document.createRange(); r.selectNodeContents(c.l); r.collapse(false); getSelection().removeAllRanges(); getSelection().addRange(r); }
+function setType(t) {
+  const ls = selLines(); if (!ls.length) return;
+  const cc = caretAt();
+  ls.forEach((l) => { setLine(l, t); if (t === "header" || t === "sub") setLine(l, null, 0); paint(l); });
+  say(TYPES.find((x) => x[0] === t)[1] + (ls.length > 1 ? ` · ${ls.length} lines` : ""));
+  putCaret(cc); place(); showTypebar();
+}
+let saved = null;
+// Keep the caret where it was (repainting a line can drop it): no delayed restore.
+function keepCaret() {}
+
+doc.addEventListener("keydown", (e) => {
+  const l = lineOf(getSelection().anchorNode);
+  if (e.key === "Tab") { e.preventDefault(); indent(e.shiftKey ? -1 : 1, e.altKey); return; }
+  if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { e.preventDefault(); indent(e.key === "ArrowRight" ? 1 : -1, e.shiftKey); return; }
+  if (e.altKey && /^[1-7]$/.test(e.key)) { e.preventDefault(); setType(TYPES[+e.key - 1][0]); return; }
+  if (e.key === "Enter" && !e.shiftKey && l) {
+    e.preventDefault();
+    const r = getSelection().getRangeAt(0); r.deleteContents();
+    const tail = document.createRange(); tail.setStart(r.startContainer, r.startOffset); tail.setEnd(l, l.childNodes.length);
+    const rest = tail.extractContents().textContent;
+    // Next line: same level and type, except after a head (its first point, one in)
+    // and after a header/sub topic (plain).
+    let t = l.dataset.t, lv = +l.dataset.lv;
+    if (t === "head") { t = "point"; lv += 1; } else if (t === "header" || t === "sub") t = "plain"; else if (t === "def" || t === "imp") t = "plain";
+    if (!l.textContent.trim() && l.dataset.t === "point") { setLine(l, "plain", Math.max(0, lv - 1)); paint(l); place(); return; } // empty point + Enter = leave the list
+    const n = line(t, lv, rest);
+    l.after(n); paint(l);
+    const tn = [...n.childNodes].find((x) => x.nodeType === 3); const c = document.createRange(); c.setStart(tn, rest ? 0 : 1); c.collapse(true);
+    getSelection().removeAllRanges(); getSelection().addRange(c);
+    place(); return;
+  }
+  if (e.key === "Backspace" && l) {
+    const r = getSelection().getRangeAt(0);
+    const pre = document.createRange(); pre.setStart(l, 0); pre.setEnd(r.startContainer, r.startOffset);
+    if (r.collapsed && !pre.toString().replace(/[•◦▪]/g, "").length) {
+      e.preventDefault();
+      if (+l.dataset.lv > 0 || l.dataset.t === "point") { if (l.dataset.t === "point") setLine(l, "plain"); else setLine(l, null, +l.dataset.lv - 1); paint(l); place(); return; }
+      const prev = l.previousElementSibling; if (!prev) return;
+      const at = prev.textContent.length; const text = l.textContent; l.remove();
+      prev.append(text); paint(prev);
+      const tn = prev.lastChild; const c = document.createRange();
+      try { c.setStart(tn, Math.max(0, tn.textContent.length - text.length)); } catch (_) { c.selectNodeContents(prev); c.collapse(false); }
+      c.collapse(true); getSelection().removeAllRanges(); getSelection().addRange(c); void at; place();
+    }
+  }
+});
+doc.addEventListener("input", () => { const s0 = getSelection(); const l0 = lineOf(s0.anchorNode); if (l0) { const t = s0.anchorNode; if (t.nodeType === 3 && t.data.includes("\u200B") && t.data.length > 1) { const off = s0.anchorOffset; const before = t.data.slice(0, off).split("\u200B").length - 1; t.data = t.data.replace(/\u200B/g, ""); const r = document.createRange(); r.setStart(t, Math.max(0, off - before)); r.collapse(true); s0.removeAllRanges(); s0.addRange(r); } } const l = lineOf(getSelection().anchorNode); if (l && l.dataset.t === "def") { const s = getSelection(); const off = s.anchorOffset; void off; } place(); });
+
+// ⇤ ⇥ next to the line you're on (no trip to the edge, no edit/Esc).
+function place() {
+  doc.querySelectorAll(".ln.cur").forEach((x) => x.classList.remove("cur"));
+  const l = lineOf(getSelection().anchorNode);
+  if (!l || document.activeElement !== doc) { mini.style.display = "none"; return; }
+  l.classList.add("cur");
+  const r = l.getBoundingClientRect();
+  mini.style.display = "flex";
+  mini.style.top = (r.top + scrollY - 1) + "px";
+  mini.style.left = Math.max(4, r.left + (+l.dataset.lv) * 22 - (l.dataset.t === "point" ? 82 : 66)) + "px";
+}
+mini.addEventListener("mousedown", (e) => e.preventDefault());
+mini.addEventListener("click", (e) => { const d = +e.target.dataset.d; if (d) indent(d, false); });
+
+// Select words or lines → a small type bar pops up near the selection.
+TYPES.forEach(([t, name], i) => { const b = document.createElement("button"); b.dataset.t = t; b.innerHTML = `${name}<span class="k">${i + 1}</span>`; typebar.appendChild(b); });
+typebar.addEventListener("mousedown", (e) => e.preventDefault());
+typebar.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) setType(b.dataset.t); });
+function showTypebar() {
+  const s = getSelection();
+  if (!s.rangeCount || s.isCollapsed || !doc.contains(s.anchorNode)) { typebar.style.display = "none"; return; }
+  const ls = selLines(); const r = s.getRangeAt(0).getBoundingClientRect();
+  typebar.style.display = "flex";
+  typebar.style.top = (r.top + scrollY - 40) + "px";
+  typebar.style.left = Math.max(6, Math.min(innerWidth - typebar.offsetWidth - 6, r.left)) + "px";
+  typebar.querySelectorAll("button").forEach((b) => b.classList.toggle("on", ls.every((l) => l.dataset.t === b.dataset.t)));
+}
+document.addEventListener("selectionchange", () => { place(); showTypebar(); });
+doc.addEventListener("blur", () => { mini.style.display = "none"; });
+</script>
+</body>
+</html>

@@ -320,3 +320,11 @@ seen → cause → what changed (commit) or what's still open.
 - Owner asked how to insert under Passive Transport above Simple Diffusion ("right now I type it then move it all the way up"). The ＋ / Ctrl+Enter built the same day already does it; it now lands inside Passive Transport (one level in) instead of cutting its list off. Habit tip: ＋ on the note you want to write after.
 - Owner: "do the table fix" → built (roadmap §2).
 - Owner: still can't delete a note, "the p8 is blocking". Whose: ours (page tag drawn over the ×; All notes had no × on highlights). Fixed and tested.
+
+## 2026-12-08 (evening) · next-note line, edge trips, one big note, selecting, edge tab
+- Owner screenshot of the next-note bar ("Level 0 (picked) · at the left edge"): the dashed line didn't follow ⇥, and the bar only goes one level in. Whose: ours (saved level vs drawn level). Logged (roadmap §2), not built.
+- Owner: ⇤ ⇥ at the far left are a stress for one-liners, and Alt+←/→ need a click (edit) then Esc first. Whose: ours. Logged.
+- Owner can't select text on the Study page. Whose: ours (whole note draggable). Logged with the cause.
+- Owner's idea: the topic as one big Notepad-style note; types only while noting; change a line's type later by selecting it. Claude test-ran it on a standalone page (Transport notes): feels smooth; outdenting a middle point makes the line after it its child (Docs-like). Logged (roadmap §1). Owner also: remove the 3-level limit.
+- Owner didn't follow Claude's "store each note's parent" explanation (too technical). Lesson: explain with images, not words.
+- Owner: remove the reader's tiny edge tab; one button like Claude's side bar (click docks, hover peeks). Logged (roadmap §4).
