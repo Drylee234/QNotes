@@ -49,6 +49,31 @@ function makeRenameButton(title, onRename) {
   return btn;
 }
 
+// × on a note, then "Delete?" (4s to confirm), like the Study tab.
+// remove(): resolves true when the note is gone.
+function noteDeleteBtn(remove) {
+  const del = document.createElement("button");
+  del.type = "button";
+  del.className = "typed-del";
+  del.textContent = "×";
+  del.title = "Delete this note";
+  let armed = null;
+  const reset = () => { armed = null; del.textContent = "×"; del.classList.remove("armed"); };
+  del.addEventListener("click", async (e) => {
+    e.stopPropagation();
+    if (!armed) {
+      del.textContent = "Delete?";
+      del.classList.add("armed");
+      armed = setTimeout(reset, 4000);
+      return;
+    }
+    clearTimeout(armed);
+    del.disabled = true;
+    if (!(await remove())) { del.disabled = false; reset(); }
+  });
+  return del;
+}
+
 // A delete button that needs a second click within a few seconds, so a stray
 // click can't wipe anything. confirmText says what will be lost.
 function makeDeleteButton(confirmText, onConfirm) {
@@ -667,33 +692,15 @@ async function renderDisplay() {
           if (e.key === "Enter" && e.target === el) { e.preventDefault(); editT(); }
         });
         arrangeable(el, note);
-        // × then "Delete?" (4s to confirm), like the Study tab.
-        const del = document.createElement("button");
-        del.type = "button";
-        del.className = "typed-del";
-        del.textContent = "×";
-        del.title = "Delete this note";
-        let armed = null;
-        del.addEventListener("click", async (e) => {
-          e.stopPropagation();
-          if (!armed) {
-            del.textContent = "Delete?";
-            del.classList.add("armed");
-            armed = setTimeout(() => { armed = null; del.textContent = "×"; del.classList.remove("armed"); }, 4000);
-            return;
-          }
-          clearTimeout(armed);
-          del.disabled = true;
-          const ok = await sendDelete({ type: "DELETE_TYPED_NOTE", id: note.id, courseName, topicName });
-          if (!ok) { del.disabled = false; armed = null; del.textContent = "×"; del.classList.remove("armed"); }
-        });
-        el.appendChild(del);
+        el.appendChild(noteDeleteBtn(() => sendDelete({ type: "DELETE_TYPED_NOTE", id: note.id, courseName, topicName })));
         listEl.appendChild(el);
         return;
       }
 
       const el = renderNote(note);
       arrangeable(el, note);
+      // × on highlights too (2026-12-08: only typed notes had one here).
+      el.appendChild(noteDeleteBtn(() => sendDelete({ type: "DELETE_HIGHLIGHT", id: note.id, courseName, topicName })));
       if (contextIds.has(String(note.id))) el.classList.add("note--context");
       const edit = () => { if (editingNoteId === null) expandToEdit(el, note); };
       el.addEventListener("click", edit);

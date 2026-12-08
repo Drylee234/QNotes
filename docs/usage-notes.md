@@ -319,3 +319,4 @@ seen → cause → what changed (commit) or what's still open.
 - Owner, on the edge-lines alert: "that's for highlights, when I type the notes it's different": the trim was for highlights; typed notes keep their empty lines. Nothing changed.
 - Owner asked how to insert under Passive Transport above Simple Diffusion ("right now I type it then move it all the way up"). The ＋ / Ctrl+Enter built the same day already does it; it now lands inside Passive Transport (one level in) instead of cutting its list off. Habit tip: ＋ on the note you want to write after.
 - Owner: "do the table fix" → built (roadmap §2).
+- Owner: still can't delete a note, "the p8 is blocking". Whose: ours (page tag drawn over the ×; All notes had no × on highlights). Fixed and tested.
