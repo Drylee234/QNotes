@@ -155,6 +155,8 @@ You are continuing work from a previous chat. That chat is gone; this file is th
 - Messages: LN_TOGGLE_PANEL (bg → reader), READER_READY, READER_FULLSCREEN, LN_PAGE_PANEL {action: toggle|open|focus}, RENAME_COURSE, RENAME_TOPIC; window messages ln-view {name, active, views}, ln-set-view, ln-next-view, ln-focus-composer, ln-panel-done, ln-toggle-panel. Command "toggle-panel" = Alt+Shift+L.
 - Older facts (storage keys lazynotes/activeCourse/activeTopic/lnDocs…, IndexedDB lazynotes-pdfs/-slides/-docs, spell lib, sync retries 1/5/15/30/60 min) unchanged since handoff #3.
 
+- **Levels saved as seen (2026-12-08):** `shared/levels.js` is the only place that decides what sits under what (Study, All notes, background, phone all load it). Topics/notes carry `lv: 2`; a converted note's old level is in `lv1Indent`. Never reintroduce per-type guessing on v2 topics.
+
 ## 9. People, terms & names
 - **People:** user (repo owner, student).
 - **Terms:** "note typer" = Study note box; "floating note typer" / "pop-up note box" = quick-note.js box; "floating side panel / study bar" = readers' floating panel; "edge tab", "dock" = other panel modes; "that little spot" = title-bar spot (now the view switcher); "chrome page/panel" = Chrome's own side panel; "main boss home page" / "all notes" = courses.html.

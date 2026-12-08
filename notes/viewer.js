@@ -840,7 +840,7 @@ async function renderDisplay() {
 
   const kindOf = (n) => (n.kind === "typed" ? "typed" : "highlight");
   function arrangeable(el, note) {
-    const nest = Math.max(0, Math.min(3, note.indent || 0));
+    const nest = Math.max(0, Math.min(LnLevels.MAX, note.indent || 0));
     if (nest && canArrange) {
       el.dataset.nest = String(nest);
       el.style.setProperty("--nest-px", `${nest * 18}px`);

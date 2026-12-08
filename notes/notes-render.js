@@ -359,71 +359,7 @@ function renderTypedNote(note) {
 // (kind "typed") sit under the header/sub topic they follow.
 // Returns Map(id → parent id or null).
 function noteParents(notes) {
-  const parent = new Map();
-  let header = null, sub = null;
-  // Open lists, outermost first: { id, lvl }. A list stays open through
-  // notes nested deeper than its head (the explanation of a point, the
-  // meaning under a "Term:" line) and ends at a note level with it or
-  // further out (2026-12-08: points after "Passive Transport:" + its
-  // meaning had no head).
-  let lists = [];
-  // Indented notes belong to the nearest note above them that is less
-  // indented ("Simple diffusion" owns what you indent under it), whatever
-  // type either is. lastAt[level] = the latest note at that indent level.
-  let lastAt = [];
-  const L = (n) => Math.max(0, Math.min(3, n?.indent || 0));
-  const isPoint = (n) => n && n.kind !== "typed" && n.category === "list point";
-  const nested = (n) => {
-    const id = String(n.id), lvl = L(n);
-    if (lvl > 0) for (let k = lvl - 1; k >= 0; k--) if (lastAt[k] != null) { parent.set(id, lastAt[k]); break; }
-  };
-  notes.forEach((n, i) => {
-    const id = String(n.id);
-    const c = n.kind === "typed" ? "typed" : n.category;
-    const lvl = L(n);
-    if (c === "header" || c === "sub topic") {
-      if (c === "header") { parent.set(id, null); header = id; sub = null; }
-      else { parent.set(id, header); sub = id; }
-      lists = []; lastAt = [];
-      return;
-    }
-    const base = sub || header;
-    if (c === "list point") {
-      // A point outdented past its list head leaves that list and joins
-      // the list at its own level (or none).
-      while (lists.length && lists[lists.length - 1].lvl > lvl) lists.pop();
-      const h = lists[lists.length - 1];
-      parent.set(id, h ? h.id : base);
-      if (!h || lvl > h.lvl) nested(n);   // deeper than its head: under the point above it
-    } else if (leadsList(notes, i)) {
-      parent.set(id, base);
-      nested(n);
-      while (lists.length && lists[lists.length - 1].lvl >= lvl) lists.pop();
-      lists.push({ id, lvl });
-    } else {
-      parent.set(id, base);
-      nested(n);
-      while (lists.length && lists[lists.length - 1].lvl >= lvl) lists.pop();
-    }
-    lastAt[lvl] = id;
-    lastAt.length = lvl + 1;
-  });
-  return parent;
-
-  // A List head, or a Plain line (or a typed "Term:" line) with list points
-  // after it at its level or deeper: straight after it, or after notes
-  // nested under it (its meaning, its explanation).
-  function leadsList(list, i) {
-    const n = list[i];
-    if (n.kind !== "typed" && n.category === "list head") return true;
-    const typedTerm = n.kind === "typed" && /[:：]\s*$/.test(String(n.text || "").trim().split("\n")[0]);
-    if (!(n.kind !== "typed" && n.category === "generic") && !typedTerm) return false;
-    const lvl = L(n);
-    if (isPoint(list[i + 1]) && L(list[i + 1]) >= lvl) return true;
-    let j = i + 1;
-    while (j < list.length && L(list[j]) > lvl && !isPoint(list[j]) && !(list[j].kind !== "typed" && /^(header|sub topic)$/.test(list[j].category))) j++;
-    return j > i + 1 && isPoint(list[j]) && L(list[j]) === lvl;
-  }
+  return LnLevels.parents(notes);   // shared/levels.js (v1 guessed, v2 as saved)
 }
 
 // Indenting: what moves along with a note. Its own notes come with it (the
@@ -449,8 +385,8 @@ function noteSubtree(list, note) {
 
 // What indenting `picked` notes by delta (±1) changes: [{ kind, id, indent }]
 // plus the old values for Undo. alone = only the picked notes (Alt+Shift+→,
-// or the "old way" setting). A group that would go past 3 levels (or left
-// of the edge) stays put, and `stuck` says so.
+// or the "old way" setting). A group that would go past the deepest level
+// (or left of the edge) stays put, and `stuck` says so.
 function indentPlan(list, picked, delta, alone = false) {
   // Notes are drawn by what they sit under, so one step of the saved level
   // can leave a note where it was on screen (a list point one level past
@@ -478,19 +414,21 @@ function indentStep(list, picked, delta, alone = false) {
   const kind = (n) => (n.kind === "typed" ? "typed" : "highlight");
   const taken = new Set(), items = [], undo = [];
   let stuck = 0, blocker = null;
+  // No 3-level limit once a topic's levels are saved as seen (v2).
+  const v2 = LnLevels.isV2(list), MAX = v2 ? LnLevels.MAX : 3;
   list.filter((n) => picked.includes(n)).forEach((lead) => {
     if (taken.has(lead)) return;
     const group = [lead, ...(alone ? [] : noteSubtree(list, lead))].filter((n) => !taken.has(n));
     const lv = group.map((n) => n.indent || 0);
-    if ((delta > 0 && Math.max(...lv) + delta > 3) || (delta < 0 && (lead.indent || 0) + delta < 0)) {
+    if ((delta > 0 && Math.max(...lv) + delta > MAX) || (delta < 0 && (lead.indent || 0) + delta < 0)) {
       stuck++;
-      if (delta > 0 && !blocker) blocker = group.find((n) => n !== lead && (n.indent || 0) + delta > 3);
-      if (delta < 0 && lead.kind !== "typed" && lead.category === "list point") blocker = lead;
+      if (delta > 0 && !blocker) blocker = group.find((n) => n !== lead && (n.indent || 0) + delta > MAX);
+      if (delta < 0 && !v2 && lead.kind !== "typed" && lead.category === "list point") blocker = lead;
       return;
     }
     group.forEach((n) => {
       taken.add(n);
-      const from = n.indent || 0, to = Math.max(0, Math.min(3, from + delta));
+      const from = n.indent || 0, to = Math.max(0, Math.min(MAX, from + delta));
       if (to === from) return;
       items.push({ kind: kind(n), id: n.id, indent: to });
       undo.push({ kind: kind(n), id: n.id, indent: from });
@@ -504,8 +442,8 @@ function indentStuckText(plan, delta) {
   if (plan.items.length || !plan.stuck) return null;
   if (delta < 0) return plan.blocker ? "Already at the left edge: it's a point of the list above, drawn one step in. To take it out of the list, change its type (⋯ or Alt+M)." : "Already at the left edge.";
   const b = plan.blocker, words = b ? String(b.text || "").replace(/\s+/g, " ").trim() : "";
-  return words ? `Can't indent further: “${words.length > 40 ? words.slice(0, 38) + "…" : words}” under it is already 3 levels deep.`
-               : "Can't indent further: notes go 3 levels deep at most.";
+  return words ? `Can't indent further: “${words.length > 40 ? words.slice(0, 38) + "…" : words}” under it is already as deep as notes go.`
+               : "Can't indent further: that's as deep as notes go.";
 }
 
 // The heads among them, with how many notes each holds (all levels).
@@ -649,17 +587,7 @@ const LnReading = (() => {
   // How many steps in each note is drawn: one more than the note it sits
   // under (plus any extra levels it's indented past it); sections at 0.
   function drawDepths(notes, parent) {
-    const byId = new Map(notes.map((n) => [String(n.id), n]));
-    const isSection = (n) => n && n.kind !== "typed" && SECTION.has(n.category);
-    const lvl = (n) => Math.max(0, Math.min(3, n?.indent || 0));
-    const vd = new Map();
-    notes.forEach((n) => {
-      const id = String(n.id);
-      if (isSection(n)) { vd.set(id, 0); return; }
-      const oid = parent.get(id), owner = byId.get(oid);
-      vd.set(id, owner && !isSection(owner) && vd.has(oid) ? vd.get(oid) + 1 + Math.max(0, lvl(n) - lvl(owner) - 1) : lvl(n));
-    });
-    return vd;
+    return LnLevels.depths(notes, parent);   // v2: the saved level
   }
 
   // Before the fold buttons go on (final = false): depth and guides. After
@@ -667,7 +595,6 @@ const LnReading = (() => {
   function layout(container, notes, parent, els, final = false) {
     const byId = new Map(notes.map((n) => [String(n.id), n]));
     const isSection = (n) => n && n.kind !== "typed" && SECTION.has(n.category);
-    const lvl = (n) => Math.max(0, Math.min(3, n?.indent || 0));
     if (!final) {
       const vd = new Map(), depths = drawDepths(notes, parent);
       notes.forEach((n) => {

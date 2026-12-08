@@ -34,11 +34,17 @@ Gathered 2026-12-08 from `docs/roadmap.md`, `docs/usage-notes.md`, `docs/handoff
 21. #18 built: line over the note box with the next note's level and owner, dashed line in the list, Alt+←/→ before saving (`lnNextNoteBar`).
 22. Write a note between two notes: ＋ / Ctrl+Enter on a note (`lnWriteAfter`).
 
+## 2026-12-08 (later) — one big note, then "what you see is what's saved"
+23. **One big note** (Study): click a line and type; Tab / Shift+Tab indent while typing; ⇤ ⇥ right after the line's last word (`lnNoteCards` = old cards).
+24. **Saved level = drawn level** (`shared/levels.js`, one copy for Study, All notes, background, phone). Each topic converted once (`lv: 2`, old level in `lv1Indent`); 0 differences found (Transport shape + 1000 random topics, Study pixel-identical). No more guessing who owns what: a note sits under the nearest note above that's further out. Fixes #19-style "arrow didn't visibly move" and the dashed line not following ⇥.
+25. **No 3-level limit** (20 is just a safety cap).
+
 ## Still open (not built)
 - C: numbered lists that follow indents (1. → a. → i.).
 - Drag-to-indent / horizontal edge bar instead of ⇤ ⇥.
 - Different gap inside a level vs at an indent change.
 - #17 above (parked).
+- Bullets on the phone for deep points can differ in shape from the PC (▪ vs ◦).
 
 ## Settings that bring old indent behaviour back
 `lnIndentAlone`, `lnIndentFollowLists`, `lnOldNoteLook`, `lnNoteGap`, `lnToolsSize` (all under Settings › Old ways).

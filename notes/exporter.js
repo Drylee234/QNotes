@@ -63,9 +63,15 @@ function isPlainHead(notes, i) {
   const n = notes[i];
   return n.kind !== "typed" && n.category === "generic" && notes[i + 1]?.category === "list point" && notes[i + 1]?.kind !== "typed" && (n.indent || 0) <= (notes[i + 1].indent || 0);
 }
+// A list point's level inside its list. Saved as seen (lv 2), a point sits
+// one step in from its head, so that step is the list itself, not nesting.
+function pointLevel(note) {
+  const lvl = parseInt(note?.indent, 10) || 0;
+  return note?.lv === 2 ? Math.max(0, lvl - 1) : lvl;
+}
 // A list point's indent (Alt+←/→ in Study) as nesting: 2 spaces per step.
 function pointIndent(note) {
-  const n = Math.max(0, Math.min(6, parseInt(note?.indent, 10) || 0));
+  const n = Math.max(0, Math.min(6, pointLevel(note)));
   return "  ".repeat(n);
 }
 
@@ -206,7 +212,7 @@ function htmlNotes(notes, depth) {
 
     if (note.category === "list point") {
       if (!inList) { out.push("<ul>"); inList = true; }
-      const ind = Math.max(0, Math.min(6, parseInt(note.indent, 10) || 0));
+      const ind = Math.max(0, Math.min(6, pointLevel(note)));
       out.push(`<li${ind ? ` style="margin-left:${ind * 1.5}em"` : ""}>${text}${ann}</li>`);
       return;
     }

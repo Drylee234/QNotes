@@ -162,8 +162,11 @@
     // The source shows only where it changes, not under every note.
     // And only in a topic that mixes sources: one document = no repeated file name.
     const showSrc = mixedSources && (!prev || (prev.sourceTitle || prev.sourceUrl) !== (n.sourceTitle || n.sourceUrl));
-    const indent = Math.max(0, Math.min(3, n.indent || 0));
-    const style = `style="--indent:${indent * 18}px;--bullet:'${BULLETS[indent]}'"`;
+    // Levels saved as seen (lv 2, shared/levels.js): a list point is saved
+    // one step in from its head, and the point's own bullet gap is that step.
+    const lvl = Math.max(0, Math.min(20, n.indent || 0));
+    const indent = n.lv === 2 && n.kind !== "typed" && n.category === "list point" ? Math.max(0, lvl - 1) : lvl;
+    const style = `style="--indent:${indent * 18}px;--bullet:'${BULLETS[indent % BULLETS.length]}'"`;
     if (n.kind === "typed") return `<div class="note typed" ${style}>${typedHtml(n.text)}</div>`;
 
     const cat = n.category || "generic";
@@ -629,6 +632,7 @@
   let folded = new Set();
   try { folded = new Set(JSON.parse(store.get(FOLD_KEY) || "[]")); } catch (_) {}
   function noteParents(notes) {
+    if (globalThis.LnLevels) return LnLevels.parents(notes);   // /shared/levels.js, the extension's own rules
     const parent = new Map();
     let header = null, sub = null, head = null, lastAt = [];
     notes.forEach((n, i) => {
@@ -674,7 +678,7 @@
 
   function plainNotes(notes) {
     return notes.filter((n) => n.category !== "figure").map((n) => {
-      const pad = "  ".repeat(Math.max(0, Math.min(3, n.indent || 0)));
+      const pad = "  ".repeat(Math.max(0, Math.min(20, n.indent || 0)));
       const extra = n.annotation ? ` (my note: ${n.annotation})` : "";
       return n.text ? pad + String(n.text).split("\n").join(`\n${pad}`) + extra : "";
     }).filter(Boolean).join("\n");
@@ -733,7 +737,7 @@
   // Your notes as the AI reads them: same as the extension (shared/ai-ask.js notesText).
   function notesForAi(topic) {
     return topicNotes(topic || {}).filter((n) => n.category !== "figure").map((n) => {
-      const pad = "  ".repeat(Math.max(0, Math.min(3, n.indent || 0)));
+      const pad = "  ".repeat(Math.max(0, Math.min(20, n.indent || 0)));
       const text = String(n.text || "").replace(/<[^>]+>/g, "").trim();
       const extra = n.annotation ? ` (my note: ${String(n.annotation).trim()})` : "";
       return text ? pad + text.split("\n").join(`\n${pad}`) + extra : "";

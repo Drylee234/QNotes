@@ -1546,6 +1546,7 @@ SHARED_FILES = {
     "ai-format.js": ("shared/ai-format.js", "text/javascript"),
     "ai-chat-prompt.js": ("shared/ai-chat-prompt.js", "text/javascript"),
     "ai-jobs.js": ("shared/ai-jobs.js", "text/javascript"),
+    "levels.js": ("shared/levels.js", "text/javascript"),   # note levels: what sits under what
     "pdf-raw.js": ("shared/pdf-raw.js", "text/javascript"),   # a PDF page's own data (an ES module)
     "pdf-chapters.js": ("shared/pdf-chapters.js", "text/javascript"),   # which chapter a page is in (an ES module)
     "ai-offline.js": ("background/bg_ai_offline.js", "text/javascript"),   # offline helpers (an ES module)

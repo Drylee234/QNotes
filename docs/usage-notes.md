@@ -329,3 +329,4 @@ seen → cause → what changed (commit) or what's still open.
 - Owner didn't follow Claude's "store each note's parent" explanation (too technical). Lesson: explain with images, not words.
 - Owner: remove the reader's tiny edge tab; one button like Claude's side bar (click docks, hover peeks). Logged (roadmap §4).
 - Owner: "build the one big note first, but we still use the note typer so I can see/select type while typing; also make the highlighter blend in". Built (roadmap §1): Enter on a line hands over to the note box (with its type picker) right after that line. "Highlighter blend in" read as: highlights look like typed lines (no marker, definition term-only bold). Asked the owner to confirm that reading.
+- Owner: "remove the 3 level limit next and ofc make the saved level match what's seen". Built and checked that nothing moved (roadmap §1, indentation-history #24–25).

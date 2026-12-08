@@ -35,8 +35,16 @@
 //
 // Topics created before typed notes existed have no "notes" key; read it as {}.
 //
+// Levels (shared/levels.js): every note has indent (0 = left edge, missing =
+// 0) and order. Since 2026-12-08 a topic's levels are saved as they're seen:
+// topic.lv = 2 and note.lv = 2 (the level IS the level it's drawn at; no
+// 3-level limit). Older topics are converted once (convertLevels), and a
+// note whose level changed keeps the old one as lv1Indent.
+//
 // Separate top-level keys: activeCourse, activeTopic, highlighterActive,
 // lastCourseDefaults.
+
+import '../shared/levels.js';   // globalThis.LnLevels
 
 export const LEVELS = [
   "100 Level / Year 1",
@@ -89,9 +97,72 @@ export function oneAtATime(fn) {
 }
 
 export async function setLazyNotes(data) {
+  stampLevels(data);
   await storageSet({ lazynotes: data });
   return data;
 }
+
+// ---------------------------------------------------------------------------
+// Levels saved as seen (2026-12-08)
+// ---------------------------------------------------------------------------
+
+const ord = (n) => (typeof n.order === "number" ? n.order : (Date.parse(n.timestamp) || 0));
+// A topic's notes in the order they're shown (as the Study tab sorts them).
+function orderedNotes(topic) {
+  return [
+    ...Object.entries(topic.highlights || {}).map(([id, n]) => ({ id, kind: "highlight", ...n })),
+    ...Object.entries(topic.notes || {}).map(([id, n]) => ({ id, kind: "typed", ...n }))
+  ].sort((a, b) => ord(a) - ord(b));
+}
+// Notes added to a converted topic are saved the new way too.
+function stampLevels(data) {
+  for (const course of Object.values(data?.courses || {})) {
+    for (const topic of Object.values(course?.topics || {})) {
+      if (topic?.lv !== 2) continue;
+      for (const n of [...Object.values(topic.highlights || {}), ...Object.values(topic.notes || {})]) if (n && n.lv !== 2) n.lv = 2;
+    }
+  }
+}
+// Converts every topic not converted yet: each note's saved level becomes
+// the level it's drawn at, so nothing moves on screen. Returns how many
+// topics changed.
+export function convertLevels(data) {
+  let topics = 0;
+  for (const course of Object.values(data?.courses || {})) {
+    for (const topic of Object.values(course?.topics || {})) {
+      if (!topic || topic.lv === 2) continue;
+      const list = orderedNotes(topic);
+      for (const ch of LnLevels.convert(list)) {
+        const n = (ch.kind === "typed" ? topic.notes : topic.highlights)?.[ch.id];
+        if (!n) continue;
+        n.lv1Indent = ch.lv1Indent;
+        if (ch.indent) n.indent = ch.indent; else delete n.indent;
+      }
+      for (const n of [...Object.values(topic.highlights || {}), ...Object.values(topic.notes || {})]) if (n) n.lv = 2;
+      topic.lv = 2;
+      topics++;
+    }
+  }
+  return topics;
+}
+export function migrateLevels() {
+  return oneAtATime(async () => {
+    const data = await getLazyNotes();
+    if (convertLevels(data)) await setLazyNotes(data);
+  });
+}
+// Once when the background starts, and whenever notes come in that aren't
+// converted yet (a new topic, a restored backup).
+migrateLevels().catch(() => {});
+let levelsTimer = null;
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local" || !changes.lazynotes) return;
+  const v = changes.lazynotes.newValue;
+  const pending = Object.values(v?.courses || {}).some((c) => Object.values(c?.topics || {}).some((t) => t && t.lv !== 2));
+  if (!pending) return;
+  clearTimeout(levelsTimer);
+  levelsTimer = setTimeout(() => migrateLevels().catch(() => {}), 300);
+});
 
 // ---------------------------------------------------------------------------
 // Courses
@@ -208,7 +279,7 @@ export async function insertHighlight(id, payload, courseName, topicName) {
     while (i + 1 < all.length && (all[i + 1].indent || 0) > lvl) i++;
     const last = all[i], next = all[i + 1];
     placeOrder = next ? (ord(last) + ord(next)) / 2 : ord(last) + 1000;
-    inheritIndent = Math.min(3, lvl + 1);
+    inheritIndent = Math.min(topic.lv === 2 ? LnLevels.MAX : 3, lvl + 1);
   }
 
   // Placed by hand in the Study tab (a level picked before saving, or
@@ -249,7 +320,7 @@ export async function insertHighlight(id, payload, courseName, topicName) {
 function placeOf(topic, place) {
   if (!place || typeof place !== "object") return null;
   const indent = typeof place.indent === "number" && Number.isFinite(place.indent)
-    ? Math.max(0, Math.min(3, Math.round(place.indent))) : null;
+    ? Math.max(0, Math.min(topic.lv === 2 ? LnLevels.MAX : 3, Math.round(place.indent))) : null;
   let order = null;
   // at: this exact order (a note whose type changed keeps its spot).
   if (typeof place.at === "number" && Number.isFinite(place.at)) order = place.at;
@@ -271,6 +342,11 @@ function placeOf(topic, place) {
 // topics and list heads start at the left edge. Settings › Old ways › lnIndentFollowLists:
 // only list points follow (the old way).
 async function followIndent(topic, category) {
+  if (topic.lv === 2) {
+    const { lnIndentFollowLists } = await storageGet("lnIndentFollowLists");
+    const list = orderedNotes(topic);
+    return LnLevels.nextLevel(list, list.length - 1, category || "", { followLists: lnIndentFollowLists === true });
+  }
   // Headings and list heads start a new block at the left edge (a list head
   // inheriting a deep indent made a new list look like part of the old nest).
   if (category === "header" || category === "sub topic" || category === "list head") return 0;

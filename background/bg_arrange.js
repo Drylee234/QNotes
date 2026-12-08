@@ -6,7 +6,7 @@
 // storage write, so a move never races with itself. Replies { ok, reason? }.
 //   order   number; where the note sits (missing = its time, see noteOrder
 //           in shared/utils.js)
-//   indent  0-3
+//   indent  0 and up (0-3 in a topic not yet saved as seen)
 
 import { getLazyNotes, setLazyNotes, oneAtATime } from './bg_storage.js';
 import { notifySidePanel } from './bg_sidepanel.js';
@@ -21,7 +21,7 @@ async function setArrangement({ courseName, topicName, items }) {
     const note = (it.kind === "typed" ? topic.notes : topic.highlights)?.[it.id];
     if (!note) continue;                       // deleted meanwhile: skip, don't fail the rest
     if (typeof it.order === "number" && Number.isFinite(it.order)) note.order = it.order;
-    if (typeof it.indent === "number") note.indent = Math.max(0, Math.min(3, Math.round(it.indent)));
+    if (typeof it.indent === "number") note.indent = Math.max(0, Math.min(topic.lv === 2 ? LnLevels.MAX : 3, Math.round(it.indent)));
     changed++;
   }
   if (changed) await setLazyNotes(data);

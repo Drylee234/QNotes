@@ -404,7 +404,7 @@ const StudyPage = (() => {
   chrome.storage.local.get("lnWriteAfter", (r) => { writeAfterOn = r?.lnWriteAfter !== false; });
   chrome.storage.onChanged.addListener((c, a) => { if (a === "local" && "lnWriteAfter" in c) { writeAfterOn = c.lnWriteAfter.newValue !== false; requestRender(); } });
   function arrangeable(el, note) {
-    const nest = Math.max(0, Math.min(3, note.indent || 0));
+    const nest = Math.max(0, Math.min(LnLevels.MAX, note.indent || 0));
     if (nest) {
       el.dataset.nest = String(nest);
       el.style.setProperty("--nest-px", `${nest * NEST_PX}px`);
@@ -972,6 +972,11 @@ const StudyPage = (() => {
     // The level the background would give it (bg_storage.js followIndent),
     // or the one picked.
     function autoLevel(category) {
+      // Levels saved as seen (v2): one rule, shared with the background.
+      if (LnLevels.isV2(shown)) {
+        const a = anchorNote();
+        return LnLevels.nextLevel(shown, a ? shown.indexOf(a) : shown.length - 1, category, { followLists });
+      }
       if (category === "header" || category === "sub topic" || category === "list head") return 0;
       const a = anchorNote();
       if (a) {
@@ -987,6 +992,7 @@ const StudyPage = (() => {
       return last ? Math.min(3, last.indent || 0) : 0;
     }
     const category = () => composerType.value || "";
+    const maxLevel = () => (LnLevels.isV2(shown) ? LnLevels.MAX : 3);
     const levelNow = () => (level !== null ? level : autoLevel(category()));
     // The note list with the new note put in, to see what it sits under.
     function preview() {
@@ -998,7 +1004,7 @@ const StudyPage = (() => {
       return { list, parent, fake };
     }
     function shift(d) {
-      level = Math.max(0, Math.min(3, levelNow() + d));
+      level = Math.max(0, Math.min(maxLevel(), levelNow() + d));
       draw();
     }
     function draw() {
@@ -1014,7 +1020,7 @@ const StudyPage = (() => {
         (a ? `after “${words(a, 22)}”` + (owner && owner !== a ? `, ${under}` : "") : under);
       bar.title = "Where your next note goes. Alt+← / Alt+→: level · Esc or ×: back to the end";
       bar.querySelector(".cp-out").disabled = lv <= 0;
-      bar.querySelector(".cp-in").disabled = lv >= 3;
+      bar.querySelector(".cp-in").disabled = lv >= maxLevel();
       bar.querySelector(".cp-end").hidden = after == null && level === null;
       bar.classList.toggle("inserting", after != null);
       // The dashed line: where it goes, as deep as it will be drawn.
