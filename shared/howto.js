@@ -38,6 +38,15 @@
       ["F11", "Leave full screen (readers open full screen)"],
       ["All notes (toolbar)", "Browse, search and edit everything in a new tab"],
     ]},
+    { title: "Study tab — one big note", rows: [
+      ["Click a line", "The caret goes right there: type to change it (yours or a highlight). Saved when you leave the line"],
+      ["↑ ↓  (at a line's top / bottom)", "On to the line above / below"],
+      ["Enter  (on a line)", "Go on in the note box, right after that line (pick the type there)"],
+      ["Tab · Shift+Tab  (on a line)", "Indent / outdent it now (⇤ ⇥ also sit just after its last word)"],
+      ["Esc  (on a line)", "Leave the line (saved)"],
+      ["Backspace  (empty line of yours)", "Takes the empty line away"],
+      ["Select words across lines", "A type bar pops up: click a type, or its key (1–8, T, 0 = Plain). Quote ↓ puts the words in the note box"],
+    ]},
     { title: "Study tab — your notes list", rows: [
       [`${C} + ↑  (empty note box)`, "Your last typed note comes back into the box to edit: Enter saves, Esc stops. If the last note is a highlight (or the box has text), it jumps to the last note instead"],
       [`${C} + ↓  (on a note)`, "Back to the note box"],

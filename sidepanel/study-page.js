@@ -221,6 +221,14 @@ const StudyPage = (() => {
     target = { courseName, topicName };
     setComposerEnabled(true);
 
+    // A line open in the one big note with nothing unsaved: draw anyway and
+    // open it again with the caret where it was.
+    if (editing?.line && sameTopic && editing.input.value === editing.base && !pendingChoice) {
+      const ed = editing;
+      if (!lineReopen) lineReopen = { id: String(ed.id), offset: caretOffset(ed.input) };
+      editing = null;
+      hideLineTools();
+    }
     // Don't wipe a note that's being edited; draw again when it closes.
     if (editing || hlEditing) {
       renderSkipped = true;
@@ -255,7 +263,15 @@ const StudyPage = (() => {
     if (scroller) scroller.scrollTop = keepTop;   // emptying the list scrolled it to the top
     try { NextPlace.draw(); } catch (_) {}   // (not set up yet on the first draw)
     rovingAfterRender();
-    const refocus = focusAfterDraw || hadFocus;
+    let reopened = false;
+    if (lineReopen) {
+      const { id, offset, at } = lineReopen;
+      lineReopen = null;
+      const el = noteList.querySelector(`.note[data-id="${CSS.escape(id)}"]`);
+      const n = shown.find((x) => String(x.id) === id);
+      if (el && n && openLine(el, n, { offset, at })) { reopened = true; if (scroller) scroller.scrollTop = keepTop; }
+    }
+    const refocus = reopened ? null : focusAfterDraw || hadFocus;
     if (refocus) {
       // The focused note may be gone (deleted from the keyboard): go to the
       // one that took its place.
@@ -305,7 +321,9 @@ const StudyPage = (() => {
 
   function highlightEl(note) {
     const el = renderNote(note, { compact: true, page: true });
-    el.draggable = true;
+    // One big note: words select like text (drag ⋮⋮ to move; Quote in the
+    // selection bar puts words in the note box).
+    el.draggable = !oneNote;
     el.classList.toggle("note--moving", movingIds.has(note.id));
 
     const where = { ...target };
@@ -320,20 +338,21 @@ const StudyPage = (() => {
 
     // Click to edit (only the text shows at first), × to delete.
     el.appendChild(deleteButton(note, where, "highlight"));
-    el.title = "Click to edit";
-    const edit = () => openHighlightEditor(el, note, where);
+    if (!oneNote) el.title = "Click to edit";
+    const edit = () => (oneNote ? openLine(el, note) : openHighlightEditor(el, note, where));
     // One click edits; a double-click quotes it into the note box instead
     // (so the single click waits a moment to see if a second one comes).
     let clickTimer = null;
     el.addEventListener("click", (e) => {
       if (e.target.closest("button, a, .note-tools")) return;
       if (e.shiftKey) { e.preventDefault(); getSelection()?.removeAllRanges(); togglePick(note.id); return; }
+      if (oneNote) { lineClick(e, el, note); return; }
       if (e.detail > 1) return;
       clearTimeout(clickTimer);
       clickTimer = setTimeout(edit, 230);
     });
     el.addEventListener("dblclick", (e) => {
-      if (e.target.closest("button, a, .note-tools")) return;
+      if (oneNote || e.target.closest("button, a, .note-tools")) return;
       clearTimeout(clickTimer);
       getSelection()?.removeAllRanges();
       const box = editing?.input || composerInput;
@@ -353,12 +372,13 @@ const StudyPage = (() => {
     const el = renderTypedNote(note);
     const where = { ...target };
     el.appendChild(deleteButton(note, where));
-    el.title = "Click to edit";
+    if (!oneNote) el.title = "Click to edit";
 
-    const edit = () => openEditor(el, note, where);
+    const edit = () => (oneNote ? openLine(el, note) : openEditor(el, note, where));
     el.addEventListener("click", (e) => {
-      if (e.target.closest("button, a, textarea, .rich-box, .format-bar, .note-tools")) return;
+      if (e.target.closest("button, a, textarea, .rich-box, .format-bar, .note-tools, #line-tools")) return;
       if (e.shiftKey && !editing) { e.preventDefault(); getSelection()?.removeAllRanges(); togglePick(note.id); return; }
+      if (oneNote) { lineClick(e, el, note); return; }
       edit();
     });
     el.addEventListener("keydown", (e) => {
@@ -1229,6 +1249,7 @@ const StudyPage = (() => {
 
   // redraw: false when the caller draws next anyway (another topic, or none).
   function closeEditor({ redraw = true } = {}) {
+    if (editing?.line) { closeLine({ redraw }); return; }
     if (!editing) return;
     const { input } = editing;
     if (pendingChoice?.input === input) closeChoice();
@@ -1236,6 +1257,399 @@ const StudyPage = (() => {
     editing = null;
     renderSkipped = false;
     if (redraw) requestRender();
+  }
+
+  // ---------------------------------------------------------------------------
+  // One big note (2026-12-08, owner: "make them one big thing like … notepad")
+  // ---------------------------------------------------------------------------
+  // The topic reads and edits like one document: click any line (yours or a
+  // highlight) and the caret is right there, no edit card. ↑ / ↓ at a line's
+  // edge go on to the line above / below, Enter goes on in the note box right
+  // after it (the type picker is there), Tab / Shift+Tab (or Alt+→ / ←)
+  // indent it at once, and ⇤ ⇥ sit beside the line. Selecting words across
+  // lines brings up a type bar (1-9, or click) to change what they are, or
+  // Quote them into the note box. Saved notes stay separate underneath, so
+  // nothing moves unless you move it. Old way: Settings › Old ways ›
+  // "Notes as separate cards" (lnNoteCards).
+  let oneNote = true;
+  const setOneNote = (on) => { oneNote = on; document.documentElement.classList.toggle("ln-one-note", on); };
+  setOneNote(true);
+  chrome.storage.local.get("lnNoteCards", (r) => { setOneNote(r?.lnNoteCards !== true); requestRender?.(); });
+  chrome.storage.onChanged.addListener((c, a) => {
+    if (a !== "local" || !("lnNoteCards" in c)) return;
+    if (editing?.line) closeLine();
+    setOneNote(c.lnNoteCards.newValue !== true);
+    requestRender();
+  });
+
+  // Characters before (x, y) in el's words, or null.
+  function textOffsetAt(el, x, y) {
+    const r = document.caretRangeFromPoint?.(x, y);
+    if (!r || !el.contains(r.startContainer)) return null;
+    const pre = document.createRange();
+    pre.setStart(el, 0);
+    pre.setEnd(r.startContainer, r.startOffset);
+    return pre.toString().length;
+  }
+  function caretOffset(box) {
+    const sel = getSelection();
+    if (!sel.rangeCount || !box.contains(sel.anchorNode)) return null;
+    const pre = document.createRange();
+    pre.setStart(box, 0);
+    pre.setEnd(sel.anchorNode, sel.anchorOffset);
+    return pre.toString().length;
+  }
+  function caretToOffset(box, n) {
+    const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+    let left = Math.max(0, n), t;
+    while ((t = walk.nextNode())) {
+      if (left <= t.length) {
+        const r = document.createRange();
+        r.setStart(t, left);
+        r.collapse(true);
+        getSelection().removeAllRanges();
+        getSelection().addRange(r);
+        return;
+      }
+      left -= t.length;
+    }
+    // Past the end: after the last letter (not after the last block, where
+    // the caret has no place on screen).
+    const walk2 = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+    let lastT = null;
+    while ((t = walk2.nextNode())) lastT = t;
+    if (!lastT) { box.caretToEnd(); return; }
+    const r = document.createRange();
+    r.setStart(lastT, lastT.length);
+    r.collapse(true);
+    getSelection().removeAllRanges();
+    getSelection().addRange(r);
+  }
+  // Is the caret on the box's first (dir -1) or last (dir 1) line on screen?
+  function caretOnEdge(box, dir) {
+    const sel = getSelection();
+    if (!sel.rangeCount || !sel.isCollapsed) return false;
+    const at = sel.getRangeAt(0);
+    let rect = at.getClientRects()[0];
+    if (!rect && at.startContainer.nodeType === 3 && at.startOffset > 0) {
+      // Right after a letter: that letter's box tells the line.
+      const r = document.createRange();
+      r.setStart(at.startContainer, at.startOffset - 1);
+      r.setEnd(at.startContainer, at.startOffset);
+      rect = [...r.getClientRects()].pop();
+    }
+    if (!rect) {
+      const n = sel.anchorNode;
+      rect = (n.nodeType === 1 ? (n.childNodes[sel.anchorOffset] || n.lastChild || n) : n.parentElement);
+      rect = rect.nodeType === 1 ? rect.getBoundingClientRect() : n.getBoundingClientRect?.() || box.getBoundingClientRect();
+    }
+    const b = box.getBoundingClientRect(), h = Math.max(8, rect.height * 0.8);
+    return dir < 0 ? rect.top - b.top < h : b.bottom - rect.bottom < h;
+  }
+
+  // A click on a line's words: the caret goes right where you clicked (a
+  // drag that selected words doesn't open it: that's for the type bar).
+  function lineClick(e, el, note) {
+    if (e.target.closest("button, a, .note-tools, #line-tools, .rich-box")) return;
+    const sel = getSelection();
+    if (sel && !sel.isCollapsed && sel.toString().trim()) return;
+    if (editing?.line && editing.el === el) return;
+    const words = el.querySelector(":scope > .note-text") || el.querySelector(".note-text");
+    const offset = words ? textOffsetAt(words, e.clientX, e.clientY) : null;
+    if (editing?.line) closeLine();
+    openLine(el, note, offset != null ? { offset } : { at: "end" });
+  }
+
+  let lineReopen = null;   // { id, offset } to open again after a redraw
+  function openLine(el, note, { offset = null, at = "end" } = {}) {
+    if (!oneNote || editing || hlEditing || !target) return false;
+    // A table keeps its own editor (rows and cells, not one line of text).
+    if (note.kind !== "typed" && note.category === "table") { openHighlightEditor(el, note, { ...target }); return false; }
+    const words = el.querySelector(":scope > .note-text") || el.querySelector(".note-text");
+    if (!words) return false;
+    stopBoxEdit();
+    const box = createRichBox();
+    box.classList.add("note-text", "line-editor");
+    box.value = note.text;
+    box.setAttribute("aria-label", "Edit this line");
+    words.replaceWith(box);
+    el.classList.add("line-editing");
+    el.draggable = false;
+    el.removeAttribute("title");
+    editing = { id: note.id, el, input: box, where: { ...target }, line: true, note, words, base: box.value };
+    box.focus({ preventScroll: true });
+    if (offset != null) caretToOffset(box, offset); else if (at === "start") caretToOffset(box, 0); else caretToOffset(box, Infinity);
+    lineTools(el, box);
+    activeNoteId = String(note.id);
+
+    box.addEventListener("keydown", (e) => lineKey(e, editing?.input === box ? editing : null), true);
+    box.addEventListener("input", () => { prunePendingMoves(box); positionLineTools(); });
+    // Click anywhere else: the line is saved (a click on another line opens it).
+    const outside = (e) => {
+      if (editing?.input !== box) { document.removeEventListener("pointerdown", outside, true); return; }
+      if (el.contains(e.target) || e.target.closest?.("#sel-typebar, #line-tools, #study-dock, .hs-list, .ln-spell-bar")) return;
+      document.removeEventListener("pointerdown", outside, true);
+      closeLine();
+    };
+    setTimeout(() => document.addEventListener("pointerdown", outside, true), 0);
+    const stopLeave = onLeaveWindow(() => { stopLeave(); if (editing?.input === box) closeLine(); });
+    wireTextDrop(box);
+    return true;
+  }
+
+  // Save the open line (if its words changed). Resolves true when all is well.
+  async function saveLine(ed) {
+    const value = ed.input.value;
+    if (value === ed.base) return true;
+    const text = ed.note.kind === "typed" ? typedWords(ed.input) : String(value || "").trim();
+    if (!text.trim()) return true;   // emptied: kept as it was (Backspace on an empty line of yours deletes it)
+    let ok;
+    if (ed.note.kind === "typed") ok = await saveTypedNote({ id: ed.id, ...ed.where, text });
+    else ok = !!await saveHighlightEdit(ed.id, ed.where.courseName, ed.where.topicName, { text });
+    if (ok) { ed.base = value; await finishMoves(ed.input, text); }
+    else if (ed.note.kind !== "typed") showError("Couldn't save: that highlight was deleted.");
+    return ok;
+  }
+  // Leave the line: its words go back to how they're drawn (the redraw after
+  // the save shows the new ones). Returns the save.
+  function closeLine({ redraw = false } = {}) {
+    const ed = editing;
+    if (!ed?.line) return Promise.resolve(true);
+    editing = null;
+    renderSkipped = false;
+    hideLineTools();
+    if (pendingChoice?.input === ed.input) closeChoice();
+    const changed = ed.input.value !== ed.base;
+    const saving = saveLine(ed);
+    if (ed.input.isConnected) {
+      if (changed) ed.words.textContent = ed.input.innerText;   // until the redraw
+      ed.input.replaceWith(ed.words);
+    }
+    ed.el.classList.remove("line-editing");
+    if (!changed) dropPendingMoves(ed.input);
+    if (redraw) saving.then(() => requestRender());
+    return saving;
+  }
+
+  function lineKey(e, ed) {
+    if (!ed || e.isComposing) return;
+    const box = ed.input, note = ed.note;
+    const els = noteEls(), i = els.indexOf(ed.el);
+    const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    const go = (to, opts) => {
+      const n = to && shown.find((x) => String(x.id) === to.dataset.id);
+      closeLine();
+      if (n && to.isConnected) openLine(to, n, opts);
+    };
+    if (e.key === "Enter" && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      // Go on in the note box, right after this line (pick the type there).
+      stop();
+      closeLine();
+      NextPlace.writeAfter(note);
+    } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+      stop();
+      closeLine();
+      NextPlace.writeAfter(note);
+    } else if (e.key === "Escape") {
+      stop();
+      focusAfterDraw = String(note.id);
+      closeLine().then(() => noteList.querySelector(`.note[data-id="${CSS.escape(String(note.id))}"]`)?.focus());
+    } else if ((e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey) ||
+               (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === "ArrowLeft" || e.key === "ArrowRight"))) {
+      // Indent / outdent this line now; the caret stays where it is.
+      stop();
+      const d = e.key === "Tab" ? (e.shiftKey ? -1 : 1) : (e.key === "ArrowRight" ? 1 : -1);
+      habit(e.key === "Tab" ? "key-tab-indent-line" : "key-alt-indent");
+      lineIndent(ed, d, e.key !== "Tab" && e.shiftKey);
+    } else if (!e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && e.key === "ArrowUp" && caretOnEdge(box, -1)) {
+      if (i <= 0) return;
+      stop();
+      go(els[i - 1], { at: "end" });
+    } else if (!e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && e.key === "ArrowDown" && caretOnEdge(box, 1)) {
+      stop();
+      if (i >= els.length - 1) { closeLine(); composerInput.focus(); return; }
+      go(els[i + 1], { at: "start" });
+    } else if (e.key === "Backspace" && note.kind === "typed" && !box.textContent.trim() && !box.querySelector("img")) {
+      // An empty line of yours: Backspace takes it away (nothing in it to lose).
+      stop();
+      const prev = els[i - 1];
+      editing = null;
+      hideLineTools();
+      if (prev) lineReopen = { id: prev.dataset.id, offset: null, at: "end" };
+      send({ type: "DELETE_TYPED_NOTE", id: note.id, ...ed.where }).then(() => requestRender());
+    }
+  }
+
+  async function lineIndent(ed, d, alone = false) {
+    const offset = caretOffset(ed.input);
+    if (!await saveLine(ed)) return;
+    lineReopen = { id: String(ed.id), offset };
+    indentBy(ed.note, d, { alone });
+  }
+
+  // ⇤ ⇥ beside the line you're on (just left of its words), so there's no
+  // trip to the far edge.
+  const lineToolsEl = document.createElement("div");
+  lineToolsEl.id = "line-tools";
+  lineToolsEl.hidden = true;
+  lineToolsEl.innerHTML = '<button type="button" data-d="-1" title="Out (Shift+Tab)" aria-label="Outdent">⇤</button>' +
+    '<button type="button" data-d="1" title="In (Tab)" aria-label="Indent">⇥</button>';
+  lineToolsEl.querySelectorAll("button").forEach((b) => { b.tabIndex = -1; });
+  lineToolsEl.addEventListener("mousedown", (e) => e.preventDefault());   // keep the caret
+  lineToolsEl.addEventListener("click", (e) => {
+    const d = Number(e.target.closest("button")?.dataset.d);
+    if (d && editing?.line) lineIndent(editing, d);
+  });
+  function lineTools(el) {
+    el.appendChild(lineToolsEl);
+    lineToolsEl.hidden = false;
+    positionLineTools();
+  }
+  function positionLineTools() {
+    const ed = editing;
+    if (!ed?.line) return;
+    const el = ed.el, box = ed.input;
+    const er = el.getBoundingClientRect(), br = box.getBoundingClientRect();
+    const w = lineToolsEl.offsetWidth || 52, h = lineToolsEl.offsetHeight || 22;
+    // Right after the last word (close to where you are on a short line).
+    const end = document.createRange();
+    end.selectNodeContents(box);
+    end.collapse(false);
+    let last = [...end.getClientRects()].pop();
+    if (!last) {
+      const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+      let t, lastT = null;
+      while ((t = walk.nextNode())) if (t.data.trim()) lastT = t;
+      if (lastT) { const r = document.createRange(); r.setStart(lastT, Math.max(0, lastT.length - 1)); r.setEnd(lastT, lastT.length); last = [...r.getClientRects()].pop(); }
+    }
+    let left, top;
+    if (last && last.right - er.left + 8 + w <= er.width) {
+      left = last.right - er.left + 8;
+      top = last.top - er.top + (last.height - h) / 2;
+    } else if (br.left - er.left - w - 16 >= 0) {
+      left = br.left - er.left - w - (el.classList.contains("note--list-point") ? 16 : 6);   // left of the words
+      top = br.top - er.top;
+    } else {
+      left = er.width - w;   // no room: the line's top-right corner
+      top = br.top - er.top - h - 2;
+    }
+    lineToolsEl.style.left = `${left}px`;
+    lineToolsEl.style.top = `${top}px`;
+  }
+  function hideLineTools() {
+    lineToolsEl.hidden = true;
+    lineToolsEl.remove();
+  }
+
+  // ── Select words across lines → change their type, or quote them ──
+  const selBar = document.createElement("div");
+  selBar.id = "sel-typebar";
+  selBar.hidden = true;
+  document.body.appendChild(selBar);
+  selBar.addEventListener("mousedown", (e) => e.preventDefault());   // keep the selection
+  let selNotes = [];
+  // The same types and keys as the save pop-up's chips (1-8, T = Table, 0 = Plain).
+  const typeChoices = () => PICK_TYPES.map((t) => ({ value: t, label: CATEGORY_LABELS[t] || t, key: CHIP_KEY[t] || "" }));
+  function drawSelBar() {
+    selBar.innerHTML = "";
+    typeChoices().forEach((t) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.dataset.type = t.value;
+      b.innerHTML = `${t.label.replace(/[<&]/g, "")}<span class="k">${t.key}</span>`;
+      b.classList.toggle("on", selNotes.length > 0 && selNotes.every((n) => n.kind !== "typed" && n.category === t.value));
+      b.addEventListener("click", () => setTypes(selNotes, t.value));
+      selBar.appendChild(b);
+    });
+    const q = document.createElement("button");
+    q.type = "button";
+    q.className = "sel-quote";
+    q.textContent = "Quote ↓";
+    q.title = "Put these words into the note box as a quote";
+    q.addEventListener("click", quoteSelection);
+    selBar.appendChild(q);
+  }
+  function hideSelBar() { selBar.hidden = true; selNotes = []; }
+  let selTimer = null;
+  document.addEventListener("selectionchange", () => {
+    clearTimeout(selTimer);
+    selTimer = setTimeout(updateSelBar, 120);
+  });
+  function updateSelBar() {
+    const sel = getSelection();
+    if (!oneNote || !target || !sel.rangeCount || sel.isCollapsed || !sel.toString().trim()) { hideSelBar(); return; }
+    const range = sel.getRangeAt(0);
+    if (!noteList.contains(range.commonAncestorContainer) && !(noteList.contains(sel.anchorNode) || noteList.contains(sel.focusNode))) { hideSelBar(); return; }
+    selNotes = noteEls().filter((el) => sel.containsNode(el, true))
+      .map((el) => shown.find((n) => String(n.id) === el.dataset.id)).filter(Boolean);
+    if (!selNotes.length) { hideSelBar(); return; }
+    drawSelBar();
+    selBar.hidden = false;
+    const r = range.getBoundingClientRect();
+    const w = selBar.offsetWidth, h = selBar.offsetHeight;
+    const top = r.top - h - 6 < 4 ? r.bottom + 6 : r.top - h - 6;
+    selBar.style.top = `${Math.max(4, Math.min(innerHeight - h - 4, top))}px`;
+    selBar.style.left = `${Math.max(4, Math.min(innerWidth - w - 4, r.left))}px`;
+  }
+  // The chip keys pick a type while words are selected in the list (not while typing).
+  document.addEventListener("keydown", (e) => {
+    if (selBar.hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "Escape") { hideSelBar(); getSelection().removeAllRanges(); return; }
+    if (editing?.line || document.activeElement?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "")) return;
+    const t = typeChoices().find((c) => c.key && c.key.toLowerCase() === e.key.toLowerCase());
+    if (t) { e.preventDefault(); setTypes(selNotes, t.value); }
+  });
+  function quoteSelection() {
+    const text = getSelection().toString();
+    hideSelBar();
+    if (!text.trim() || composerInput.disabled) return;
+    if (editing?.line) closeLine();
+    getSelection().removeAllRanges();
+    composerInput.focus();
+    composerInput.insertQuoteAt(null, text);
+  }
+  // Change what the picked lines are. A highlight just takes the new type;
+  // a line you typed becomes a note of that type in the very same spot.
+  async function setTypes(notes, category) {
+    const list = notes.filter(Boolean);
+    hideSelBar();
+    getSelection().removeAllRanges();
+    if (!list.length || !target) return;
+    if (editing?.line) await closeLine();
+    const where = { ...target };
+    const label = typeChoices().find((t) => t.value === category)?.label || category;
+    const undo = [];
+    for (const n of list) {
+      if (n.kind !== "typed") {
+        if (n.category === category) continue;
+        if (await saveHighlightEdit(n.id, where.courseName, where.topicName, { category })) undo.push({ id: n.id, category: n.category });
+      } else {
+        const text = String(n.text || "").trim();
+        if (!text) continue;
+        chrome.runtime.sendMessage({
+          type: "NEW_HIGHLIGHT", id: crypto.randomUUID(), text, context: null, category,
+          course: where.courseName, topic: where.topicName, annotation: "", sourceUrl: null, sourceTitle: null, anchor: null,
+          place: { at: noteOrder(n), indent: n.indent || 0 }
+        });
+        await send({ type: "DELETE_TYPED_NOTE", id: n.id, ...where });
+      }
+    }
+    habit("type-from-selection");
+    typeToast(`${list.length === 1 ? "Now" : `${list.length} lines now`}: ${label}`, undo, where);
+  }
+  function typeToast(what, undo, where) {
+    arrangeToast(what, []);
+    const t = document.getElementById("arrange-toast");
+    const b = t?.querySelector("button");
+    if (!b) return;
+    if (!undo.length) { b.previousSibling?.remove(); b.remove(); return; }
+    // Undo puts the old types back (highlights only).
+    const fresh = b.cloneNode(true);
+    b.replaceWith(fresh);
+    fresh.addEventListener("click", async () => {
+      t.hidden = true;
+      for (const u of undo) await saveHighlightEdit(u.id, where.courseName, where.topicName, { category: u.category });
+    });
   }
 
   // ---------------------------------------------------------------------------

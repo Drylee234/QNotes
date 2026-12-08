@@ -247,7 +247,20 @@ function fillDefinition(el, note) {
   // nothing but noise, so it shows on its own.
   const wholeSentence = /[.!?]["')\]]?$/.test(term) && /^["'(\[]?[A-Z0-9]/.test(term) && term.split(/\s+/).length >= 5;
   if (!context || context.toLowerCase() === term.toLowerCase() || wholeSentence || term.split(/\s+/).length > 25) {
-    el.appendChild(bold(term));
+    // The words before "is / are / means…" are the term: they're marked, so
+    // where the whole sentence isn't drawn bold (the Study tab's one big
+    // note), the term still stands out ("**Osmosis** is the diffusion…").
+    const b = bold(term);
+    b.classList.add("def-whole");
+    const subj = term.match(/^(.{2,60}?)\s+(?:is|are|was|were|means|refers to|is called|are called|is defined as|describes)\s/i);
+    if (subj && subj[1].split(/\s+/).length <= 6) {
+      const mark = b.firstChild;
+      const t = document.createElement("span");
+      t.className = "def-term";
+      t.textContent = subj[1];
+      mark.replaceChildren(t, term.slice(subj[1].length));
+    }
+    el.appendChild(b);
     return;
   }
 

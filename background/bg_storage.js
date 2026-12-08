@@ -243,7 +243,7 @@ export async function insertHighlight(id, payload, courseName, topicName) {
   return topic.highlights[id];
 }
 
-// place: { indent?: 0-3, after?: id } from the Study tab's note box.
+// place: { indent?: 0-3, after?: id, at?: order } from the Study tab's note box.
 // Returns { indent, order } (null = not set), or null for no place.
 // after: right after that note, before the one that follows it now.
 function placeOf(topic, place) {
@@ -251,7 +251,9 @@ function placeOf(topic, place) {
   const indent = typeof place.indent === "number" && Number.isFinite(place.indent)
     ? Math.max(0, Math.min(3, Math.round(place.indent))) : null;
   let order = null;
-  if (place.after != null) {
+  // at: this exact order (a note whose type changed keeps its spot).
+  if (typeof place.at === "number" && Number.isFinite(place.at)) order = place.at;
+  else if (place.after != null) {
     const ord = (n) => (typeof n.order === "number" ? n.order : (Date.parse(n.timestamp) || 0));
     const all = [...Object.values(topic.highlights || {}), ...Object.values(topic.notes || {})].sort((a, b) => ord(a) - ord(b));
     const a = topic.highlights?.[place.after] || topic.notes?.[place.after];

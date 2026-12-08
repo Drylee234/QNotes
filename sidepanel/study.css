@@ -555,3 +555,32 @@ html.has-bg.bg-nocard #study-view.visible { background: none; border-color: tran
    (backdrop-filter) makes it the box that position: fixed children fill, so
    full-panel Settings shrank to a strip inside the header (2026-12-08). */
 html.has-bg body:has(#settings[open]) #header { -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* ── One big note (lnNoteCards off, the default since 2026-12-08) ── */
+/* Every line is text you can click into and select, like one document. */
+:root.ln-one-note #note-list .note { cursor: text; }
+:root.ln-one-note #note-list .note .note-text { -webkit-user-select: text; user-select: text; }
+:root.ln-one-note #note-list .note:hover { background: transparent; }
+/* The line you're typing in looks just like it does when drawn. */
+#note-list .line-editor { margin: 0; padding: 0; border: 0; background: transparent; font: inherit; color: inherit; min-height: 1.55em; line-height: inherit; caret-color: var(--accent); white-space: pre-wrap; }
+#note-list .line-editor::after, #note-list .line-editor *::after { content: none !important; }
+#note-list .line-editor p { margin: 0; }
+#note-list .note.line-editing { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+/* ⇤ ⇥ beside the line you're on */
+#line-tools { position: absolute; z-index: 6; display: flex; gap: 2px; }
+#line-tools[hidden] { display: none; }
+#line-tools button { min-width: 24px; height: 22px; padding: 0 5px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--sec); font-size: 12px; line-height: 1; cursor: pointer; }
+#line-tools button:hover { color: var(--pri); border-color: var(--accent); }
+/* The type bar over selected lines */
+#sel-typebar { position: fixed; z-index: 60; display: flex; flex-wrap: wrap; gap: 3px; max-width: calc(100vw - 8px); padding: 4px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg, var(--surface)); box-shadow: 0 6px 22px rgba(0, 0, 0, 0.22); font-size: 12px; }
+#sel-typebar[hidden] { display: none; }
+#sel-typebar button { height: 24px; padding: 0 7px; border: 0; border-radius: 6px; background: var(--surface); color: var(--pri); font: inherit; cursor: pointer; white-space: nowrap; }
+#sel-typebar button:hover { background: var(--hover); }
+#sel-typebar button.on { box-shadow: inset 0 0 0 1.5px var(--accent); }
+#sel-typebar button .k { margin-left: 4px; color: var(--dim); font-size: 10.5px; }
+#sel-typebar .sel-quote { color: var(--accent); }
+/* Highlights blend in with the lines you typed: no marker, no side bars, a
+   definition's term in bold and its meaning as plain words. */
+:root.ln-one-note #note-list .note--page .hl-mark { background: none; padding: 0; }
+:root.ln-one-note #note-list .note--page.note--definition .note-text strong.def-whole { font-weight: inherit; }
+:root.ln-one-note #note-list .note--page.note--definition .note-text .def-term { font-weight: 700; }
