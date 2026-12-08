@@ -134,6 +134,9 @@ Today a topic reads like a pile of highlights. The parts that already feel like 
   **Why:** the owner's books have tables (organelle → function); a table note should read as a table.
   Ideas: build rows from the PDF text positions (cells line up in columns: x of each piece → column, y → row), or offer Snip (picture) for tables; show a 2-column preview in the pop-up before saving.
 
+- 🐞 ✅ **Settings didn't show with a custom background** (owner, 2026-12-08; fixed same day). With a background on, ⚙ opened Settings as a thin strip at the top with the notes still showing. Cause: the header's frosted blur (`backdrop-filter`) makes the header the box that full-panel Settings fill. Fix: no blur on the header while Settings are open (study.css). Tested in Chromium with Night and Dawn.
+  **Why:** settings must always be reachable, whatever the background.
+
 ## 2b. Unclear to the owner (explain, or redesign)
 - 📘💡 **"Extension context invalidated"** (checked 2026-11-29: the highlighter script already goes quiet after a reload; the error the owner saw likely comes from another script sending a message without catching it) (owner screenshot, 2026-11-28, extensions page errors): the old copy of Q-notes still running in an open tab after a reload/update tries to talk to the extension. Harmless; refresh the tab. Idea: catch it quietly in content scripts (and maybe show "Q-notes was updated, refresh this tab").
   **Why:** a red error on the extensions page looks like something broke.

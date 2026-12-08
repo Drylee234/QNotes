@@ -550,3 +550,8 @@ html.has-bg.bg-nocard #study-view.visible { background: none; border-color: tran
   border-top: 2px dashed var(--accent); opacity: .7; pointer-events: none;
 }
 #note-list .note-add { font-size: 16px; }
+
+/* Settings open over a custom background: the header's frosted blur
+   (backdrop-filter) makes it the box that position: fixed children fill, so
+   full-panel Settings shrank to a strip inside the header (2026-12-08). */
+html.has-bg body:has(#settings[open]) #header { -webkit-backdrop-filter: none; backdrop-filter: none; }
