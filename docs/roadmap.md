@@ -118,6 +118,12 @@ Today a topic reads like a pile of highlights. The parts that already feel like 
   Fix (not built, waiting for "build it"): a list point less indented than its list head leaves that list and belongs to the nearest less-indented note above, like any note; ⇤ that can't move says why; the list doesn't jump away after ⇥.
   Existing way (📘): a point that shouldn't be a point is a *type* change, not an indent: edit it → ⋯ (Alt+M) → type Plain; it then leaves the list.
   Ideas (not built, owner to pick): (1) ⇤ on a list point at the head's level turns it out of the list (asks: "Make it a Plain note?"); (2) ⇤ that can't move says why; (3) the 3-level message names the deep note that blocks it.
+  **Owner (2026-12-08):** "it should have known" what ⇤ meant. Osmotic Pressure *is* meant to be a list point, the third kind of passive transport beside Simple Diffusion and Facilitated diffusion, not a point of FACTORS. So the fix should let ⇤ move a point out of its list into the list one level up (the Simple Diffusion list), not turn it Plain. The Plain tip above is wrong for this case.
+- 🐞 **Simple Diffusion and Facilitated diffusion aren't under a head** (owner screenshot, 2026-12-08). Shape: "Passive Transport:" (Plain) → "means the transport without usage of ATP" (nested under it) → • Simple Diffusion, • Facilitated diffusion. They're drawn at the far left with no guide line, after a gap, as if they belonged to nothing.
+  **Cause:** a Plain line only counts as a list's head when the list points come *straight* after it (`noteParents`, notes-render.js). Here the "means…" line sits between them, so the points have no head.
+  **Why:** "Term:" → its meaning → the kinds as points is how the owner writes; the points belong to the term.
+  Fix (not built): a Plain line still heads the list points that follow it when only notes nested under it come in between. Drawing only: no saved note moves.
+
 
 ## 2b. Unclear to the owner (explain, or redesign)
 - 📘💡 **"Extension context invalidated"** (checked 2026-11-29: the highlighter script already goes quiet after a reload; the error the owner saw likely comes from another script sending a message without catching it) (owner screenshot, 2026-11-28, extensions page errors): the old copy of Q-notes still running in an open tab after a reload/update tries to talk to the extension. Harmless; refresh the tab. Idea: catch it quietly in content scripts (and maybe show "Q-notes was updated, refresh this tab").
