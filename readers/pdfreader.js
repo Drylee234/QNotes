@@ -988,6 +988,8 @@ document.addEventListener("selectionchange", () => {
 
 const R = globalThis.LazyNotesReader;
 let docNotes = [];                 // [{ id, text, page, occurrence, category }]
+// Page-only marks (shared/page-marks.js): painted like notes, but blue, and never notes.
+let pageMarks = {}, lastCourses = {};
 let showHighlights = true;
 try { showHighlights = localStorage.getItem("ln-show-highlights") !== "0"; } catch (_) {}
 
@@ -1011,16 +1013,19 @@ function pageFromNote(note) {
 }
 
 async function loadDocNotes() {
-  const { lazynotes } = await chrome.storage.local.get("lazynotes");
-  setDocNotes(lazynotes?.courses ?? {});
+  const r = await chrome.storage.local.get(["lazynotes", "lnPageMarks"]);
+  pageMarks = r.lnPageMarks || {};
+  setDocNotes(r.lazynotes?.courses ?? {});
 }
 
 function setDocNotes(courses) {
+  lastCourses = courses;
   const src = R.source;
   const found = [];
-  Object.values(courses).forEach((course) =>
-    Object.values(course.topics || {}).forEach((topic) =>
-      Object.entries(topic.highlights || {}).forEach(([id, n]) => {
+  const marks = globalThis.LnPageMarks ? LnPageMarks.asHighlights(pageMarks) : [];
+  [...Object.values(courses).flatMap((course) =>
+    Object.values(course.topics || {}).flatMap((topic) => Object.entries(topic.highlights || {}))), ...marks]
+      .forEach(([id, n]) => {
         if (!noteBelongsHere(n, src)) return;
         const page = pageFromNote(n);
         if (!page) return;
@@ -1031,9 +1036,7 @@ function setDocNotes(courses) {
           occurrence: n.anchor?.occurrence ?? 0,
           category: n.category
         });
-      })
-    )
-  );
+      });
   docNotes = found;
   updateHighlightToggle();
 }
@@ -1135,8 +1138,9 @@ function drawHighlights(p) {
 }
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== "local" || !changes.lazynotes || !pdfDoc) return;
-  setDocNotes(changes.lazynotes.newValue?.courses ?? {});
+  if (area !== "local" || !(changes.lazynotes || changes.lnPageMarks) || !pdfDoc) return;
+  if (changes.lnPageMarks) pageMarks = changes.lnPageMarks.newValue || {};
+  setDocNotes(changes.lazynotes ? changes.lazynotes.newValue?.courses ?? {} : lastCourses);
   pages.forEach(drawHighlights);
 });
 

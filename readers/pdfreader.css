@@ -135,6 +135,8 @@ body {
   border-radius: 2px;
   background: #fde047;
 }
+/* Page-only marks (shared/page-marks.js): on the material, not in the notes. */
+.hl-mark--page-only { background: #bfdbfe; }
 
 .hl-toggle {
   position: relative;

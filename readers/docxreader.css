@@ -68,3 +68,5 @@
 
 /* Saved highlights (CSS Custom Highlight API): paper is always white */
 ::highlight(lazy-notes-saved) { background-color: rgba(253, 224, 71, 0.6); }
+/* Page-only marks (shared/page-marks.js): on the material, not in the notes. */
+::highlight(lazy-notes-page) { background-color: rgba(147, 197, 253, 0.55); }

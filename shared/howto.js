@@ -19,6 +19,7 @@
       ["Select words", "The save pop-up appears: pick a type (number keys 1–8) or press Enter for the lit one"],
       ["Tab (in the pop-up)", "Jump from the text box to the type chips"],
       ["Explains: [point]", "After a list, the pop-up offers which list point these words explain (guessed); Enter saves them right under that point, in any order"],
+      ["P  (in the pop-up, PDF · slides · Word)", "Page only: the words turn blue on the page but are not added to your notes. Select them again for Unmark"],
       ["S", "Snip a figure (PDF)"],
       ["Click text, then arrows", "PDF keyboard cursor: ←→↑↓, Home/End = line ends, Shift+arrows select, Enter saves the selection"],
       ["Alt + Shift + H", "Highlighter on / off (anywhere)"],
@@ -28,6 +29,7 @@
       ["AI view › Document · Page · My notes", "Pick what the AI reads: the open document, the page you're on, or your notes on this topic"],
       ["Type a question, Enter", "Ask it; Summarise / Quiz me work on the same choice"],
       ["Keep as note", "The only way an answer reaches your notes"],
+      ["+ › Background", "What the topic builds on and what the lecture leaves out (the AI adds outside facts: check them). Settings › AI can do it by itself for each new document"],
     ]},
     { title: "Switching views", rows: [
       ["Alt + 1 · Alt + 2 · Alt + 3", "Home · Study · AI (in the panel, and in the readers)"],

@@ -80,6 +80,21 @@ globalThis.LnAiJobs = (() => {
         `Make memory aids (mnemonics) a student can use to remember this lecture material for an exam. Pick the lists and facts most worth memorising. For lists: an acronym or a catchy sentence from the first letters, then which letter stands for what. For facts: a vivid one-line image, rhyme or link. At most 6, plain text, no headings.\n\n---\n${text}`
     },
 
+    // Background for something new (owner, 2026-12-09): what it builds on and
+    // what the lecture leaves out. The one job told to add outside facts, so
+    // each is marked where unsure. From + › Background in the AI chat, or by
+    // itself on a newly opened document (Settings › AI help › lnAiBackground, off).
+    background: {
+      maxTokens: 1500,
+      prompt: (text) =>
+        `A student is starting this topic. Using their notes below, give background that helps, including things the notes do not mention. Plain text, exactly these three parts:\nBuilds on: 2 to 3 lines on what to know first.\nNot in your notes: 4 to 6 lines, each one related fact, example or real-world use the notes leave out.\nRead next: 2 to 3 search terms or textbook chapter names.\nAdd (check this) after anything you are not sure of.\n\n---\n${text}`
+    },
+    backgroundDoc: {
+      maxTokens: 1500,
+      prompt: (text) =>
+        `A student is about to study this lecture document. Give background that helps, including things the document does not mention. Plain text, exactly these three parts:\nBuilds on: 2 to 3 lines on what to know first.\nNot in this lecture: 4 to 6 lines, each one related fact, example or real-world use the document leaves out.\nRead next: 2 to 3 search terms or textbook chapter names.\nAdd (check this) after anything you are not sure of.\n\n---\n${text}`
+    },
+
     // The topics a document covers (lecture PDFs often hold several without
     // saying so). Strict format so the panel can offer to make them topics.
     topicsDoc: {

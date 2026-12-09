@@ -69,7 +69,10 @@
   let dupWarnOn = true;   // lnDupWarn: say when these words are already saved
   let saveToast = "small"; // lnSaveToast: "small" (Saved · Undo) | "off" (Ctrl+Z still undoes) | "full" (old bar)
   let headSplitOn = true; // lnHeadSplit: offer "Heading" + "Definition" for "Heading: words…"
-  storageGet(["lnQuickSelButtons", "lnListHeadType", "lnDropPageNums", "lnDupWarn", "lnHeadSplit", "lnSaveToast"], (r) => {
+  let pageOnlyOn = true;  // lnPageOnly: "Page only" in the readers' pop-up (shared/page-marks.js)
+  let pageOnlyBtnEl = null;
+  storageGet(["lnQuickSelButtons", "lnListHeadType", "lnDropPageNums", "lnDupWarn", "lnHeadSplit", "lnSaveToast", "lnPageOnly"], (r) => {
+    pageOnlyOn = r?.lnPageOnly !== false;
     if (r?.lnSaveToast) saveToast = r.lnSaveToast;
     handoffOn = r?.lnQuickSelButtons !== false;
     listHeadOn = r?.lnListHeadType !== false;
@@ -971,6 +974,19 @@
     });
     handoffBtnEls = handoffBtns;
 
+    // Page only: marked on the PDF / slides / Word page, not added to your
+    // notes (shared/page-marks.js). Readers only; key P.
+    const pageOnly = document.createElement("button");
+    pageOnly.type = "button";
+    pageOnly.className = "lazy-notes-handoff lazy-notes-page-only";
+    pageOnly.textContent = "Page only";
+    pageOnly.title = "Mark these words on the page only: blue, and not added to your notes (P)";
+    pageOnly.style.display = "none";
+    pageOnly.addEventListener("mousedown", (e) => e.preventDefault());
+    pageOnly.addEventListener("click", (e) => { e.stopPropagation(); markPageOnly(); });
+    tools.appendChild(pageOnly);
+    pageOnlyBtnEl = pageOnly;
+
     // ✨ Tidy — ask the AI to clean the highlighted words up before saving.
     // It only changes the box you can already edit, so you see what you're
     // saving and can put it back. Hidden unless Settings › AI is on.
@@ -1355,6 +1371,11 @@
         return;
       }
     }
+    if (!typing && inPopup(active) && (event.key === "p" || event.key === "P") && pageOnlyCan() && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      event.preventDefault();
+      markPageOnly();
+      return;
+    }
     if (!typing && inPopup(active) && (event.key === "j" || event.key === "J") && joinTarget && !event.ctrlKey && !event.metaKey) {
       event.preventDefault();
       joinToLast();
@@ -1716,8 +1737,25 @@
       tidyBtnEl.disabled = false;
       tidyBtnEl.textContent = "Tidy";
     }
+    // Page only (readers): "Unmark" when these words are already marked.
+    const canMark = pageOnlyCan();
+    if (pageOnlyBtnEl) {
+      pageOnlyBtnEl.style.display = canMark ? "" : "none";
+      pageOnlyBtnEl.textContent = "Page only";
+      pageOnlyBtnEl.dataset.unmark = "";
+      pageOnlyBtnEl.title = "Mark these words on the page only: blue, and not added to your notes (P)";
+      if (canMark) {
+        const entry = pageMarkEntry();
+        LnPageMarks.all().then((marks) => {
+          if (!LnPageMarks.find(marks, entry) || pageOnlyBtnEl.style.display === "none") return;
+          pageOnlyBtnEl.textContent = "Unmark";
+          pageOnlyBtnEl.dataset.unmark = "1";
+          pageOnlyBtnEl.title = "Take the blue page-only mark off these words (P)";
+        });
+      }
+    }
     // The tools row disappears entirely when it has nothing in it.
-    if (toolsRowEl) toolsRowEl.style.display = (aiOn || canHandOff) ? "" : "none";
+    if (toolsRowEl) toolsRowEl.style.display = (aiOn || canHandOff || canMark) ? "" : "none";
     arrangePopup();
     if (textEditEl) { textEditEl.value = selectedText; fitTextEdit(); }
     positionPopup(rect);
@@ -1844,6 +1882,31 @@
     return true;
   }
   if (location.protocol === "chrome-extension:") globalThis.LazyNotesPopupHandOff = handOff;
+
+  // ── Page only (shared/page-marks.js) ──
+  // Only in the readers: they alone load page-marks.js and quick-note.js
+  // (a web page's content script can't see either).
+  function pageOnlyCan() {
+    return pageOnlyOn && !!globalThis.LnPageMarks && !!globalThis.LazyNotesQuick;
+  }
+  function pageMarkEntry() {
+    const host = globalThis.LazyNotesHost;
+    return {
+      text: String(currentSelectedText ?? "").trim(),
+      sourceUrl: host?.sourceUrl ? host.sourceUrl(currentParagraphElement) : window.location.href,
+      sourceTitle: host?.sourceTitle ? host.sourceTitle(currentParagraphElement) : document.title || null,
+      anchor: host?.anchorFor && currentRange ? host.anchorFor(currentRange) : null
+    };
+  }
+  function markPageOnly() {
+    if (!pageOnlyCan() || !popupContainer || popupContainer.style.display !== "block") return false;
+    const entry = pageMarkEntry();
+    if (!entry.text) return false;
+    hidePopup();
+    LnPageMarks.toggle(entry).catch(() => {});
+    habit("page-only");
+    return true;
+  }
 
   function sendHighlight() {
     currentSelectedText = String(currentSelectedText ?? "").trim();
@@ -2141,6 +2204,7 @@
     }
     if (changes.lnPopupSide) popupSide = changes.lnPopupSide.newValue || "above";
     if (changes.lnQuickSelButtons) handoffOn = changes.lnQuickSelButtons.newValue !== false;
+    if (changes.lnPageOnly) pageOnlyOn = changes.lnPageOnly.newValue !== false;
     if (changes.lnDropPageNums) pageNumOn = changes.lnDropPageNums.newValue !== false;
     if (changes.lnDupWarn) dupWarnOn = changes.lnDupWarn.newValue !== false;
     if (changes.lnSaveToast) saveToast = changes.lnSaveToast.newValue || "small";

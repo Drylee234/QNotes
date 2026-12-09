@@ -1973,10 +1973,40 @@ const StudyPage = (() => {
     $("drop-card-ann-toggle").hidden = false;
     drawTypeChips();
 
+    showPageOnly(text, source);
     card.hidden = false;
     floatAt(card, point);
     cardTypes.querySelector('[aria-checked="true"]')?.focus();
   }
+
+  // ── Page only (shared/page-marks.js) ──
+  // Words from a PDF / slides / Word reader can be marked on the page only:
+  // blue there, never a note. "Unmark" when they're already marked.
+  let pageOnlyOn = true;
+  chrome.storage.local.get("lnPageOnly", (r) => { pageOnlyOn = r?.lnPageOnly !== false; });
+  chrome.storage.onChanged.addListener((c, area) => { if (area === "local" && c.lnPageOnly) pageOnlyOn = c.lnPageOnly.newValue !== false; });
+  // Only the readers give a page anchor (LazyNotesHost.anchorFor); a PDF opened
+  // from the web keeps its own link, so the anchor is the sure sign.
+  const fromReader = (s) => !!s?.anchor || /\/(pdf|pptx|docx)reader\.html/.test(String(s?.sourceUrl || ""));
+  const pageOnlyBtn = $("drop-card-page");
+  function canPageOnly(source) { return pageOnlyOn && !!globalThis.LnPageMarks && fromReader(source); }
+  function pageMarkOf(text, s) { return { text, sourceUrl: s?.sourceUrl ?? null, sourceTitle: s?.sourceTitle ?? null, anchor: s?.anchor ?? null }; }
+  function showPageOnly(text, source) {
+    pageOnlyBtn.hidden = !canPageOnly(source);
+    pageOnlyBtn.textContent = "Page only";
+    if (pageOnlyBtn.hidden) return;
+    LnPageMarks.all().then((marks) => {
+      if (draft && LnPageMarks.find(marks, pageMarkOf(draft.text, draft.source))) pageOnlyBtn.textContent = "Unmark";
+    });
+  }
+  function savePageOnly() {
+    const d = draft;
+    if (!d || !canPageOnly(d.source)) return false;
+    LnPageMarks.toggle(pageMarkOf(d.text, d.source)).catch(() => {});
+    closeCard();
+    return true;
+  }
+  pageOnlyBtn.addEventListener("click", savePageOnly);
 
   // Compact chips, same as the save pop-up on pages: a short mark, its
   // number key, the full name on hover and in the caption. Clicking one (or
@@ -2085,9 +2115,15 @@ const StudyPage = (() => {
       closeCard();
       return;
     }
+    if (e.key === "Enter" && e.target === pageOnlyBtn) { e.preventDefault(); savePageOnly(); return; }
     if (e.key === "Enter" && !e.target.closest("#drop-card-cancel")) {
       e.preventDefault();
       saveCard();
+      return;
+    }
+    if ((e.key === "p" || e.key === "P") && e.target !== cardAnnotation && !e.ctrlKey && !e.metaKey && !e.altKey && !pageOnlyBtn.hidden) {
+      e.preventDefault();
+      savePageOnly();
       return;
     }
     // A number picks that type and saves (not while typing an annotation).

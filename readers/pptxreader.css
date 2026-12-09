@@ -109,6 +109,8 @@ body.notes-off .s-notes { display: none; }
 /* Saved highlights, drawn with the CSS Custom Highlight API: no extra
    elements in the slide, so selecting text works exactly as before. */
 ::highlight(lazy-notes-saved) { background-color: rgba(253, 224, 71, 0.6); }
+/* Page-only marks (shared/page-marks.js): on the material, not in the notes. */
+::highlight(lazy-notes-page) { background-color: rgba(147, 197, 253, 0.55); }
 
 
 /* ── Slide view: shapes where they were on the slide ── */

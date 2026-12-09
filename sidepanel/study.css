@@ -239,6 +239,9 @@ body:has(#study-view.visible) #study-dock { display: block; }
 
 .dock-card-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
 .dock-card-actions button { height: 28px; }
+/* Page only (shared/page-marks.js): left of Cancel / Save, in the marks' blue. */
+.dock-card-actions .dock-page-only { margin-right: auto; border: 1px solid #93c5fd; background: #eff6ff; color: #1d4ed8; border-radius: 8px; padding: 0 10px; font-size: 12.5px; cursor: pointer; }
+.dock-card-actions .dock-page-only:hover { background: #dbeafe; }
 
 /* Quote or move a highlight dropped where you type */
 .dock-choice {

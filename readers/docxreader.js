@@ -307,6 +307,8 @@ function renderBlocks(blocks) {
 // Highlight API, so the page's DOM (and selecting text) is untouched.
 
 const HIGHLIGHT_NAME = "lazy-notes-saved";
+const MARK_NAME = "lazy-notes-page";   // page-only marks (shared/page-marks.js), blue
+let pageMarks = {}, lastCourses = {};
 let docNotes = [];                  // [{ id, text, page, occurrence }]
 let showHighlights = true;
 try { showHighlights = localStorage.getItem("ln-show-highlights") !== "0"; } catch (_) {}
@@ -330,20 +332,21 @@ function pageOfNote(note) {
 }
 
 async function loadDocNotes() {
-  const { lazynotes } = await chrome.storage.local.get("lazynotes");
-  setDocNotes(lazynotes?.courses ?? {});
+  const r = await chrome.storage.local.get(["lazynotes", "lnPageMarks"]);
+  pageMarks = r.lnPageMarks || {};
+  setDocNotes(r.lazynotes?.courses ?? {});
 }
 
 function setDocNotes(courses) {
+  lastCourses = courses;
   const found = [];
-  Object.values(courses).forEach((course) =>
-    Object.values(course.topics || {}).forEach((topic) =>
-      Object.entries(topic.highlights || {}).forEach(([id, n]) => {
+  const marks = globalThis.LnPageMarks ? LnPageMarks.asHighlights(pageMarks) : [];
+  [...Object.values(courses).flatMap((course) =>
+    Object.values(course.topics || {}).flatMap((topic) => Object.entries(topic.highlights || {}))), ...marks]
+      .forEach(([id, n]) => {
         if (!noteBelongsHere(n)) return;
-        found.push({ id, text: n.text, page: pageOfNote(n), occurrence: n.anchor?.occurrence ?? 0 });
-      })
-    )
-  );
+        found.push({ id, text: n.text, page: pageOfNote(n), occurrence: n.anchor?.occurrence ?? 0, pageOnly: !!n.pageOnly });
+      });
   docNotes = found;
   updateHighlightToggle();
   paintHighlights();
@@ -359,9 +362,10 @@ function nthIndexOf(hay, needle, n) {
 function paintHighlights() {
   if (!globalThis.Highlight || !CSS.highlights) return;
   CSS.highlights.delete(HIGHLIGHT_NAME);
+  CSS.highlights.delete(MARK_NAME);
   if (!showHighlights || !doc || !docNotes.length) return;
 
-  const ranges = [];
+  const ranges = [], markRanges = [];
   const indexes = new Map();
   docNotes.forEach((n) => {
     const body = pageEls[n.page - 1]?.querySelector(".page-body");
@@ -375,9 +379,10 @@ function paintHighlights() {
     const range = document.createRange();
     range.setStart(start.node, start.offset);
     range.setEnd(end.node, end.offset + 1);
-    ranges.push(range);
+    (n.pageOnly ? markRanges : ranges).push(range);
   });
   if (ranges.length) CSS.highlights.set(HIGHLIGHT_NAME, new Highlight(...ranges));
+  if (markRanges.length) CSS.highlights.set(MARK_NAME, new Highlight(...markRanges));
 }
 
 function updateHighlightToggle() {
@@ -396,8 +401,9 @@ hlToggle.addEventListener("click", () => {
 });
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== "local" || !changes.lazynotes || !doc) return;
-  setDocNotes(changes.lazynotes.newValue?.courses ?? {});
+  if (area !== "local" || !(changes.lazynotes || changes.lnPageMarks) || !doc) return;
+  if (changes.lnPageMarks) pageMarks = changes.lnPageMarks.newValue || {};
+  setDocNotes(changes.lazynotes ? changes.lazynotes.newValue?.courses ?? {} : lastCourses);
 });
 
 // ---------------------------------------------------------------------------
