@@ -1943,12 +1943,10 @@ async function updateHighlighterStatus() {
 
   const on = highlighterActive && activeCourse && activeTopic;
   hlStatus.classList.toggle("on", !!on);
-  hlStatus.textContent = on
-    ? `Saving to ${activeCourse} › ${activeTopic}`
-    : "Highlighter off";
-  hlStatus.title = on
-    ? "Select text to save it. Click to open the side panel."
-    : "Pick a topic in the side panel to start saving notes. Click to open it.";
+  // The pill (Option A, owner 2026-12-09): click = open / close your notes;
+  // its little switch on the left = highlighter on / off (embedded-panel.js).
+  hlStatus.textContent = activeCourse && activeTopic ? `Notes · ${activeCourse} › ${activeTopic}` : "Notes · pick a topic";
+  hlStatus.title = `Click: open / close your notes${activeTopic ? "" : " (pick a topic there)"}\nSwitch on the left: highlighter ${on ? "on" : "off"} (Alt+Shift+H)`;
 }
 
 hlStatus.addEventListener("click", async () => {

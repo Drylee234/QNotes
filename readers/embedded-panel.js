@@ -35,6 +35,7 @@
   const modeOf = (v) => (v === "docked" || v === "tab" || v === "bottom" ? v : "float");
   const slides = () => mode === "tab" || mode === "bottom";   // hidden behind a tab, slides out over the page
   let slidOut = false;         // tab mode: panel showing over the page
+  let edgeTabOn = false;      // lnEdgeTab: the slim "Notes" tab (off: the toolbar's pill opens the notes, owner 2026-12-09)
   let floatBtnOn = false;      // lnQuickFloat (off unless switched on: owner removed it, 2026-12-09)
   let chromePanelOpen = false;
   let forced = false;          // docked: opened by hand while Chrome's panel is open
@@ -115,17 +116,26 @@
   // shows ours (unless Chrome's panel is kept in readers on purpose).
   // "Highlighter off" with a topic picked: the click switches it on (that's
   // what you meant); with no topic, it shows the panel to pick one.
+  // Option A (owner, 2026-12-09): the pill replaces the Notes tab. A click
+  // on it opens / closes the notes, always; its little switch on the left
+  // (drawn in pdfreader.css) turns the highlighter on / off. With no topic
+  // picked, the switch opens the notes to pick one.
   chrome.storage.local.get("lnReaderNativePanel", (r) => {
     const native = r?.lnReaderNativePanel === true;
-    document.getElementById("hl-status")?.addEventListener("click", async (e) => {
-      const { highlighterActive, activeCourse, activeTopic } = await chrome.storage.local.get(["highlighterActive", "activeCourse", "activeTopic"]);
-      if (!highlighterActive && activeCourse && activeTopic) {
-        chrome.runtime.sendMessage({ type: "TOGGLE_HIGHLIGHTER_REQUEST" }).catch(() => {});
+    const pill = document.getElementById("hl-status");
+    pill?.addEventListener("click", async (e) => {
+      const onSwitch = e.clientX - pill.getBoundingClientRect().left < 38;
+      if (onSwitch) {
+        e.stopImmediatePropagation();
+        const { activeCourse, activeTopic } = await chrome.storage.local.get(["activeCourse", "activeTopic"]);
+        if (activeCourse && activeTopic) chrome.runtime.sendMessage({ type: "TOGGLE_HIGHLIGHTER_REQUEST" }).catch(() => {});
+        else if (!shown()) togglePanel();
         return;
       }
-      if (!native) togglePanel();   // opens and closes, like the old Notes button
+      if (native) return;            // the reader opens Chrome's own side panel
+      e.stopImmediatePropagation();
+      togglePanel();
     }, true);
-    if (!native) document.getElementById("hl-status")?.addEventListener("click", (e) => e.stopImmediatePropagation(), true);
   });
 
   const isMac = /Mac/.test(navigator.platform);
@@ -155,6 +165,7 @@
     const wasDocked = document.body.classList.contains("ln-embed-open");
     document.body.classList.toggle("ln-embed-open", mode === "docked" && on);
     document.body.classList.toggle("ln-embed-float", mode === "tab");
+    document.body.classList.toggle("ln-embed-shown", mode === "tab" && on);   // the toolbar's pill stays clear of it
     document.body.classList.toggle("ln-embed-bottom", mode === "bottom");
     aside.classList.toggle("ln-bottom", mode === "bottom");
     edge.classList.toggle("ln-edge-bottom", mode === "bottom");
@@ -169,7 +180,8 @@
     fold.textContent = state.folded ? "+" : "−";
     fold.title = state.folded ? "Open it again" : "Fold to this bar";
     aside.hidden = !on;
-    edge.hidden = mode === "docked" || (on && !iconsOn());
+    edge.hidden = mode === "docked" || (on && !iconsOn()) || (!edgeTabOn && !iconsOn() && !floatBtnOn);
+    tabBtn.hidden = !edgeTabOn;
     edge.classList.toggle("ln-edge-iconbar", iconsOn());
     aside.classList.toggle("ln-under-icons", iconsOn());
     edge.querySelectorAll(".ln-edge-icon[data-view]").forEach((b) => {
@@ -368,7 +380,7 @@
   document.addEventListener("mousedown", (e) => {
     if (!slides() || !slidOut) return;
     if (aside.contains(e.target) || edge.contains(e.target) || btn.contains(e.target)) return;
-    if (e.target.closest?.(".lnq-box, .lazy-notes-popup")) return;
+    if (e.target.closest?.(".lnq-box, .lazy-notes-popup, #hl-status")) return;   // the pill opens / closes it itself
     slidOut = false;
     apply();
   }, true);
@@ -584,16 +596,18 @@
   });
 
   // ── Settings ──
-  chrome.storage.local.get(["lnPanelMode", "lnQuickFloat", "lnPanelFade"], (r) => {
+  chrome.storage.local.get(["lnPanelMode", "lnQuickFloat", "lnPanelFade", "lnEdgeTab"], (r) => {
     aside.classList.toggle("ln-fade", r.lnPanelFade !== false);
     mode = modeOf(r.lnPanelMode);
     floatBtnOn = r.lnQuickFloat === true;
+    edgeTabOn = r.lnEdgeTab === true;
     apply();
   });
   chrome.storage.onChanged.addListener((c, area) => {
     if (area !== "local") return;
     if ("lnPanelMode" in c) { const next = modeOf(c.lnPanelMode.newValue); if (next !== "tab") slidOut = false; mode = next; apply(); }
     if ("lnPanelFade" in c) aside.classList.toggle("ln-fade", c.lnPanelFade.newValue !== false);
+    if ("lnEdgeTab" in c) { edgeTabOn = c.lnEdgeTab.newValue === true; apply({ refit: false }); }
     if ("lnQuickFloat" in c) { floatBtnOn = c.lnQuickFloat.newValue === true; apply({ refit: false }); }
   });
 
