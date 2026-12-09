@@ -418,3 +418,4 @@ body.read-mode #view { padding: 0; height: 100dvh; }
 .nt-name { flex: 1; min-width: 0; height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--pri); font: inherit; font-size: 16px; }
 .nt-add { flex: none; height: 44px; padding: 0 18px; border: 0; border-radius: 10px; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; }
 .new-topic .nt-open[hidden] { display: none; }
+.ai-who { margin-left: auto; font-size: 11px; color: #64748b; font-weight: 400; }

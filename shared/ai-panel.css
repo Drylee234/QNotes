@@ -153,3 +153,4 @@
 .ln-ai-panel .aia-row .aia-go { border-color: var(--aip-purple-line); color: var(--pri); }
 .ln-ai-panel .aia-status { margin: 0; color: var(--dim); font-size: 11.5px; }
 .ln-ai-panel .aia-status[hidden] { display: none; }
+.ln-ai-panel .aip-who { opacity: .85; }

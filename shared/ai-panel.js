@@ -22,10 +22,18 @@ globalThis.LazyAIPanel = (() => {
   "use strict";
 
   const KEY = "lnAiAnswers";
+  const SERVICE_NAMES = { groq: "Groq", gemini: "Gemini", cerebras: "Cerebras", openrouter: "OpenRouter", mistral: "Mistral",
+    github: "GitHub Models", cloudflare: "Cloudflare", sambanova: "SambaNova", anthropic: "Claude" };
+  let showModel = true;
+  try {
+    chrome.storage.local.get("lnAiShowModel", (r) => { void chrome.runtime?.lastError; showModel = r?.lnAiShowModel !== false; });
+  } catch (_) {}
+  const whoOf = (e) => [String(e.model || "").replace(/^.*\//, ""), SERVICE_NAMES[e.service] || e.service || ""].filter(Boolean).join(" · ");
   const MAX = 20;
 
   // Plain-English names for the jobs in background/bg_ai.js. No jargon:
-  // the user never sees "task", "prompt" or a model name.
+  // the user never sees "task" or "prompt". Which AI answered shows small in
+  // the card's foot (Settings › AI help › lnAiShowModel, on by default).
   const JOB_NAMES = {
     tidy: "Tidied highlight",
     summarise: "Summary",
@@ -208,6 +216,13 @@ globalThis.LazyAIPanel = (() => {
       }
       acts.appendChild(button("✕", "aip-drop", "Remove this answer", () => remove(e.id)));
 
+      if (showModel && e.state === "done" && !e.offline && whoOf(e)) {
+        const who = document.createElement("span");
+        who.className = "aip-who";
+        who.textContent = whoOf(e);
+        who.title = `Answered by ${e.model || e.service}. If an answer looks wrong, ask again: another model may take it.`;
+        when.append(" · ", who);
+      }
       foot.append(when, acts);
       el.append(head, body, foot);
       return el;
@@ -295,7 +310,7 @@ globalThis.LazyAIPanel = (() => {
       draw();
       cardOf(id)?.focus();
       Promise.resolve(AIP.ask(e.task, e.sourceText, e.extra)).then((r) => {
-        if (r && r.ok) api.resolve(id, { text: r.text });
+        if (r && r.ok) api.resolve(id, { text: r.text, model: r.usedModel, service: r.usedService });
         else api.fail(id, r?.reason || "The AI didn't answer.");
       }, () => api.fail(id, "The AI didn't answer."));
     }
@@ -410,11 +425,13 @@ globalThis.LazyAIPanel = (() => {
         return e.id;
       },
 
-      resolve(id, { text = "", question, scope, sourceText, extra, offline } = {}) {
+      resolve(id, { text = "", question, scope, sourceText, extra, offline, model, service } = {}) {
         const e = find(id);
         if (!e) return null;
         e.state = "done";
         e.offline = !!offline;
+        e.model = String(model || "");
+        e.service = String(service || "");
         e.text = String(text || "");
         e.reason = "";
         e.at = Date.now();

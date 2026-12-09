@@ -148,6 +148,7 @@ globalThis.LazyAIAsk = (() => {
         panel.resolve(id, {
           text: r.note ? `${r.text}\n\n(${r.note})` : r.text,
           offline: !!r.offline,
+          model: r.usedModel, service: r.usedService,
           ...(msg.text ? { sourceText: msg.text, extra: msg.extra } : {})
         });
       } else {

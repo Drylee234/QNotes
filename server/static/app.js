@@ -715,7 +715,18 @@
           body: JSON.stringify({ system: AI_SYSTEM, prompt: AI_JOBS[job].prompt(text, question), max_tokens: AI_JOBS[job].maxTokens })
         });
         const j = await r.json().catch(() => ({}));
-        if (r.ok && j.ok) out.textContent = j.text;
+        if (r.ok && j.ok) {
+          out.textContent = j.text;
+          // Which AI answered, same as the chat (Settings › lnAiShowModel, on by default).
+          const who = [String(j.model || "").replace(/^.*\//, ""), String(j.provider || "").replace(/^./, (c) => c.toUpperCase())].filter(Boolean).join(" · ");
+          if (who && store.get("ln-ai:lnAiShowModel") !== "false") {
+            const w = document.createElement("span");
+            w.className = "ai-who";
+            w.textContent = who;
+            w.title = `Answered by ${j.model || j.provider}. If an answer looks wrong, ask again: another model may take it.`;
+            card.querySelector(".ai-card-head").append(w);
+          }
+        }
         else { card.classList.add("failed"); out.textContent = j.reason || "The AI isn't available right now. Try again later."; }
       } catch (_) {
         card.classList.add("failed");

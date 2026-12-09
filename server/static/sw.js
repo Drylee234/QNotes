@@ -1,7 +1,7 @@
 // Q-notes phone site — makes it installable and keeps the app shell
 // available offline. Notes themselves always come from the network (/api/*),
 // and the page keeps its own last copy.
-const CACHE = "lazy-notes-shell-v13";
+const CACHE = "lazy-notes-shell-v14";
 const SHELL = ["/app", "/static/style.css", "/static/app.js", "/static/bg.js", "/static/bg.css", "/manifest.webmanifest", "/static/icon-192.png",
   "/shared/ai-chat.js", "/shared/ai-chat.css", "/shared/ai-format.js", "/shared/ai-chat-prompt.js", "/shared/ai-offline.js",
   "/shared/ai-jobs.js", "/shared/levels.js", "/shared/pdf-raw.js", "/shared/pdf-chapters.js", "/static/reader.js", "/lib/pdfjs/pdf.min.mjs", "/lib/pdfjs/pdf.worker.min.mjs"];
