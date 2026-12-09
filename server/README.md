@@ -47,6 +47,23 @@ All `/api` calls except health need `Authorization: Bearer <LAZYNOTES_KEY>`.
 
 The latest snapshot and the 5 before it are kept.
 
+## The web app writes too (2026-12-09)
+
+On a computer the web app (`/app`) takes notes on its own. Every edit is a
+small step sent to `POST /api/changes` (`{items: [change…]}`; the steps are in
+`shared/note-changes.js`, mirrored by `apply_change` here). The server applies
+it to the latest notes at once and, if the account has an extension (its
+snapshots carry `lnExtAt`), queues it; the extension applies the queue after
+its sync and deletes each step with `DELETE /api/changes/<id>?v=2` (older
+extensions can only delete `add_topic`). Until then, every snapshot the
+extension sends gets the queued steps applied again, so nothing written on the
+web is lost. Web edits mark the snapshot `lnWebEdit` and change the newest copy
+in place when it was the web's too (the extension's copies stay as backups).
+
+| Variable | Meaning |
+|---|---|
+| `WEB_SIGNUPS` | `on` (default): accounts can be made on the login page too · `off`: only in the extension |
+
 ## Accounts and sharing
 
 `LAZYNOTES_KEY` still works and is "the owner" (the notes you already synced).

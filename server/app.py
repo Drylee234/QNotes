@@ -55,6 +55,8 @@ INVITE_CODE = os.environ.get("INVITE_CODE", "").strip()
 # one) | closed. Never falls back to LAZYNOTES_KEY: handing that out as an
 # invite would give the owner's own notes away.
 SIGNUPS = (os.environ.get("SIGNUPS", "").strip().lower() or ("invite" if INVITE_CODE else "open"))
+# Accounts can also be made in the web app (/login › Create an account), not only in the extension.
+WEB_SIGNUPS = os.environ.get("WEB_SIGNUPS", "on").strip().lower() not in ("off", "0", "no", "false")
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
 
 # AI help: the extension asks this server, and this server adds the AI key —
@@ -196,6 +198,22 @@ class Store:
             # Keep only this account's newest KEEP rows.
             c.execute(self.q(f"DELETE FROM snapshots WHERE {where} AND id NOT IN "
                              f"(SELECT id FROM snapshots WHERE {where} ORDER BY id DESC LIMIT {KEEP})"), args + args)
+        return saved_at
+
+    def save_web(self, data, user_id=None):
+        """Notes changed in the web app. The newest copy is changed in place
+        when it was the web app's too, so a stream of small edits doesn't push
+        the extension's copies (the backups) out of the KEEP list."""
+        where, args = self._owner(user_id)
+        with self._conn() as c:
+            row = c.execute(self.q(f"SELECT id, body FROM snapshots WHERE {where} ORDER BY id DESC LIMIT 1"), args).fetchone()
+        prev = (row[1] if isinstance(row[1], dict) else json.loads(row[1])) if row else None
+        if not row or not (prev or {}).get("lnWebEdit"):
+            return self.save(data, user_id)
+        saved_at = now_iso()
+        with self._conn() as c:
+            c.execute(self.q("UPDATE snapshots SET saved_at = ?, body = ? WHERE id = ?"),
+                      (saved_at, json.dumps(data, separators=(",", ":")), row[0]))
         return saved_at
 
     def latest(self, user_id=None):
@@ -383,9 +401,9 @@ class Store:
         return (row[0], row[1], bytes(row[2])) if row else None
 
     # ── changes made on the phone, for the extension ──
-    def change_add(self, user_key, body):
+    def change_add(self, user_key, body, limit=200):
         with self._conn() as c:
-            if c.execute(self.q("SELECT COUNT(*) FROM phone_changes WHERE user_key = ?"), (user_key,)).fetchone()[0] >= 200:
+            if limit is not None and c.execute(self.q("SELECT COUNT(*) FROM phone_changes WHERE user_key = ?"), (user_key,)).fetchone()[0] >= limit:
                 return False
             c.execute(self.q("INSERT INTO phone_changes (user_key, at, body) VALUES (?, ?, ?)"),
                       (user_key, now_iso(), json.dumps(body, separators=(",", ":"))))
@@ -394,7 +412,28 @@ class Store:
     def change_list(self, user_key):
         with self._conn() as c:
             rows = c.execute(self.q("SELECT id, at, body FROM phone_changes WHERE user_key = ? ORDER BY id"), (user_key,)).fetchall()
-        return [{"id": r[0], "at": r[1], **(r[2] if isinstance(r[2], dict) else json.loads(r[2]))} for r in rows]
+        out = []
+        for r in rows:
+            body = r[2] if isinstance(r[2], dict) else json.loads(r[2])
+            # "id" is the queue row's (what DELETE takes); a note's own id travels as noteId.
+            item = {**body, "id": r[0], "at": body.get("at") or r[1]}
+            if "id" in body:
+                item["noteId"] = body["id"]
+            out.append(item)
+        return out
+
+    def change_get(self, user_key, change_id):
+        with self._conn() as c:
+            row = c.execute(self.q("SELECT body FROM phone_changes WHERE id = ? AND user_key = ?"), (change_id, user_key)).fetchone()
+        return (row[0] if isinstance(row[0], dict) else json.loads(row[0])) if row else None
+
+    def change_count(self, user_key):
+        with self._conn() as c:
+            return c.execute(self.q("SELECT COUNT(*) FROM phone_changes WHERE user_key = ?"), (user_key,)).fetchone()[0]
+
+    def change_clear(self, user_key):
+        with self._conn() as c:
+            c.execute(self.q("DELETE FROM phone_changes WHERE user_key = ?"), (user_key,))
 
     def change_done(self, user_key, change_id):
         with self._conn() as c:
@@ -538,8 +577,24 @@ def put_snapshot():
             or not isinstance(payload["data"].get("lazynotes"), dict):
         return jsonify(ok=False, reason="not a Q-notes snapshot"), 400
     w = who()
-    saved_at = store.save(payload["data"], user_id_of(w))
-    rep_body = payload["data"].get("lnReport")
+    data = payload["data"]
+    uid, uk = user_id_of(w), user_key_of(w)
+    with _notes_lock:
+        prev = store.latest(uid)
+        prev_data = prev[1] if prev else {}
+        if prev_data.get("lnWebEdit") and not prev_data.get("lnExtAt"):
+            # First sync from an extension on an account used only on the web
+            # (or one whose extension was away too long): keep what's here,
+            # and queue it all for the extension so it gets your notes.
+            for ch in _seed_changes(prev_data.get("lazynotes") or {}):
+                store.change_add(uk, ch, limit=None)
+        # What you did in the web app that the extension hasn't applied yet.
+        for ch in store.change_list(uk):
+            apply_change(data["lazynotes"], {**ch, "id": ch.get("noteId")})
+        data["lnExtAt"] = now_iso()
+        data.pop("lnWebEdit", None)
+        saved_at = store.save(data, uid)
+    rep_body = data.get("lnReport")
     if isinstance(rep_body, dict):
         try:
             store.report_add("owner" if w == OWNER else str(w), rep_body)
@@ -639,7 +694,7 @@ def reports_summary():
 
 @app.get("/api/signup-info")
 def signup_info():
-    return jsonify(ok=True, signups=SIGNUPS, google=bool(GOOGLE_ID and GOOGLE_SECRET))
+    return jsonify(ok=True, signups=SIGNUPS, google=bool(GOOGLE_ID and GOOGLE_SECRET), web=WEB_SIGNUPS)
 
 
 @app.post("/api/signup")
@@ -647,8 +702,11 @@ def signup():
     body = request.get_json(silent=True) or {}
     username = str(body.get("username") or "").strip().lower()
     password = str(body.get("password") or "")
-    # Accounts are made in the extension (a computer): the phone site only logs in.
-    if not request.headers.get("Origin", "").startswith("chrome-extension://"):
+    # Accounts are made in the extension, or in the web app (it works on its
+    # own on a computer now). WEB_SIGNUPS=off: the extension only (the old way).
+    origin = request.headers.get("Origin", "")
+    from_site = WEB_SIGNUPS and origin and origin.rstrip("/") == request.host_url.rstrip("/")
+    if not origin.startswith("chrome-extension://") and not from_site:
         return jsonify(ok=False, code="SIGNUP_IN_EXTENSION",
                        reason="Create your account in the Q-notes extension on your computer (Settings › Sync), then log in here."), 403
     if SIGNUPS == "closed":
@@ -1191,13 +1249,228 @@ def docs_want(sha):
 
 
 # --------------------------------------------------------------------------
-# Changes made on the phone, applied by the extension on its next sync
-# (the phone only reads the notes; this is how it adds to them).
-#   POST   /api/changes        { kind: "add_topic", course, topic } → queued
-#   GET    /api/changes        → { items: [{ id, at, kind, course, topic }] }
+# Changes made in the web app (the PC app, or the phone with editing on).
+# Two jobs:
+#  1. Applied to your notes here at once (apply_change), so the web app works
+#     on its own, without the extension.
+#  2. Queued for the extension (when this account has one: lnExtAt), which
+#     applies them on its next sync (background/bg_phone.js) and deletes them.
+#     Until then, every snapshot the extension sends gets them applied again
+#     (put_snapshot), so its push can never wipe what you wrote here.
+# Same steps as shared/note-changes.js (the web app and the extension apply
+# them with that file): keep the two in step.
+#   POST   /api/changes        { kind, course, … } or { items: [change, …] } → { ok, savedAt, done: [cid…] }
+#   GET    /api/changes        → { items: [{ id, at, kind, … }] }
 #   DELETE /api/changes/<id>   the extension applied it
 # --------------------------------------------------------------------------
-CHANGE_KINDS = {"add_topic"}
+CHANGE_KINDS = {"add_course", "add_topic", "put_note", "del_note", "rename_course", "rename_topic", "del_topic", "del_course"}
+NOTE_FIELDS = ("text", "category", "indent", "order", "annotation", "context", "sourceUrl", "sourceTitle", "anchor",
+               "timestamp", "edited", "image", "fromAi", "lv", "lv1Indent")
+QUEUE_MAX = 20000
+_notes_lock = threading.Lock()
+
+
+def _tidy(v):
+    return re.sub(r"\s+", " ", str(v if v is not None else "")).strip()
+
+
+def _same(a, b):
+    return _tidy(a).lower() == _tidy(b).lower()
+
+
+def _find_key(obj, name):
+    for k in (obj or {}):
+        if _same(k, name):
+            return k
+    return None
+
+
+def _course_of(ln, name, make):
+    courses = ln.setdefault("courses", {})
+    k = _find_key(courses, name)
+    if not k and make and _tidy(name):
+        k = _tidy(name)[:120]
+        courses[k] = {"level": "", "semester": "", "details": "", "topics": {}}
+    return courses[k] if k else None
+
+
+def _topic_of(course, name, make):
+    if course is None:
+        return None
+    topics = course.setdefault("topics", {})
+    k = _find_key(topics, name)
+    if not k and make and _tidy(name):
+        k = _tidy(name)[:80]
+        topics[k] = {"created": now_iso(), "lv": 2, "highlights": {}, "notes": {}}
+    return topics[k] if k else None
+
+
+def _find_note(ln, ch):
+    nid = ch.get("id")
+
+    def look(t):
+        if not isinstance(t, dict):
+            return None
+        for box in ("notes", "highlights"):
+            if isinstance(t.get(box), dict) and nid in t[box]:
+                return t, box
+        return None
+    here = look(_topic_of(_course_of(ln, ch.get("course"), False), ch.get("topic"), False))
+    if here:
+        return here
+    for c in (ln.get("courses") or {}).values():
+        for t in ((c or {}).get("topics") or {}).values():
+            f = look(t)
+            if f:
+                return f
+    return None
+
+
+def _clean_set(s):
+    out = {f: s[f] for f in NOTE_FIELDS if isinstance(s, dict) and f in s}
+    if isinstance(out.get("text"), str):
+        out["text"] = out["text"][:20000]
+    if "indent" in out:
+        try:
+            out["indent"] = max(0, min(20, round(float(out["indent"] or 0))))
+        except (TypeError, ValueError):
+            out["indent"] = 0
+    return out
+
+
+def apply_change(ln, ch):
+    """One web-app change applied to a lazynotes object. True if it changed anything."""
+    if not isinstance(ln, dict) or not isinstance(ch, dict) or ch.get("kind") not in CHANGE_KINDS:
+        return False
+    courses = ln.setdefault("courses", {})
+    kind = ch["kind"]
+    if kind == "add_course":
+        if _find_key(courses, ch.get("course")) or not _tidy(ch.get("course")):
+            return False
+        _course_of(ln, ch.get("course"), True)
+        return True
+    if kind == "add_topic":
+        c = _course_of(ln, ch.get("course"), True)
+        if c is None or _find_key(c.get("topics"), ch.get("topic")) or not _tidy(ch.get("topic")):
+            return False
+        _topic_of(c, ch.get("topic"), True)
+        return True
+    if kind == "put_note":
+        if not ch.get("id"):
+            return False
+        s = _clean_set(ch.get("set"))
+        found = _find_note(ln, ch)
+        if found:
+            t, box = found
+            note = t[box][ch["id"]]
+            if note.get("edited") and ch.get("at") and str(note["edited"]) > str(ch["at"]):
+                return False   # changed later elsewhere
+            note.update(s)
+            if s.get("indent") == 0:
+                note.pop("indent", None)
+            if t.get("lv") == 2:
+                note["lv"] = 2
+            return True
+        if not ch.get("new") or not isinstance(s.get("text"), str):
+            return False   # an edit of a note that's gone (never half-made)
+        t = _topic_of(_course_of(ln, ch.get("course"), True), ch.get("topic"), True)
+        if t is None:
+            return False
+        box = "highlights" if ch.get("box") == "highlights" else "notes"
+        if not isinstance(t.get(box), dict):
+            t[box] = {}
+        note = dict(s)
+        if not note.get("indent"):
+            note.pop("indent", None)
+        if not note.get("timestamp"):
+            note["timestamp"] = ch.get("at") or now_iso()
+        note.setdefault("edited", None)
+        if t.get("lv") == 2:
+            note["lv"] = 2
+        t[box][ch["id"]] = note
+        return True
+    if kind == "del_note":
+        found = ch.get("id") and _find_note(ln, ch)
+        if not found:
+            return False
+        t, box = found
+        del t[box][ch["id"]]
+        return True
+    if kind == "rename_course":
+        k, to = _find_key(courses, ch.get("course")), _tidy(ch.get("to"))[:120]
+        if not k or not to or k == to or any(x != k and _same(x, to) for x in courses):
+            return False
+        ln["courses"] = {(to if n == k else n): v for n, v in courses.items()}
+        return True
+    if kind == "rename_topic":
+        c = _course_of(ln, ch.get("course"), False)
+        k = c is not None and _find_key(c.get("topics"), ch.get("topic"))
+        to = _tidy(ch.get("to"))[:80]
+        if not k or not to or k == to or any(x != k and _same(x, to) for x in c["topics"]):
+            return False
+        c["topics"] = {(to if n == k else n): v for n, v in c["topics"].items()}
+        return True
+    if kind == "del_topic":
+        c = _course_of(ln, ch.get("course"), False)
+        k = c is not None and _find_key(c.get("topics"), ch.get("topic"))
+        if not k:
+            return False
+        del c["topics"][k]
+        return True
+    if kind == "del_course":
+        k = _find_key(courses, ch.get("course"))
+        if not k:
+            return False
+        del courses[k]
+        return True
+    return False
+
+
+def _change_ok(b):
+    """→ (change to keep, None) or (None, reason)."""
+    if not isinstance(b, dict) or b.get("kind") not in CHANGE_KINDS:
+        return None, "Unknown change."
+    ch = {"kind": b["kind"], "course": _tidy(b.get("course"))[:120], "at": str(b.get("at") or now_iso())[:40]}
+    if b.get("cid"):
+        ch["cid"] = str(b["cid"])[:64]
+    if not ch["course"]:
+        return None, "Pick a course first."
+    if b["kind"] not in ("add_course", "rename_course", "del_course"):
+        ch["topic"] = _tidy(b.get("topic"))[:80]
+        if not ch["topic"]:
+            return None, "Pick a topic first."
+    if b["kind"] in ("rename_course", "rename_topic"):
+        ch["to"] = _tidy(b.get("to"))[:120]
+        if not ch["to"]:
+            return None, "The name can't be empty."
+    if b["kind"] in ("put_note", "del_note"):
+        ch["id"] = str(b.get("id") or "")[:64]
+        if not ch["id"]:
+            return None, "Missing note."
+    if b["kind"] == "put_note":
+        ch["box"] = "highlights" if b.get("box") == "highlights" else "notes"
+        ch["set"] = _clean_set(b.get("set"))
+        if b.get("new"):
+            ch["new"] = True
+        if len(json.dumps(ch["set"])) > 3_000_000:
+            return None, "That note is too big."
+    return ch, None
+
+
+def _seed_changes(ln):
+    """Every course, topic and note as changes (an extension's first sync on
+    an account that was only used on the web: it gets your notes from these)."""
+    out = []
+    for cn, c in (ln.get("courses") or {}).items():
+        out.append({"kind": "add_course", "course": cn, "at": now_iso()})
+        for tn, t in ((c or {}).get("topics") or {}).items():
+            out.append({"kind": "add_topic", "course": cn, "topic": tn, "at": now_iso()})
+            for box in ("highlights", "notes"):
+                for nid, n in ((t or {}).get(box) or {}).items():
+                    if isinstance(n, dict):
+                        out.append({"kind": "put_note", "course": cn, "topic": tn, "id": nid, "box": box,
+                                    "set": _clean_set(n), "at": "0", "new": True})
+    return out
 
 
 @app.post("/api/changes")
@@ -1206,14 +1479,38 @@ def changes_add():
     if w is None:
         return jsonify(ok=False, reason="wrong or missing key"), 401
     b = request.get_json(silent=True) or {}
-    kind = b.get("kind")
-    course = re.sub(r"\s+", " ", str(b.get("course") or "")).strip()[:120]
-    topic = re.sub(r"\s+", " ", str(b.get("topic") or "")).strip()[:80]
-    if kind not in CHANGE_KINDS or not course or not topic:
-        return jsonify(ok=False, reason="A new topic needs a course and a name."), 400
-    if not store.change_add(user_key_of(w), {"kind": kind, "course": course, "topic": topic}):
-        return jsonify(ok=False, reason="Too many changes waiting for your computer. Open Chrome there so they sync."), 429
-    return jsonify(ok=True)
+    raw = b.get("items") if isinstance(b.get("items"), list) else [b]
+    uid, uk = user_id_of(w), user_key_of(w)
+    done, failed = [], []
+    with _notes_lock:
+        latest = store.latest(uid)
+        data = latest[1] if latest else {"lazynotes": {"courses": {}}, "lnDocs": {}}
+        if not isinstance(data.get("lazynotes"), dict):
+            data["lazynotes"] = {"courses": {}}
+        # An extension keeps this account's notes when it has ever synced: its
+        # snapshots carry lnExtAt (older ones nothing; only web saves carry lnWebEdit).
+        has_ext = bool(latest) and (bool(data.get("lnExtAt")) or not data.get("lnWebEdit"))
+        queue_full = has_ext and store.change_count(uk) + len(raw) > QUEUE_MAX
+        if queue_full:
+            # The extension hasn't synced in a very long time: stop keeping
+            # changes for it. If it comes back, its first sync gets your notes
+            # from here instead (put_snapshot › seed), so nothing is lost.
+            store.change_clear(uk)
+            data.pop("lnExtAt", None)
+            has_ext = False
+        for item in raw[:500]:
+            ch, why = _change_ok(item)
+            if not ch:
+                failed.append({"cid": (item or {}).get("cid") if isinstance(item, dict) else None, "reason": why})
+                continue
+            apply_change(data["lazynotes"], ch)
+            if has_ext:
+                store.change_add(uk, ch, limit=None)
+            if ch.get("cid"):
+                done.append(ch["cid"])
+        data["lnWebEdit"] = now_iso()
+        saved_at = store.save_web(data, uid)
+    return jsonify(ok=True, savedAt=saved_at, done=done, failed=failed)
 
 
 @app.get("/api/changes")
@@ -1229,7 +1526,13 @@ def changes_done(change_id):
     w = who()
     if w is None:
         return jsonify(ok=False, reason="wrong or missing key"), 401
-    store.change_done(user_key_of(w), change_id)
+    uk = user_key_of(w)
+    # An extension from before 2026-12-09 knows only add_topic: it would drop
+    # the rest unapplied. Those stay (and keep being re-applied to its pushes)
+    # until an up-to-date extension (?v=2) applies them.
+    if request.args.get("v") != "2" and (store.change_get(uk, change_id) or {}).get("kind") not in (None, "add_topic"):
+        return jsonify(ok=False, reason="Update the extension to apply this change."), 409
+    store.change_done(uk, change_id)
     return jsonify(ok=True)
 
 
@@ -1547,6 +1850,7 @@ SHARED_FILES = {
     "ai-chat-prompt.js": ("shared/ai-chat-prompt.js", "text/javascript"),
     "ai-jobs.js": ("shared/ai-jobs.js", "text/javascript"),
     "levels.js": ("shared/levels.js", "text/javascript"),   # note levels: what sits under what
+    "note-changes.js": ("shared/note-changes.js", "text/javascript"),   # web-app edits, same steps as apply_change
     "pdf-raw.js": ("shared/pdf-raw.js", "text/javascript"),   # a PDF page's own data (an ES module)
     "pdf-chapters.js": ("shared/pdf-chapters.js", "text/javascript"),   # which chapter a page is in (an ES module)
     "ai-offline.js": ("background/bg_ai_offline.js", "text/javascript"),   # offline helpers (an ES module)

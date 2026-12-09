@@ -12,6 +12,8 @@ The owner counts Q-notes' versions like this; use these names in handoffs, the r
 - **v4** (now, from 2026-12): mobile (the phone site: notes, PDF reader with the AI, phone PDFs filed under courses, topics made on the phone). `manifest.json` "version" is 4.0 to match.
 (The roadmap's older group heading "V3: online" means "needs the internet", not the owner's v3.)
 
+> **2026-12-09: the PC app works on its own** (roadmap › V3 online › "The PC app works on its own"). Web edits go through `/api/changes` steps (`shared/note-changes.js` ↔ `server/app.py apply_change`, keep them identical), applied by the server at once and queued for the extension (`background/bg_phone.js`). PC (≥ 900 px) = sidebar + note box + editing; phone stays read-only unless switched on. Synced notes are locked on PC until **Edit mode** (✎ / E).
+
 ## 0. Instructions for Claude (read first)
 
 **Read in this order:** `CLAUDE.md` → this file → `docs/roadmap.md` (every idea/bug with its Why, by group) → `docs/usage-notes.md` (real usage + slips). Together they are the full context; nothing lives only in a chat.

@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+<meta name="description" content="Your Q-notes: write and study on your computer, read on your phone." />
 <meta name="theme-color" content="#4f46e5" />
 <title>Q-notes</title>
 <link rel="manifest" href="/manifest.webmanifest" />
@@ -24,10 +25,15 @@
   </div>
   <button id="menu-btn" class="icon-btn" type="button" aria-label="Menu" hidden>⋯</button>
   <div id="menu" class="menu" hidden>
+    <div id="menu-extra"></div>
+    <button type="button" id="write-toggle" hidden></button>
     <button type="button" id="refresh">Refresh now</button>
     <button type="button" id="forget">Log out</button>
   </div>
 </header>
+
+<!-- PC (a wide window): courses and topics stay on the left. -->
+<aside id="side" class="side" hidden></aside>
 
 <div id="search-wrap" class="search-wrap" hidden>
   <input id="search" type="search" placeholder="Search all notes" autocomplete="off" />
@@ -44,6 +50,7 @@
 <script src="/shared/ai-chat-prompt.js"></script>
 <script src="/shared/ai-jobs.js"></script>
 <script src="/shared/levels.js"></script>
+<script src="/shared/note-changes.js"></script>
 <script src="/shared/ai-chat.js"></script>
 <script src="/static/app.js"></script>
 <script src="/static/bg.js"></script>

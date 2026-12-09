@@ -53,13 +53,15 @@ function joinBroken(text) {
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 
 /**
- * openReader({ root, data, title, id, course, topic, api, onBack, onOther, onFile, placeOf })
+ * openReader({ root, data, title, id, course, topic, api, onBack, onOther, onFile, placeOf, onSave })
+ *   onSave  (writing on: the PC app) ({ text, page, type, course, topic }) → message: selected words
+ *           → "＋ Note"; Enter saves them as a Plain note, a number (1-8) as that type
  *   onFile  (a PDF from this phone) ⋯ menu › File under a course…; placeOf() names where it is
  *   data   ArrayBuffer of the PDF
  *   api    { aiPost(body), offlineAnswer(task, text, extra, why), models(), store: {get,set}, notesText(topic), topicObj }
  * → { close() }
  */
-export async function openReader({ root, data, title, id, course = "", topic = "", api, onBack, onOther, onFile, placeOf }) {
+export async function openReader({ root, data, title, id, course = "", topic = "", api, onBack, onOther, onFile, placeOf, onSave }) {
   root.replaceChildren();
   const wrap = el("div", "rd");
   wrap.innerHTML = `
@@ -72,7 +74,7 @@ export async function openReader({ root, data, title, id, course = "", topic = "
     </div>
     <div class="rd-scroll"><div class="rd-pages"></div></div>
     <div class="rd-msg"><span class="rd-spin" aria-hidden="true"></span><span class="rd-msg-t">Opening…</span></div>
-    <div class="rd-sel" hidden><button type="button" data-sel="explain">✨ Explain</button><button type="button" data-sel="ask">Ask…</button></div>
+    <div class="rd-sel" hidden><button type="button" data-sel="save" class="rd-save" hidden title="Save as a note (Enter · a number picks the type: 1 Header … 8 List head)">＋ Note <kbd>Enter</kbd></button><button type="button" data-sel="explain">✨ Explain</button><button type="button" data-sel="ask">Ask…</button></div>
     <button type="button" class="ai-fab rd-ai-fab" hidden><span aria-hidden="true">✨</span> Ask AI</button>
     <section class="rd-sheet min" aria-label="Ask AI">
       <div class="rd-handle" role="button" tabindex="0" aria-label="Show more of the AI chat"><span></span></div>
@@ -530,8 +532,9 @@ export async function openReader({ root, data, title, id, course = "", topic = "
   // Typing in the one-line box keeps it one line; the answer raises it (onAsk).
   setTimeout(() => setState("min"), 0);
 
-  // ── select words on the page → Explain / Ask ──
-  let picked = "";
+  // ── select words on the page → Explain / Ask (and ＋ Note when writing) ──
+  let picked = "", pickedPage = 0;
+  if (onSave) $(".rd-save").hidden = false;
   const onSel = () => {
     clearTimeout(onSel.t);
     onSel.t = setTimeout(() => {
@@ -540,6 +543,7 @@ export async function openReader({ root, data, title, id, course = "", topic = "
       const t = sel && !sel.isCollapsed ? sel.toString().replace(/\s+/g, " ").trim() : "";
       if (t.length < 2 || !node?.closest?.(".rd-pages")) { selBar.hidden = true; return; }
       picked = t;
+      pickedPage = Number(node.closest(".rd-page")?.dataset.n) || current;
       const r = sel.getRangeAt(0).getBoundingClientRect(), w = wrap.getBoundingClientRect();
       selBar.hidden = false;
       // Under the selection, clear of the phone's own copy menu above it.
@@ -551,9 +555,35 @@ export async function openReader({ root, data, title, id, course = "", topic = "
   document.addEventListener("selectionchange", onSel);
   cleanups.push(() => document.removeEventListener("selectionchange", onSel));
   const quote = () => `“${picked.length > 400 ? picked.slice(0, 397) + "…" : picked}”`;
+  const TYPES = { "1": "header", "2": "sub topic", "3": "definition", "4": "formula", "5": "list point", "6": "note", "7": "summary", "8": "list head", "0": "generic" };
+  const saveSel = (type) => {
+    const said = onSave({ text: picked, page: pickedPage, type, course, topic });
+    getSelection()?.removeAllRanges();
+    selBar.hidden = true;
+    msgFlash(said);
+  };
+  const flash = el("div", "rd-flash");
+  flash.hidden = true;
+  wrap.append(flash);
+  function msgFlash(text) {
+    if (!text) return;
+    flash.textContent = text;
+    flash.hidden = false;
+    clearTimeout(flash.t);
+    flash.t = setTimeout(() => { flash.hidden = true; }, 2600);
+  }
+  const onKey = (e) => {
+    if (!onSave || selBar.hidden || e.ctrlKey || e.metaKey || e.altKey || e.target.matches?.("input, textarea, [contenteditable]")) return;
+    if (e.key === "Enter") { e.preventDefault(); saveSel("generic"); }
+    else if (e.key in TYPES) { e.preventDefault(); saveSel(TYPES[e.key]); }
+  };
+  document.addEventListener("keydown", onKey);
+  cleanups.push(() => document.removeEventListener("keydown", onKey));
+  selBar.addEventListener("mousedown", (e) => e.preventDefault());   // keep the selection while clicking
   selBar.addEventListener("click", (e) => {
     const b = e.target.closest("[data-sel]");
     if (!b) return;
+    if (b.dataset.sel === "save") { saveSel("generic"); return; }
     selBar.hidden = true;
     getSelection()?.removeAllRanges();
     if (b.dataset.sel === "explain") { setState("half"); chat.ask(`Explain this in simple words: ${quote()}`); }

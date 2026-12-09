@@ -1,5 +1,7 @@
-// Q-notes — mobile reader (read-only). Shows the last snapshot the
-// extension synced: Courses → Topics → a topic's notes, plus search.
+// Q-notes — the web app. On a phone: reads the notes the extension synced
+// (Courses → Topics → a topic's notes, plus search). On a computer (a wide
+// window, 2026-12-09): works on its own too: write, edit and file notes
+// ("Writing in the web app" below).
 // The key lives in localStorage; the last snapshot is cached there too, so
 // the page shows something at once (and offline), then refreshes.
 
@@ -29,11 +31,18 @@
     try {
       const r = await fetch("/api/snapshot", { headers: { Authorization: `Bearer ${key}` }, cache: "no-store" });
       if (r.status === 401) { key = ""; store.del("ln-key"); route(); keyError("That key didn't work."); return; }
-      if (r.status === 404) { snap = null; status.textContent = "Nothing synced yet: turn on sync in the extension."; route(); return; }
+      if (r.status === 404) {
+        if (canWrite()) { snap = null; ensureSnap(); outbox.forEach((ch) => LnChanges.apply(snap.data.lazynotes, ch)); if (!editor) route(); flushSoon(0); saveState(); return; }
+        snap = null; status.textContent = "Nothing synced yet: turn on sync in the extension, or write notes on a computer."; route(); return;
+      }
       if (!r.ok) throw new Error(`server answered ${r.status}`);
       snap = await r.json();
+      // What this device changed that the server hasn't got yet, on top.
+      if (outbox.length) { ensureSnap(); outbox.forEach((ch) => LnChanges.apply(snap.data.lazynotes, ch)); flushSoon(0); }
       store.set("ln-snapshot", JSON.stringify(snap));
-      route();
+      if (!editor && !(document.activeElement?.matches?.(".cmp-input, .side-form input, .nt-name"))) route();
+      else drawSide();
+      saveState();
       sendNewTopics();   // topics made here while offline
     } catch (err) {
       status.textContent = snap ? `Offline · showing what was synced ${ago(snap.savedAt)}` : `Couldn't reach the server (${err.message}).`;
@@ -85,6 +94,7 @@
     if (!name) return "";
     const have = Object.keys(courses()[course]?.topics || {}).find((k) => same(k, name)) || newTopicsIn(course).find((t) => same(t.topic, name))?.topic;
     if (have) return have;
+    if (canWrite()) { change({ kind: "add_topic", course, topic: name }); return name; }
     const list = newTopics();
     list.push({ course, topic: name, at: Date.now(), sent: false });
     store.set(NEW_TOPICS, JSON.stringify(list));
@@ -115,6 +125,467 @@
     return [...hs, ...ts].sort((a, b) => orderOf(a) - orderOf(b) || timeOf(a) - timeOf(b));
   }
   const lastTime = (topic) => Math.max(0, ...topicNotes(topic).map(timeOf));
+
+  // ══ Writing in the web app (2026-12-09) ══
+  // The PC app (a wide window) works on its own: courses, topics, notes typed
+  // in a note box, highlights saved from the PDF reader, edits. Every change
+  // is applied here at once (shared/note-changes.js), kept in an outbox
+  // (ln-outbox) until the server has it, and sent to /api/changes; the server
+  // applies the same step to your notes and queues it for the extension.
+  // The phone stays read-only unless ⋯ › "Write notes on this phone" is on.
+  //
+  // Notes that came from sync (made in the extension or another device) are
+  // locked: changing, moving or deleting them needs Edit mode (✎ Edit, or E),
+  // per topic, off again when you leave it. Notes written here in this visit
+  // (ln-fresh, this tab only) can be fixed straight away. Adding notes never
+  // needs Edit mode: it can't disturb what's there.
+  const wideQ = matchMedia("(min-width: 900px)");
+  let pc = wideQ.matches;
+  const side = $("side");
+  const WRITE = "ln-write";   // "on" | "off" | missing: on for PC, off for the phone
+  const canWrite = () => { const v = store.get(WRITE); return !!key && (v === "on" || (v !== "off" && pc)); };
+  function applyDevice() {
+    pc = wideQ.matches;
+    document.body.classList.toggle("pc", pc);
+    side.hidden = !pc;
+    // On PC, search sits at the top of the sidebar.
+    if (pc && searchWrap.parentElement !== side) side.prepend(searchWrap);
+    else if (!pc && searchWrap.parentElement === side) document.body.insertBefore(searchWrap, view);
+  }
+  const dev = () => (pc ? "computer" : "phone");   // what to call this device in messages
+  const newId = () => (crypto.randomUUID ? crypto.randomUUID() : `w${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`);
+
+  let fresh = new Set();
+  try { fresh = new Set(JSON.parse(sessionStorage.getItem("ln-fresh") || "[]")); } catch (_) {}
+  const markFresh = (id) => { fresh.add(String(id)); try { sessionStorage.setItem("ln-fresh", JSON.stringify([...fresh].slice(-2000))); } catch (_) {} };
+  let editMode = "";   // "course\u0001topic" while Edit mode is on there
+  const topicKey = (c, t) => `${c}\u0001${t}`;
+
+  // ── outbox ──
+  const OUTBOX = "ln-outbox";
+  let outbox = [];
+  try { outbox = JSON.parse(store.get(OUTBOX) || "[]"); } catch (_) {}
+  const saveOutbox = () => store.set(OUTBOX, JSON.stringify(outbox));
+  function ensureSnap() {
+    if (!snap) snap = { savedAt: null, data: {} };
+    snap.data = snap.data || {};
+    if (!snap.data.lazynotes || typeof snap.data.lazynotes !== "object") snap.data.lazynotes = { courses: {} };
+    snap.data.lazynotes.courses = snap.data.lazynotes.courses || {};
+  }
+  let onNotesChanged = null;   // the screen on show redraws itself (keeps scroll and the note box)
+  // ch: one step (see shared/note-changes.js). touch: also stamp note.edited.
+  function change(ch, { touch = false, redraw = true } = {}) {
+    ensureSnap();
+    const at = new Date().toISOString();
+    ch = { ...ch, cid: newId(), at };
+    if (touch && ch.set) ch.set = { ...ch.set, edited: at };
+    LnChanges.apply(snap.data.lazynotes, ch);
+    store.set("ln-snapshot", JSON.stringify(snap));
+    outbox.push(ch);
+    saveOutbox();
+    flushSoon();
+    if (redraw) { if (onNotesChanged) onNotesChanged(); else route(); drawSide(); }
+    return ch;
+  }
+  let flushing = false, flushT = 0, flushFails = 0;
+  const flushSoon = (ms = 300) => { clearTimeout(flushT); flushT = setTimeout(flush, ms); };
+  async function flush() {
+    if (flushing || !key) return;
+    if (!outbox.length) { saveState(); return; }
+    flushing = true;
+    saveState();
+    const batch = outbox.slice(0, 200);
+    let ok = false;
+    try {
+      const r = await fetch("/api/changes", { method: "POST", cache: "no-store",
+        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, body: JSON.stringify({ items: batch }) });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j.ok) {
+        ok = true;
+        const gone = new Set([...(j.done || []), ...(j.failed || []).map((f) => f.cid)]);
+        batch.forEach((c) => gone.add(c.cid));   // the server has seen them all
+        outbox = outbox.filter((c) => !gone.has(c.cid));
+        saveOutbox();
+        if (snap && j.savedAt) { snap.savedAt = j.savedAt; store.set("ln-snapshot", JSON.stringify(snap)); }
+        if (j.failed?.length) toast(j.failed[0].reason || "One change wasn't saved.");
+        flushFails = 0;
+      }
+    } catch (_) {}
+    flushing = false;
+    if (!ok) flushFails++;
+    saveState();
+    if (outbox.length) flushSoon(ok ? 50 : Math.min(60000, 4000 * 2 ** Math.min(4, flushFails)));
+  }
+  function saveState() {
+    if (!canWrite() && !outbox.length) return;
+    if (document.body.classList.contains("read-mode")) return;
+    if (!outbox.length) { if (snap?.savedAt) status.textContent = `All saved · ${ago(snap.savedAt)}`; return; }
+    const n = outbox.length;
+    status.textContent = flushing ? "Saving…" : navigator.onLine === false || flushFails
+      ? `Offline · ${n} change${n === 1 ? "" : "s"} kept on this device, sent when you're back online`
+      : "Saving…";
+  }
+  addEventListener("online", () => flushSoon(0));
+
+  // ── small message at the bottom (with an optional action) ──
+  const toastEl = document.createElement("div");
+  toastEl.className = "toast"; toastEl.hidden = true; toastEl.setAttribute("role", "status");
+  document.body.appendChild(toastEl);
+  function toast(text, action = null, ms = 4000) {
+    toastEl.replaceChildren(Object.assign(document.createElement("span"), { textContent: text }));
+    if (action) {
+      const b = Object.assign(document.createElement("button"), { type: "button", textContent: action.label });
+      b.addEventListener("click", () => { toastEl.hidden = true; action.run(); });
+      toastEl.appendChild(b);
+    }
+    toastEl.hidden = false;
+    clearTimeout(toastEl.t);
+    toastEl.t = setTimeout(() => { toastEl.hidden = true; }, ms);
+  }
+
+  // ── courses and topics ──
+  function addCourse(raw) {
+    const name = String(raw || "").replace(/\s+/g, " ").trim().slice(0, 120);
+    if (!name) return "";
+    const have = Object.keys(courses()).find((k) => same(k, name));
+    if (have) return have;
+    change({ kind: "add_course", course: name });
+    return name;
+  }
+  function renameCourse(c) {
+    const to = prompt(`New name for the course “${c}”:`, c);
+    const name = String(to || "").replace(/\s+/g, " ").trim();
+    if (!name || name === c) return;
+    if (Object.keys(courses()).some((k) => k !== c && same(k, name))) { toast(`You already have a course called “${name}”.`); return; }
+    change({ kind: "rename_course", course: c, to: name }, { redraw: false });
+    location.hash = `#/course/${enc(name)}`;
+    drawSide();
+  }
+  function renameTopic(c, t) {
+    const to = prompt(`New name for the topic “${t}”:`, t);
+    const name = String(to || "").replace(/\s+/g, " ").trim();
+    if (!name || name === t) return;
+    if (Object.keys(courses()[c]?.topics || {}).some((k) => k !== t && same(k, name))) { toast(`This course already has a topic called “${name}”.`); return; }
+    change({ kind: "rename_topic", course: c, topic: t, to: name }, { redraw: false });
+    location.hash = `#/course/${enc(c)}/topic/${enc(name)}`;
+    drawSide();
+  }
+  function deleteTopic(c, t) {
+    const n = topicNotes(courses()[c]?.topics?.[t] || {}).length;
+    if (!confirm(`Delete the topic “${t}”${n ? ` and its ${n} note${n === 1 ? "" : "s"}` : ""}? This deletes it on your other devices too.`)) return;
+    change({ kind: "del_topic", course: c, topic: t }, { redraw: false });
+    location.hash = `#/course/${enc(c)}`;
+    drawSide();
+  }
+  function deleteCourse(c) {
+    const ts = Object.values(courses()[c]?.topics || {});
+    const n = ts.reduce((a, t) => a + topicNotes(t).length, 0);
+    if (!confirm(`Delete the course “${c}”, its ${ts.length} topic${ts.length === 1 ? "" : "s"} and ${n} note${n === 1 ? "" : "s"}? This deletes it on your other devices too.`)) return;
+    change({ kind: "del_course", course: c }, { redraw: false });
+    location.hash = "#/";
+    drawSide();
+  }
+  // A "+ New course" row that turns into a name box.
+  function newCourseRow(onAdded) {
+    const li = document.createElement("li");
+    li.className = "new-topic";
+    li.innerHTML = `<button type="button" class="row nt-open"><span class="doc-kind">+</span><span class="row-main"><div class="row-name">New course</div></span></button>
+      <form class="nt-form" hidden autocomplete="off"><input class="nt-name" type="text" maxlength="120" enterkeyhint="done" placeholder="Course name (e.g. BME213 Physiology)" aria-label="Course name"><button type="submit" class="nt-add">Add</button></form>`;
+    const form = li.querySelector("form"), input = li.querySelector("input");
+    li.querySelector(".nt-open").addEventListener("click", () => { li.querySelector(".nt-open").hidden = true; form.hidden = false; input.focus(); });
+    input.addEventListener("keydown", (e) => { if (e.key === "Escape") { form.hidden = true; li.querySelector(".nt-open").hidden = false; } });
+    form.addEventListener("submit", (e) => { e.preventDefault(); const name = addCourse(input.value); if (name) onAdded(name); });
+    return li;
+  }
+
+  // ── the sidebar (PC) ──
+  function here() {
+    const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(dec);
+    return { course: parts[0] === "course" ? parts[1] : "", topic: parts[0] === "course" && parts[2] === "topic" ? parts[3] : "" };
+  }
+  function drawSide() {
+    if (!pc || !key) return;
+    const at = here();
+    let box = side.querySelector(".side-list");
+    if (!box) { box = document.createElement("nav"); box.className = "side-list"; side.appendChild(box); }
+    const cs = Object.keys(courses()).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    box.innerHTML = `<a class="side-home${!at.course && location.hash.replace(/^#\/?/, "") === "" ? " on" : ""}" href="#/">Home</a>
+      <div class="side-h">Courses</div>
+      ${cs.map((c) => {
+        const open = c === at.course;
+        const ts = Object.keys(courses()[c].topics || {});
+        return `<a class="side-c${open && !at.topic ? " on" : ""}${open ? " open" : ""}" href="#/course/${enc(c)}"><span class="side-tw">${open ? "▾" : "▸"}</span>${esc(c)}</a>
+          ${open ? `<div class="side-ts">${ts.map((t) => `<a class="side-t${t === at.topic ? " on" : ""}" href="#/course/${enc(c)}/topic/${enc(t)}">${esc(t)}</a>`).join("")}
+            ${canWrite() ? `<button type="button" class="side-add" data-add="topic">+ New topic</button>` : ""}</div>` : ""}`;
+      }).join("")}
+      ${canWrite() ? `<button type="button" class="side-add" data-add="course">+ New course</button>` : ""}
+      ${cs.length ? "" : `<div class="side-empty">No courses yet.</div>`}`;
+    box.querySelectorAll("[data-add]").forEach((b) => b.addEventListener("click", () => {
+      const isTopic = b.dataset.add === "topic";
+      const f = document.createElement("form");
+      f.className = "side-form";
+      f.innerHTML = `<input type="text" maxlength="${isTopic ? 80 : 120}" placeholder="${isTopic ? "Topic name" : "Course name"}" aria-label="${isTopic ? "Topic name" : "Course name"}">`;
+      b.replaceWith(f);
+      const input = f.querySelector("input");
+      input.focus();
+      input.addEventListener("keydown", (e) => { if (e.key === "Escape") drawSide(); });
+      input.addEventListener("blur", () => setTimeout(() => { if (f.isConnected && !input.value.trim()) drawSide(); }, 150));
+      f.addEventListener("submit", (e) => {
+        e.preventDefault();
+        if (isTopic) { const name = addTopic(at.course, input.value); if (name) location.hash = `#/course/${enc(at.course)}/topic/${enc(name)}`; }
+        else { const name = addCourse(input.value); if (name) location.hash = `#/course/${enc(name)}`; }
+      });
+    }));
+  }
+
+  // ── ⋯ menu: what can be done here ──
+  function drawMenu() {
+    const extra = $("menu-extra"), at = here(), w = canWrite();
+    extra.replaceChildren();
+    const item = (label, run, danger) => {
+      const b = Object.assign(document.createElement("button"), { type: "button", textContent: label });
+      if (danger) b.className = "danger";
+      b.addEventListener("click", () => { menu.hidden = true; run(); });
+      extra.appendChild(b);
+    };
+    if (w && at.topic && courses()[at.course]?.topics?.[at.topic]) {
+      item("Rename topic…", () => renameTopic(at.course, at.topic));
+      item("Delete topic…", () => deleteTopic(at.course, at.topic), true);
+    } else if (w && at.course && courses()[at.course]) {
+      item("Rename course…", () => renameCourse(at.course));
+      item("Delete course…", () => deleteCourse(at.course), true);
+    }
+    const t = $("write-toggle");
+    t.hidden = !key;
+    t.textContent = `${pc ? "Write notes on this computer" : "Write notes on this phone"}: ${w ? "on" : "off"}`;
+  }
+  $("write-toggle").addEventListener("click", () => {
+    menu.hidden = true;
+    store.set(WRITE, canWrite() ? "off" : "on");
+    toast(canWrite() ? "You can write notes here now." : "Read-only here now.");
+    route();
+  });
+
+  // ── writing in a topic ──
+  const TYPE_KEYS = { "1": "header", "2": "sub topic", "3": "definition", "4": "formula", "5": "list point", "6": "note", "7": "summary", "8": "list head", "9": "", "0": "generic" };
+  const TYPE_LOOK = { "": ["✎", "9", "Note"], "header": ["H", "1", "Header"], "sub topic": ["H2", "2", "Sub topic"], "definition": ["Def", "3", "Definition"],
+    "formula": ["ƒx", "4", "Formula"], "list point": ["•", "5", "List point"], "note": ["!", "6", "Important"], "summary": ["Σ", "7", "Summary"],
+    "list head": ["≡", "8", "List head"], "generic": ["¶", "0", "Plain"] };
+  const TYPE_ORDER = ["", "header", "sub topic", "definition", "formula", "list point", "note", "summary", "list head", "generic"];
+  const drafts = {};   // what's typed in each topic's note box, kept across redraws
+  let boxType = "";    // the type Enter saves as (sticky, like the extension's)
+  let boxLevel = null; // a level picked with Alt+←/→ (null = where it would go anyway)
+  let editor = null;   // the note being edited in place: { id, close(save) }
+
+  const boxOf = (n) => (n.kind === "typed" ? "notes" : "highlights");
+  const editable = (c, t, n) => canWrite() && (fresh.has(String(n.id)) || editMode === topicKey(c, t));
+  // A note and everything under it (they move together, so nothing changes owner).
+  function withKids(notes, id) {
+    const parent = noteParents(notes), out = [];
+    const under = (x) => { for (let a = parent.get(String(x)); a; a = parent.get(a)) if (a === String(id)) return true; return false; };
+    notes.forEach((n) => { if (String(n.id) === String(id) || under(n.id)) out.push(n); });
+    return out;
+  }
+  function autoLevel(notes, cat) {
+    if (!notes.length) return 0;
+    if (globalThis.LnLevels && LnLevels.isV2(notes)) return LnLevels.nextLevel(notes, notes.length - 1, cat || "");
+    if (cat === "header" || cat === "sub topic" || cat === "list head") return 0;
+    return Math.min(3, notes[notes.length - 1].indent || 0);
+  }
+  // Saves what's in the note box as `type`. → the new note's id, or "".
+  function saveNew(c, t, notes, text, type, extra = {}, picked = null) {
+    const words = type ? String(text).replace(/\n{3,}/g, "\n\n").trim() : String(text).replace(/[ \t ]+$/gm, "").replace(/^\n+|\n+$/g, "");
+    if (!words.trim()) return "";
+    const id = newId();
+    const indent = picked != null ? picked : autoLevel(notes, type || "typed");
+    const set = type
+      ? { text: words, category: type, annotation: "", context: null, sourceUrl: null, sourceTitle: null, anchor: null, indent, ...extra }
+      : { text: words, indent, ...extra };
+    markFresh(id);
+    change({ kind: "put_note", course: c, topic: t, id, box: type ? "highlights" : "notes", set, new: true });
+    return id;
+  }
+
+  // Wires the notes on screen for writing: tools, in-place editing, Edit mode, the note box.
+  function wireWriting(c, t, notes, list) {
+    const els = [...list.querySelectorAll(":scope > .note")];
+    const on = editMode === topicKey(c, t);
+    list.classList.toggle("writing", true);
+    list.classList.toggle("edit-on", on);
+
+    // Edit mode bar (top of the notes).
+    const bar = document.createElement("div");
+    bar.className = `edit-bar${on ? " on" : ""}`;
+    bar.innerHTML = on
+      ? `<span>Editing synced notes · changes reach your other devices</span><button type="button" class="eb-btn">Done (Esc)</button>`
+      : `<span class="eb-dim">${notes.length ? "Notes from sync are locked." : ""}</span><button type="button" class="eb-btn" title="Change, move or delete notes that came from sync (E)">✎ Edit notes</button>`;
+    bar.querySelector(".eb-btn").addEventListener("click", () => toggleEdit(c, t));
+    list.before(bar);
+
+    notes.forEach((n, i) => {
+      const el = els[i];
+      if (!el) return;
+      el.dataset.id = n.id;
+      if (!editable(c, t, n)) { el.classList.add("locked"); return; }
+      const tools = document.createElement("span");
+      tools.className = "nt-tools";
+      tools.innerHTML = `<button type="button" data-a="out" title="One level out (with what's under it)">⇤</button><button type="button" data-a="in" title="One level in (with what's under it)">⇥</button>${n.category === "figure" ? "" : `<button type="button" data-a="edit" title="Edit (double-click)">✎</button>`}<button type="button" data-a="del" title="Delete">✕</button>`;
+      tools.addEventListener("mousedown", (e) => e.preventDefault());
+      tools.addEventListener("click", (e) => {
+        const a = e.target.closest("[data-a]")?.dataset.a;
+        if (a === "in" || a === "out") moveLevel(c, t, notes, n, a === "in" ? 1 : -1);
+        else if (a === "edit") openEditor(c, t, notes, n, el);
+        else if (a === "del") deleteNote(c, t, n);
+      });
+      el.prepend(tools);
+    });
+    list.addEventListener("dblclick", (e) => {
+      if (e.target.closest(".fold, .nt-tools, textarea")) return;
+      const el = e.target.closest(".note");
+      const n = el && notes.find((x) => String(x.id) === el.dataset.id);
+      if (!n) return;
+      if (!editable(c, t, n)) { lockedHint(); return; }
+      if (n.category !== "figure") { getSelection()?.removeAllRanges(); openEditor(c, t, notes, n, el); }
+    });
+    list.after(noteBox(c, t, notes));
+  }
+  function lockedHint() { toast("This note came from sync, so it's locked. Press E or ✎ Edit notes to change it.", null, 3500); }
+  function toggleEdit(c, t) {
+    editMode = editMode === topicKey(c, t) ? "" : topicKey(c, t);
+    onNotesChanged ? onNotesChanged() : route();
+  }
+  function moveLevel(c, t, notes, n, d) {
+    const group = withKids(notes, n.id);
+    if (d < 0 && (n.indent || 0) <= 0) { toast("Already at the left edge."); return; }
+    if (d > 0 && group.some((x) => (x.indent || 0) >= 20)) return;
+    group.forEach((x, i) => change({ kind: "put_note", course: c, topic: t, id: x.id, box: boxOf(x), set: { indent: Math.max(0, (x.indent || 0) + d) } },
+      { redraw: i === group.length - 1 }));
+  }
+  function deleteNote(c, t, n) {
+    const { id, kind, ...rest } = n;
+    change({ kind: "del_note", course: c, topic: t, id });
+    const words = String(n.text || "").replace(/\s+/g, " ").trim();
+    toast(`Deleted “${words.length > 40 ? words.slice(0, 38) + "…" : words || "the note"}”`, { label: "Undo", run: () => {
+      markFresh(id);
+      change({ kind: "put_note", course: c, topic: t, id, box: kind === "typed" ? "notes" : "highlights", set: { ...rest }, new: true });
+    } }, 7000);
+  }
+  function openEditor(c, t, notes, n, el) {
+    if (editor) editor.close(true);
+    const ta = document.createElement("textarea");
+    ta.className = "note-edit";
+    ta.value = n.text || "";
+    ta.rows = 1;
+    let level = n.indent || 0;
+    const shown = [...el.childNodes];
+    el.classList.add("editing");
+    el.replaceChildren(ta);
+    const grow = () => { ta.style.height = "auto"; ta.style.height = `${ta.scrollHeight + 2}px`; };
+    grow();
+    ta.focus();
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+    let done = false;
+    const close = (save) => {
+      if (done) return;
+      done = true;
+      editor = null;
+      const text = n.kind === "typed" ? ta.value.replace(/[ \t ]+$/gm, "") : ta.value.trim();
+      const set = {};
+      if (save && text.trim() && text !== (n.text || "")) set.text = text;
+      if (save && level !== (n.indent || 0)) set.indent = level;
+      if (Object.keys(set).length) change({ kind: "put_note", course: c, topic: t, id: n.id, box: boxOf(n), set }, { touch: "text" in set });
+      else { el.classList.remove("editing"); el.replaceChildren(...shown); el.style.setProperty("--indent", `${(n.indent || 0) * 18}px`); }
+    };
+    editor = { id: n.id, close };
+    ta.addEventListener("input", grow);
+    ta.addEventListener("blur", () => setTimeout(() => close(true), 0));
+    ta.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); close(true); }
+      else if (e.key === "Escape") { e.preventDefault(); close(false); }
+      else if (e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        // The level shows at once and is saved with the words.
+        e.preventDefault();
+        level = Math.max(0, Math.min(20, level + (e.shiftKey ? -1 : 1)));
+        el.style.setProperty("--indent", `${level * 18}px`);
+      }
+    });
+  }
+
+  // The note box under the notes: Enter saves, Shift+Enter a new line, Tab
+  // the types (a number saves as it), Alt+←/→ the level, Ctrl+↑ edits the last note.
+  function noteBox(c, t, notes) {
+    const k = topicKey(c, t);
+    const box = document.createElement("section");
+    box.className = "composer";
+    box.innerHTML = `<div class="cmp-chips" role="radiogroup" aria-label="Save as" hidden>${TYPE_ORDER.map((ty) =>
+        `<button type="button" class="cmp-chip" data-t="${ty}" title="${TYPE_LOOK[ty][2]} (${TYPE_LOOK[ty][1]})"><b>${TYPE_LOOK[ty][0]}</b><span>${TYPE_LOOK[ty][1]}</span></button>`).join("")}
+        <span class="cmp-cap">a number saves as it · Enter saves · Esc back</span></div>
+      <div class="cmp-row"><button type="button" class="cmp-type" title="Save as… (Tab)"></button>
+        <textarea class="cmp-input" rows="1" placeholder="Write a note… Enter saves · Shift+Enter new line · Tab: type" aria-label="Write a note"></textarea></div>
+      <div class="cmp-place"><span class="cmp-lv"></span><button type="button" class="cmp-out" title="One level out (Alt+←)">⇤</button><button type="button" class="cmp-in" title="One level in (Alt+→)">⇥</button></div>`;
+    const ta = box.querySelector(".cmp-input"), chips = box.querySelector(".cmp-chips"), typeBtn = box.querySelector(".cmp-type"), lv = box.querySelector(".cmp-lv");
+    ta.value = drafts[k] || "";
+    const grow = () => { ta.style.height = "auto"; ta.style.height = `${Math.min(260, ta.scrollHeight + 2)}px`; };
+    const level = () => (boxLevel != null ? boxLevel : autoLevel(notes, boxType || "typed"));
+    const showType = () => {
+      typeBtn.textContent = `${TYPE_LOOK[boxType][0]} ${TYPE_LOOK[boxType][2]}`;
+      chips.querySelectorAll(".cmp-chip").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.t === boxType)));
+      lv.textContent = `Next note at level ${level()}${boxLevel != null ? " (picked)" : ""}`;
+    };
+    showType();
+    requestAnimationFrame(grow);
+    const save = (type = boxType) => {
+      boxType = type;
+      const text = ta.value, lvl = boxLevel;
+      drafts[k] = ""; boxLevel = null;   // cleared first: saving redraws the box
+      if (!saveNew(c, t, notes, text, type, {}, lvl)) { drafts[k] = text; boxLevel = lvl; ta.value = text; }
+    };
+    const openChips = () => { chips.hidden = false; chips.querySelector(`[data-t="${CSS.escape(boxType)}"]`)?.focus(); };
+    const closeChips = () => { chips.hidden = true; ta.focus(); };
+    ta.addEventListener("input", () => { drafts[k] = ta.value; grow(); });
+    ta.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); save(); }
+      else if (e.key === "Tab" && !e.shiftKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); openChips(); }
+      else if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+        e.preventDefault();
+        boxLevel = Math.max(0, Math.min(20, level() + (e.key === "ArrowRight" ? 1 : -1)));
+        showType();
+      } else if ((e.ctrlKey || e.metaKey) && e.key === "ArrowUp") {
+        const last = notes[notes.length - 1];
+        const el = last && box.parentElement?.querySelector(`.notes > .note[data-id="${CSS.escape(String(last.id))}"]`);
+        if (!last || !el) return;
+        e.preventDefault();
+        if (!editable(c, t, last)) lockedHint(); else if (last.category !== "figure") openEditor(c, t, notes, last, el);
+      }
+    });
+    chips.addEventListener("keydown", (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const order = TYPE_ORDER, focused = document.activeElement?.dataset?.t;
+      if (e.key in TYPE_KEYS) { e.preventDefault(); chips.hidden = true; save(TYPE_KEYS[e.key]); return; }
+      if (e.key === "Escape" || (e.key === "Tab" && e.shiftKey)) { e.preventDefault(); closeChips(); return; }
+      if (e.key === "Enter") { e.preventDefault(); chips.hidden = true; save(focused ?? boxType); return; }
+      if (/^Arrow(Left|Right|Up|Down)$/.test(e.key)) {
+        e.preventDefault();
+        const i = order.indexOf(focused ?? boxType), step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : -1;
+        chips.querySelector(`[data-t="${CSS.escape(order[(i + step + order.length) % order.length])}"]`)?.focus();
+      }
+    });
+    chips.addEventListener("click", (e) => { const b = e.target.closest("[data-t]"); if (b) { chips.hidden = true; save(b.dataset.t); } });
+    typeBtn.addEventListener("click", () => (chips.hidden ? openChips() : closeChips()));
+    box.querySelector(".cmp-out").addEventListener("click", () => { boxLevel = Math.max(0, level() - 1); showType(); ta.focus(); });
+    box.querySelector(".cmp-in").addEventListener("click", () => { boxLevel = Math.min(20, level() + 1); showType(); ta.focus(); });
+    return box;
+  }
+  // E: Edit mode on/off · Esc: off · N or /: the note box (when not typing).
+  document.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || !canWrite()) return;
+    if (e.target.matches?.("input, textarea, select, [contenteditable]") || document.body.classList.contains("read-mode")) return;
+    const at = here();
+    if (!at.topic || !courses()[at.course]?.topics?.[at.topic]) return;
+    if (e.key === "e" || e.key === "E") { e.preventDefault(); toggleEdit(at.course, at.topic); }
+    else if (e.key === "Escape" && editMode) { e.preventDefault(); editMode = ""; onNotesChanged ? onNotesChanged() : route(); }
+    else if (e.key === "n" || e.key === "N") { const ta = view.querySelector(".cmp-input"); if (ta) { e.preventDefault(); ta.focus(); } }
+  });
 
   // ── Rendering notes ──
   const inline = (s) => esc(s)
@@ -215,20 +686,50 @@
     status.textContent = "";
     view.innerHTML = `<form class="key-card" id="login-form">
       <img class="key-logo" src="/static/icon-192.png" alt="">
-      <h2 class="key-h">Read your notes</h2>
-      <p>Log in with the account you made in the extension (Settings › Account &amp; sync).</p>
+      <h2 class="key-h">Your notes</h2>
+      <p>Log in with your Q-notes account (the same one as in the extension).</p>
       <a class="btn btn-google" id="google-go" href="/auth/google?from=phone" hidden>Continue with Google</a>
       <input id="login-user" type="text" autocomplete="username" autocapitalize="none" placeholder="Email or username" required>
       <input id="login-pass" type="password" autocomplete="current-password" placeholder="Password" required>
       <button class="btn" type="submit">Log in</button>
       <div class="err" id="key-err">${esc(error)}</div>
       <p class="key-forgot"><a href="/reset">Forgot password?</a></p>
-      <p class="key-new">New to Q-notes? <a href="/get">Get the extension</a> and make your account there. <a href="/">What's Q-notes?</a></p>
+      <p class="key-new" id="key-new">New to Q-notes? <a href="/get">Get the extension</a> and make your account there. <a href="/">What's Q-notes?</a></p>
+      <p class="key-new" id="key-signup" hidden>New to Q-notes? <a href="#" id="signup-open">Create an account</a> · <a href="/">What's Q-notes?</a></p>
       <details class="key-alt" ${/[?&]key\b/.test(location.search) ? "" : "hidden"}><summary>Use the server key instead</summary>
         <input id="key-input" type="password" autocomplete="off" placeholder="Server key (LAZYNOTES_KEY)">
-        <button class="btn" type="button" id="key-go">Open my notes</button></details></form>`;
+        <button class="btn" type="button" id="key-go">Open my notes</button></details></form>
+      <form class="key-card" id="signup-form" hidden autocomplete="on">
+      <h2 class="key-h">Create your account</h2>
+      <p>Write notes here on your computer, and read them on your phone. Add the <a href="/get">extension</a> later to save highlights from web pages.</p>
+      <input id="su-user" type="text" autocomplete="username" autocapitalize="none" placeholder="Username (3–32 letters or numbers)" required>
+      <input id="su-email" type="email" autocomplete="email" placeholder="Email (for password resets)" required>
+      <input id="su-pass" type="password" autocomplete="new-password" placeholder="Password (8 characters or more)" required minlength="8">
+      <input id="su-invite" type="text" autocomplete="off" placeholder="Invite code" hidden>
+      <button class="btn" type="submit">Create account</button>
+      <div class="err" id="su-err"></div>
+      <p class="key-new"><a href="#" id="signup-back">I have an account: log in</a></p></form>`;
     const useKey = (k) => { key = k; store.set("ln-key", key); route(); load(); };
-    fetch("/api/signup-info").then((r) => r.json()).then((i) => { if (i.google) $("google-go").hidden = false; }).catch(() => {});
+    fetch("/api/signup-info").then((r) => r.json()).then((i) => {
+      if (i.google) $("google-go").hidden = false;
+      if (i.web && i.signups !== "closed") { $("key-signup").hidden = false; $("key-new").hidden = true; $("su-invite").hidden = i.signups !== "invite"; $("su-invite").required = i.signups === "invite"; }
+    }).catch(() => {});
+    const showSignup = (on) => { $("login-form").hidden = on; $("signup-form").hidden = !on; setBar(on ? "Create account" : "Log in"); (on ? $("su-user") : $("login-user")).focus(); };
+    $("signup-open").onclick = (e) => { e.preventDefault(); showSignup(true); };
+    $("signup-back").onclick = (e) => { e.preventDefault(); showSignup(false); };
+    $("signup-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const err = $("su-err");
+      err.textContent = "Creating your account…";
+      try {
+        const r = await fetch("/api/signup", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username: $("su-user").value.trim(), email: $("su-email").value.trim(), password: $("su-pass").value, invite: $("su-invite").value.trim() }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.ok) { err.textContent = j.reason || `The server answered ${r.status}.`; return; }
+        store.set("ln-user", j.username);
+        useKey(j.token);
+      } catch (_) { err.textContent = "Couldn't reach the server. Check your internet."; }
+    };
     $("login-form").onsubmit = async (e) => {
       e.preventDefault();
       keyError("Logging in…");
@@ -272,12 +773,20 @@
       const topics = Object.values(c.topics || {});
       return { name, count: topics.length, last: Math.max(0, ...topics.map(lastTime)) };
     }).sort((a, b) => b.last - a.last);
-    if (!cs.length) { view.innerHTML = `<div class="empty">${snap ? "No courses yet." : "Loading…"}</div>`; view.appendChild(localDocsBlock()); return; }
+    if (!cs.length) {
+      view.innerHTML = canWrite()
+        ? `<div class="empty">No courses yet. Make one for each subject you study, then a topic in it for each lecture.</div><ul class="list"></ul>`
+        : `<div class="empty">${snap ? "No courses yet." : "Loading…"}</div>`;
+      if (canWrite()) view.querySelector(".list").appendChild(newCourseRow((name) => { location.hash = `#/course/${enc(name)}`; }));
+      view.appendChild(localDocsBlock());
+      return;
+    }
     view.innerHTML = `<div class="section-title">Courses</div><ul class="list">${cs.map((c) => `
       <li><a class="row" href="#/course/${enc(c.name)}"><span class="row-main">
         <div class="row-name">${esc(c.name)}</div>
         <div class="row-meta">${c.count} topic${c.count === 1 ? "" : "s"}${c.last ? ` · updated ${ago(new Date(c.last).toISOString())}` : ""}</div>
       </span><span class="chev">›</span></a></li>`).join("")}</ul>`;
+    if (canWrite()) view.querySelector(".list").appendChild(newCourseRow((name) => { location.hash = `#/course/${enc(name)}`; }));
     view.appendChild(localDocsBlock());
   }
 
@@ -288,7 +797,7 @@
     if (!c) { view.innerHTML = `<div class="empty">This course isn't in the last sync.</div>`; return; }
     const ts = Object.entries(c.topics || {}).map(([name, t]) => ({ name, count: topicNotes(t).length, last: lastTime(t) }))
       .sort((a, b) => b.last - a.last);
-    const fresh = newTopicsIn(courseName);
+    const fresh = canWrite() ? [] : newTopicsIn(courseName);
     view.innerHTML = `<ul class="list">${fresh.map((t) => `
       <li><a class="row" href="#/course/${enc(courseName)}/topic/${enc(t.topic)}"><span class="row-main">
         <div class="row-name">${esc(t.topic)} <span class="new-tag">New</span></div>
@@ -427,7 +936,7 @@
       b.querySelector(".row-name").textContent = d.name;
       const meta = b.querySelector(".row-meta");
       meta.textContent = d.topic || "";
-      docCached(d.sha).then((yes) => { if (yes) meta.textContent = `${d.topic ? d.topic + " · " : ""}On this phone ✓`; });
+      docCached(d.sha).then((yes) => { if (yes) meta.textContent = `${d.topic ? d.topic + " · " : ""}On this ${dev()} ✓`; });
       b.addEventListener("click", () => openDoc(d, meta));
       li.appendChild(b);
       ul.appendChild(li);
@@ -435,7 +944,7 @@
     if (topic) {
       // A PDF from this phone, filed straight under this topic.
       const add = document.createElement("li");
-      add.innerHTML = `<button type="button" class="row doc-row open-pdf doc-add"><span class="doc-kind">+</span><span class="row-main"><div class="row-name">Add a PDF from this phone…</div></span></button>`;
+      add.innerHTML = `<button type="button" class="row doc-row open-pdf doc-add"><span class="doc-kind">+</span><span class="row-main"><div class="row-name">Add a PDF from this ${dev()}…</div></span></button>`;
       add.querySelector("button").addEventListener("click", () => { pickInto = { course, topic }; pdfPicker.click(); });
       ul.appendChild(add);
     }
@@ -477,7 +986,7 @@
       } catch (_) { meta.textContent = "Couldn't download it: check your internet."; return null; }
     }
     const blob = await res.blob();
-    meta.textContent = `${d.topic ? d.topic + " · " : ""}On this phone ✓`;
+    meta.textContent = `${d.topic ? d.topic + " · " : ""}On this ${dev()} ✓`;
     return blob;
   }
   // The phone's own viewer (or another app), as before the reader existed.
@@ -511,7 +1020,7 @@
     if (!f) return;
     const id = `p${(f.name + f.size + f.lastModified).split("").reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36)}`;
     try { await (await caches.open(DOC_CACHE)).put(`/doc-local/${id}`, new Response(f, { headers: { "Content-Type": "application/pdf" } })); }
-    catch (_) { alert("Couldn't keep that PDF on this phone (storage full?)."); return; }
+    catch (_) { alert(`Couldn't keep that PDF on this ${dev()} (storage full?).`); return; }
     const old = localDocs().find((d) => d.id === id);
     const list = localDocs().filter((d) => d.id !== id);
     const place = into || (old?.course ? { course: old.course, topic: old.topic || "" } : {});
@@ -535,8 +1044,8 @@
       const cs = Object.keys(courses()).sort((a, b) => a.localeCompare(b));
       fileSheet.innerHTML = `<div class="fs-head"><strong>File “<span class="fs-name"></span>” under…</strong><button type="button" class="fs-x" aria-label="Close">✕</button></div>
         <ul class="list fs-list">${cs.map((c) => `<li><button type="button" class="row" data-c="${esc(c)}"><span class="row-main"><div class="row-name">${esc(c)}</div></span><span class="chev">›</span></button></li>`).join("")
-        || `<li class="fs-empty">No courses yet: make one in the extension on your computer.</li>`}</ul>
-        ${d.course ? `<button type="button" class="fs-none">Not filed (keep it under “PDFs on this phone”)</button>` : ""}`;
+        || `<li class="fs-empty">${canWrite() ? "No courses yet: make one first (+ New course)." : "No courses yet: make one in the extension on your computer."}</li>`}</ul>
+        ${d.course ? `<button type="button" class="fs-none">Not filed (keep it under “PDFs on this ${dev()}”)</button>` : ""}`;
       fileSheet.querySelector(".fs-name").textContent = d.name;
       fileSheet.querySelectorAll("[data-c]").forEach((b) => b.addEventListener("click", () => showTopics(b.dataset.c)));
       fileSheet.querySelector(".fs-none")?.addEventListener("click", () => put("", ""));
@@ -562,7 +1071,7 @@
   function localDocRow(d, where = placeOf(d)) {
     const li = document.createElement("li");
     li.className = "local-doc";
-    li.innerHTML = `<a class="row doc-row"><span class="doc-kind">PDF</span><span class="row-main"><div class="row-name"></div><div class="row-meta"></div></span></a><button type="button" class="doc-file" title="File under a course">File</button><button type="button" class="doc-x" title="Remove from this phone">×</button>`;
+    li.innerHTML = `<a class="row doc-row"><span class="doc-kind">PDF</span><span class="row-main"><div class="row-name"></div><div class="row-meta"></div></span></a><button type="button" class="doc-file" title="File under a course">File</button><button type="button" class="doc-x" title="Remove from this ${dev()}">×</button>`;
     li.querySelector("a").href = `#/read/${d.id}`;
     li.querySelector(".row-name").textContent = d.name;
     li.querySelector(".row-meta").textContent = [where, ago(new Date(d.at).toISOString()), `${(d.size / 1048576).toFixed(1)} MB`].filter(Boolean).join(" · ");
@@ -579,10 +1088,10 @@
   function localDocsBlock() {
     const box = document.createElement("section");
     box.className = "docs";
-    box.innerHTML = `<div class="section-title">PDFs on this phone</div><ul class="list"></ul>`;
+    box.innerHTML = `<div class="section-title">PDFs on this ${dev()}</div><ul class="list"></ul>`;
     const ul = box.querySelector("ul");
     const add = document.createElement("li");
-    add.innerHTML = `<button type="button" class="row doc-row open-pdf"><span class="doc-kind">+</span><span class="row-main"><div class="row-name">Open a PDF from this phone…</div><div class="row-meta">Read it here with the AI. It stays on this phone.</div></span></button>`;
+    add.innerHTML = `<button type="button" class="row doc-row open-pdf"><span class="doc-kind">+</span><span class="row-main"><div class="row-name">Open a PDF from this ${dev()}…</div><div class="row-meta">Read it here with the AI. It stays on this ${dev()}.</div></span></button>`;
     add.querySelector("button").addEventListener("click", () => pdfPicker.click());
     ul.appendChild(add);
     localDocs().slice(0, 10).forEach((d) => ul.appendChild(localDocRow(d)));
@@ -608,7 +1117,7 @@
     try { blob = await (await (await caches.open(DOC_CACHE)).match(local ? `/doc-local/${id}` : `/doc-cache/${id}`))?.blob(); } catch (_) {}
     if (!blob && synced) { const meta = document.createElement("div"); blob = await docBlob(synced, meta); if (!blob) { view.innerHTML = `<div class="empty"></div>`; view.firstChild.textContent = meta.textContent; } }
     if (readerId !== id) return;
-    if (!blob) { if (!synced) view.innerHTML = `<div class="empty">That PDF isn't on this phone any more. Open it again from your files.</div>`; return; }
+    if (!blob) { if (!synced) view.innerHTML = `<div class="empty">That PDF isn't on this ${dev()} any more. Open it again from your files.</div>`; return; }
     let R;
     try { R = await import("/static/reader.js"); }
     catch (_) { view.innerHTML = `<div class="empty">The reader didn't load. Check your internet and try again.</div>`; return; }
@@ -622,6 +1131,16 @@
     reader = await R.openReader({ root: view, data: await blob.arrayBuffer(), title: name, id, course, topic, api,
       onBack: () => { location.hash = backOf(synced || localDocs().find((d) => d.id === id)); }, onOther: () => openElsewhere(blob, name),
       onFile: local ? () => fileDoc(id, (c, t) => reader?.setPlace?.(c, t, courses()[c]?.topics?.[t] || null)) : null,
+      // Writing on (the PC app): selected words → a note in the PDF's topic.
+      onSave: canWrite() ? ({ text, page, type, course: c, topic: tp }) => {
+        if (!c || !tp || !courses()[c]?.topics?.[tp]) {
+          if (local) fileDoc(id, (fc, ft) => reader?.setPlace?.(fc, ft, courses()[fc]?.topics?.[ft] || null));
+          return local ? "Pick the topic this PDF belongs to first, then save again." : "This document isn't filed under a topic.";
+        }
+        const notes = topicNotes(courses()[c].topics[tp]);
+        const nid = saveNew(c, tp, notes, text, type, { sourceTitle: `${name}, p. ${page}`, anchor: { page } });
+        return nid ? `Saved to ${tp} as ${TYPE_LOOK[type]?.[2] || "a note"} ✓` : "";
+      } : null,
       placeOf: () => placeOf(localDocs().find((d) => d.id === id) || {}) });
     if (readerId !== id) { reader?.close(); reader = null; }
   }
@@ -835,10 +1354,11 @@
     LazyAIChat.mount(box, { host: phoneAiHost });
   }
 
-  function topicScreen(courseName, topicName) {
+  function topicScreen(courseName, topicName, { keep = false } = {}) {
     const t = courses()[courseName]?.topics?.[topicName];
     setBar(topicName, courseName, `#/course/${enc(courseName)}`);
     searchWrap.hidden = true;
+    if (editMode && editMode !== topicKey(courseName, topicName)) editMode = "";   // Edit mode stays with its topic
     if (!t) {
       const mine = newTopicsIn(courseName).some((x) => same(x.topic, topicName));
       view.innerHTML = mine
@@ -848,19 +1368,29 @@
       if (box) view.appendChild(box);
       return;
     }
+    const writing = canWrite();
+    const y = window.scrollY, oldAi = keep ? view.querySelector(":scope > section.ai") : null;
+    const hadBox = keep && document.activeElement?.classList.contains("cmp-input");
     const notes = topicNotes(t);
     store.set(AI_CTX, JSON.stringify({ course: courseName, topic: topicName }));
-    view.innerHTML = notes.length
-      ? `<div class="notes">${(mixedSources = new Set(notes.filter((n) => n.kind !== "typed").map((n) => n.sourceTitle || n.sourceUrl || "")).size > 1, "")}${notes.map((n, i) => noteHtml(n, notes[i + 1], notes[i - 1])).join("")}</div>`
+    mixedSources = new Set(notes.filter((n) => n.kind !== "typed").map((n) => n.sourceTitle || n.sourceUrl || "")).size > 1;
+    view.innerHTML = notes.length || writing
+      ? `<div class="notes">${notes.map((n, i) => noteHtml(n, notes[i + 1], notes[i - 1])).join("")}</div>${notes.length ? "" : `<div class="empty notes-empty">No notes yet. Write the first one below.</div>`}`
       : `<div class="empty">No notes in this topic yet.</div>`;
-    if (notes.length) {
-      wireFolding(view.querySelector(".notes"), notes);
-      view.prepend(aiBar(notes));
+    const list = view.querySelector(".notes");
+    if (list) {
+      wireFolding(list, notes);
+      if (writing) wireWriting(courseName, topicName, notes, list);
+      if (notes.length) view.prepend(oldAi || aiBar(notes));
     }
     const docBox = docsBlock(courseName, topicName);
     if (docBox) view.appendChild(docBox);
     selCtx = { notes, course: courseName };
-    window.scrollTo(0, 0);
+    onNotesChanged = () => topicScreen(courseName, topicName, { keep: true });
+    if (keep) {
+      window.scrollTo(0, y);
+      if (hadBox) { const ta = view.querySelector(".cmp-input"); ta?.focus(); ta?.scrollIntoView({ block: "nearest" }); }
+    } else window.scrollTo(0, 0);
   }
 
   function searchScreen(q) {
@@ -888,6 +1418,8 @@
 
   function route() {
     menu.hidden = true;
+    onNotesChanged = null;
+    if (editor) editor.close(true);
     selCtx = null; askBtn.hidden = true; sheet.hidden = true;
     const hashParts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
     if (hashParts[0] !== "ai") document.body.classList.remove("ai-mode");
@@ -900,6 +1432,7 @@
     // Back and bookmarks make sense). "/" is the site's front page.
     const want = key ? "/app" : "/login";
     if (location.pathname !== want) history.replaceState(null, "", want + (key ? location.hash : ""));
+    side.hidden = !pc || !key;
     if (!key) { keyScreen(); return; }
     const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(dec);
     if (parts[0] === "ai") { aiScreen(); return; }
@@ -908,13 +1441,16 @@
     else if (parts[0] === "course") topicsScreen(parts[1]);
     else if (search.value.trim()) { coursesScreenBar(); searchScreen(search.value.trim()); }
     else coursesScreen();
-    if (snap) status.textContent = `Last synced ${ago(snap.savedAt)}`;
+    if (snap) status.textContent = snap.savedAt ? `Last synced ${ago(snap.savedAt)}` : "";
+    saveState();
+    drawSide();
+    drawMenu();
   }
   const coursesScreenBar = () => { setBar("Your notes"); searchWrap.hidden = false; };
 
   search.addEventListener("input", () => { if (!location.hash || location.hash === "#/") route(); else location.hash = "#/"; });
   window.addEventListener("hashchange", route);
-  menuBtn.addEventListener("click", (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; });
+  menuBtn.addEventListener("click", (e) => { e.stopPropagation(); drawMenu(); menu.hidden = !menu.hidden; });
   aiBtn.addEventListener("click", () => { location.hash = "#/ai"; });
   // While typing, the keyboard pushes the page up: keep the button out of the way.
   const typingIn = (t) => t && t.matches && t.matches("input:not([type=checkbox]):not([type=range]):not([type=color]):not([type=file]), textarea, [contenteditable]");
@@ -923,6 +1459,8 @@
   document.addEventListener("click", (e) => { if (!menu.contains(e.target)) menu.hidden = true; });
   $("refresh").addEventListener("click", () => { menu.hidden = true; load(); });
   $("forget").addEventListener("click", () => {
+    if (outbox.length && !confirm(`${outbox.length} change${outbox.length === 1 ? " hasn't" : "s haven't"} reached the server yet (offline?). Log out and lose ${outbox.length === 1 ? "it" : "them"}?`)) return;
+    outbox = []; saveOutbox(); editMode = "";
     if (key && store.get("ln-user")) fetch("/api/logout", { method: "POST", headers: { Authorization: `Bearer ${key}` } }).catch(() => {});
     key = ""; snap = null;
     store.del("ln-key"); store.del("ln-snapshot"); store.del("ln-user");
@@ -932,6 +1470,8 @@
   // Coming back to the page (phone unlocked, tab switched): refresh.
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && key) load(); });
 
+  wideQ.addEventListener("change", () => { applyDevice(); route(); });
+  applyDevice();
   route();
-  if (!/^\/s\//.test(location.pathname)) load();
+  if (!/^\/s\//.test(location.pathname)) { load(); flushSoon(0); }
 })();

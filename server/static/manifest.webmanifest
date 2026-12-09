@@ -1,7 +1,7 @@
 {
   "name": "Q-notes",
   "short_name": "Q-notes",
-  "description": "Your Q-notes, read-only on your phone.",
+  "description": "Your Q-notes: write and study on your computer, read on your phone.",
   "id": "/",
   "start_url": "/app",
   "scope": "/",
