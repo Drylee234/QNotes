@@ -41,7 +41,6 @@
 globalThis.LazyAIChat = (() => {
   "use strict";
   const KEY = "lnAiThreads", MAX_THREADS = 60, MAX_MSGS = 80;
-  const BG_QUESTION = "Background: what this builds on, and what it leaves out";
   const SERVICE_NAMES = { groq: "Groq", gemini: "Gemini", cerebras: "Cerebras", openrouter: "OpenRouter", mistral: "Mistral",
     github: "GitHub Models", cloudflare: "Cloudflare", sambanova: "SambaNova", anthropic: "Claude" };
   const send = (msg) => new Promise((resolve) => {
@@ -134,7 +133,6 @@ globalThis.LazyAIChat = (() => {
           <button type="button" role="menuitem" data-job="summarise"><span class="aic-mi">Σ</span><span class="aic-mt">Summarise</span></button>
           <button type="button" role="menuitem" data-job="quiz"><span class="aic-mi">?</span><span class="aic-mt">Quiz me</span></button>
           <button type="button" role="menuitem" data-job="mnemonic" title="Memory aids: acronyms, catchy sentences, little images"><span class="aic-mi">✦</span><span class="aic-mt">Mnemonics</span></button>
-          <button type="button" role="menuitem" data-job="background" title="What this builds on, and what the lecture leaves out (the AI adds facts from outside: check them)"><span class="aic-mi">◎</span><span class="aic-mt">Background</span></button>
           <button type="button" role="menuitem" data-job="topics" class="aic-doc-only" title="The separate topics in this document, with their pages"><span class="aic-mi">≡</span><span class="aic-mt">Find topics</span></button>
         </div>
         <div class="aic-menu aic-model-menu" role="menu" hidden></div>
@@ -174,7 +172,6 @@ globalThis.LazyAIChat = (() => {
     // ── what can be read now (same as the Ask bar) ──
     async function refresh() {
       now = await H.sources();
-      setTimeout(autoBackground, 0);
       const can = { doc: !!now.doc, page: !!now.doc, notes: !!now.topic, range: !!now.doc && rangeList.length > 0 };
       menu.querySelector("[data-multi]").disabled = !now.doc;
       scopeBtns.forEach((b) => {
@@ -513,22 +510,6 @@ globalThis.LazyAIChat = (() => {
     }));
     rangeIn.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); multi.querySelector('[data-how="text"]').click(); } if (e.key === "Escape") { showMulti(false); input.focus(); } });
 
-    // ── Background by itself (Settings › AI help › lnAiBackground, off) ──
-    // The first time a document is open here, a new chat gets its
-    // background. Each document once (lnAiBgSeen, the last 300 titles).
-    let autoBg = false, bgSeen = null;
-    async function autoBackground() {
-      if (!autoBg || busy || !now?.doc?.title || !H.docs) return;
-      if (!bgSeen) bgSeen = (await H.get("lnAiBgSeen"))?.lnAiBgSeen || [];
-      const title = now.doc.title;
-      if (bgSeen.includes(title)) return;
-      bgSeen = [...bgSeen, title].slice(-300);
-      H.set({ lnAiBgSeen: bgSeen });
-      openId = null;
-      scope = "doc";
-      ask(BG_QUESTION, "background");
-    }
-
     // ── sending ──
     async function ask(question, job = "ask") {
       if (busy || !question) return;
@@ -586,7 +567,7 @@ globalThis.LazyAIChat = (() => {
       const want = FIG.test(input.value);
       if (want !== figAsk) { figAsk = want; refresh(); }
     });
-    const QUICK = { summarise: "Summarise", quiz: "Quiz me", mnemonic: "Mnemonics", topics: "Find the topics in this document", background: BG_QUESTION };
+    const QUICK = { summarise: "Summarise", quiz: "Quiz me", mnemonic: "Mnemonics", topics: "Find the topics in this document" };
     menu.querySelectorAll("[data-job]").forEach((b) => b.addEventListener("click", () => { showMenu(false); ask(QUICK[b.dataset.job], b.dataset.job); }));
     scopeBtns.forEach((b) => b.addEventListener("click", () => { scope = b.dataset.scope; showMenu(false); refresh(); input.focus(); }));
     plus.addEventListener("click", async () => { if (menu.hidden) await refresh(); showMenu(menu.hidden); });
@@ -607,11 +588,10 @@ globalThis.LazyAIChat = (() => {
     drawer.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); showList(false); input.focus(); } });
     $(".aic-group").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { group = b.dataset.g; H.set({ lnAiGroup: group }); drawList(); }));
 
-    H.get([KEY, "lnAiGroup", "lnAiAskScope", "lnAiShowModel", "lnAiPicker", "lnAiPrefer", "lnAiFigHint", "lnAiBackground"]).then((r) => {
+    H.get([KEY, "lnAiGroup", "lnAiAskScope", "lnAiShowModel", "lnAiPicker", "lnAiPrefer", "lnAiFigHint"]).then((r) => {
       figHint = r?.lnAiFigHint !== false;
       threads = r?.[KEY] || {};
       showModel = r?.lnAiShowModel !== false;
-      autoBg = r?.lnAiBackground === true;
       picker = r?.lnAiPicker !== false;
       prefer = String(r?.lnAiPrefer || "");
       loadModels();
@@ -633,7 +613,6 @@ globalThis.LazyAIChat = (() => {
       if (area === "session" && c.lnDocPages) refresh();
       if (area === "local" && (c.lnAiPicker || c.lnSyncKey || c.lnAiProvider)) { if (c.lnAiPicker) picker = c.lnAiPicker.newValue !== false; loadModels(); }
       if (area === "local" && c.lnAiFigHint) { figHint = c.lnAiFigHint.newValue !== false; refresh(); }
-      if (area === "local" && c.lnAiBackground) { autoBg = c.lnAiBackground.newValue === true; if (autoBg) refresh(); }
       if (area === "local" && c.lnAiShowModel) { showModel = c.lnAiShowModel.newValue !== false; drawThread(); }
       if (area === "local" && (c.activeCourse || c.activeTopic || c.lnDocs)) refresh();
       if (area === "local" && c[KEY] && !busy) { threads = c[KEY].newValue || {}; if (!threads[openId]) openId = null; drawThread(); if (!drawer.hidden) drawList(); }

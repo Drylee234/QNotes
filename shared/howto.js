@@ -29,7 +29,6 @@
       ["AI view › Document · Page · My notes", "Pick what the AI reads: the open document, the page you're on, or your notes on this topic"],
       ["Type a question, Enter", "Ask it; Summarise / Quiz me work on the same choice"],
       ["Keep as note", "The only way an answer reaches your notes"],
-      ["+ › Background", "What the topic builds on and what the lecture leaves out (the AI adds outside facts: check them). Settings › AI can do it by itself for each new document"],
     ]},
     { title: "Switching views", rows: [
       ["Alt + 1 · Alt + 2 · Alt + 3", "Home · Study · AI (in the panel, and in the readers)"],

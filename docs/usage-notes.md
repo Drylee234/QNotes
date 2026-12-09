@@ -330,3 +330,6 @@ seen → cause → what changed (commit) or what's still open.
 - Owner: remove the reader's tiny edge tab; one button like Claude's side bar (click docks, hover peeks). Logged (roadmap §4).
 - Owner: "build the one big note first, but we still use the note typer so I can see/select type while typing; also make the highlighter blend in". Built (roadmap §1): Enter on a line hands over to the note box (with its type picker) right after that line. "Highlighter blend in" read as: highlights look like typed lines (no marker, definition term-only bold). Asked the owner to confirm that reading.
 - Owner: "remove the 3 level limit next and ofc make the saved level match what's seen". Built and checked that nothing moved (roadmap §1, indentation-history #24–25).
+
+## 2026-12-09: "AI background" misread (Claude's slip)
+Owner's roadmap pick "AI background info for a new course / document" was built as a chat item giving *background* (what it builds on / what the lecture leaves out). Owner: "i meant to download basic info related to that slide at first trial, not to get the background". Removed the same day. Meaning: on first open, the AI fetches a short info note **per slide/page** (explain + a related fact the slide doesn't say), saved, by itself. Lesson: for an AI feature named in a few words, show a mockup of what appears and where before building.
