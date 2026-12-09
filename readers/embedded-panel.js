@@ -35,7 +35,8 @@
   const modeOf = (v) => (v === "docked" || v === "tab" || v === "bottom" ? v : "float");
   const slides = () => mode === "tab" || mode === "bottom";   // hidden behind a tab, slides out over the page
   let slidOut = false;         // tab mode: panel showing over the page
-  let edgeTabOn = false;      // lnEdgeTab: the slim "Notes" tab (off: the toolbar's pill opens the notes, owner 2026-12-09)
+  let edgeTabOn = false;
+  let hotUi = () => {};       // the invisible hover strip (made further down)      // lnEdgeTab: the slim "Notes" tab (off: the toolbar's pill opens the notes, owner 2026-12-09)
   let floatBtnOn = false;      // lnQuickFloat (off unless switched on: owner removed it, 2026-12-09)
   let chromePanelOpen = false;
   let forced = false;          // docked: opened by hand while Chrome's panel is open
@@ -182,6 +183,7 @@
     aside.hidden = !on;
     edge.hidden = mode === "docked" || (on && !iconsOn()) || (!edgeTabOn && !iconsOn() && !floatBtnOn);
     tabBtn.hidden = !edgeTabOn;
+    hotUi();
     edge.classList.toggle("ln-edge-iconbar", iconsOn());
     aside.classList.toggle("ln-under-icons", iconsOn());
     edge.querySelectorAll(".ln-edge-icon[data-view]").forEach((b) => {
@@ -550,12 +552,23 @@
   // (unless you've clicked into it to type).
   let hoverOn = true, hoverAuto = null, hoverT = 0, openMs = 300, closeMs = 700;   // lnPanelHoverMs / lnPanelHoverCloseMs
   const rest = (fn, ms) => { clearTimeout(hoverT); hoverT = setTimeout(fn, ms); };
-  tabBtn.addEventListener("pointerenter", () => {
+  // With the Notes tab gone (lnEdgeTab off), the same hover lives on an
+  // invisible strip where the tab was: the middle of the right edge (owner,
+  // 2026-12-09: "why cant u keep the hover"). Passing by does nothing; resting
+  // there opens the notes, like the tab did.
+  const hot = document.createElement("div");
+  hot.className = "ln-edge-hot";
+  document.body.appendChild(hot);
+  hotUi = () => { hot.hidden = edgeTabOn || !hoverOn || shown() || mode === "docked" || mode === "bottom" || iconsOn(); };
+  const hoverOpen = () => {
     if (!hoverOn || shown()) return;
     rest(() => { if (shown()) return; hoverAuto = "show"; togglePanel(); }, openMs);
-  });
+  };
+  tabBtn.addEventListener("pointerenter", hoverOpen);
+  hot.addEventListener("pointerenter", hoverOpen);
+  hot.addEventListener("pointerleave", () => { if (hoverAuto) awayCheck(); else clearTimeout(hoverT); });
   const awayCheck = () => rest(() => {
-    if (!hoverAuto || aside.matches(":hover") || tabBtn.matches(":hover") || document.activeElement === frame || document.body.classList.contains("ln-embed-moving")) return;
+    if (!hoverAuto || aside.matches(":hover") || tabBtn.matches(":hover") || hot.matches(":hover") || document.activeElement === frame || document.body.classList.contains("ln-embed-moving")) return;
     if (hoverAuto === "fold") { state.folded = true; apply({ refit: false }); }
     else if (shown()) togglePanel();
     hoverAuto = null;
@@ -571,10 +584,11 @@
   const num = (v, d) => (Number.isFinite(Number(v)) && v !== undefined && v !== null ? Number(v) : d);
   chrome.storage.local.get(["lnPanelHover", "lnPanelHoverMs", "lnPanelHoverCloseMs"], (r) => {
     hoverOn = r?.lnPanelHover !== false; openMs = num(r?.lnPanelHoverMs, 300); closeMs = num(r?.lnPanelHoverCloseMs, 700);
+    hotUi();
   });
   chrome.storage.onChanged.addListener((c, a) => {
     if (a !== "local") return;
-    if ("lnPanelHover" in c) hoverOn = c.lnPanelHover.newValue !== false;
+    if ("lnPanelHover" in c) { hoverOn = c.lnPanelHover.newValue !== false; hotUi(); }
     if ("lnPanelHoverMs" in c) openMs = num(c.lnPanelHoverMs.newValue, 300);
     if ("lnPanelHoverCloseMs" in c) closeMs = num(c.lnPanelHoverCloseMs.newValue, 700);
   });

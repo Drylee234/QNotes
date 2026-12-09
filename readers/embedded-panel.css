@@ -185,3 +185,8 @@ body.ln-embed-open { --ln-embed-open-w: var(--ln-embed-w, 360px); }   /* lets th
    reader, unpinned) stops at the panel's edge instead. */
 body.ln-embed-float #ln-embed:not(.ln-under-icons) { top: var(--toolbar-h, 49px); }
 body.tb-auto.ln-embed-shown #toolbar { right: var(--ln-embed-w, 360px); }
+
+/* The Notes tab's hover, kept without the tab: an invisible strip in the
+   middle of the right edge (left of the page's scroll bar). */
+.ln-edge-hot { position: fixed; right: var(--ln-sb-w, 0px); top: 25%; bottom: 25%; width: 6px; z-index: 105; }
+.ln-edge-hot[hidden] { display: none; }
