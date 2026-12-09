@@ -1,5 +1,7 @@
 # Roadmap — changes and ideas by group
 
+**Owner's next picks, in order (2026-12-09):** 1. Material-only highlights (§8) · 2. AI background info for a new course / document (§6) · 3. Show which AI model answered each message (§6). Drive: owner wants the "all your Drive" kind (whole folder watched), used privately in Testing mode, not published.
+
 The single list of what's done and what's waiting, by group, so it's easy to see what changed and decide what comes next.
 **Add every new idea or change here** (newest at the bottom of its group). Each idea carries **Why** (the problem the owner hit), so a different solution can be chosen later. Details live in `usage-notes.md` / `handoff-lazy-notes.md`.
 ✅ done · 💡 idea, not built · ⚠️ check with owner first
