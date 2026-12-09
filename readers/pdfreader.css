@@ -118,6 +118,11 @@ body {
   flex-shrink: 0;
 }
 .page canvas { display: block; width: 100%; height: 100%; }
+/* Two page view (toolbar ▯▯ or D): pages side by side in pairs, like Chrome's. */
+#viewer.two-page { display: grid; grid-template-columns: repeat(2, max-content); justify-content: safe center; align-items: start; column-gap: 12px; }
+/* A chapter's first page has room above it for its name: its partner in the row gets the same, so the pair lines up. */
+#viewer.two-page .page.chapter-start:nth-child(odd) + .page, #viewer.two-page .page:nth-child(odd):has(+ .page.chapter-start) { margin-top: 30px; }
+.two-page-btn.on { color: var(--accent, #4f46e5); background: var(--accent-soft, rgba(79, 70, 229, 0.1)); }
 
 /* ── Saved highlights ── */
 .hl-layer {

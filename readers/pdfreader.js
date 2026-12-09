@@ -34,6 +34,10 @@ const pct = (s) => Math.round((s / CSS_UNITS) * 100);
 // Next step up/down from where you are (a fit-width 137% goes to 150% / 125%).
 const zoomStep = (dir) => stepFrom(scale, dir);
 const PAGE_GAP  = 16;
+// Two page view (like Chrome's PDF viewer: pages side by side, 1–2, 3–4 …).
+// Off by default; remembered (ln-pdf-two). Toolbar button or D.
+let twoPage = (() => { try { return localStorage.getItem("ln-pdf-two") === "1"; } catch (_) { return false; } })();
+const COL_GAP = 12;
 
 // ---------------------------------------------------------------------------
 // DOM
@@ -650,7 +654,8 @@ function updateStatus() {
 }
 
 function fitScale(mode = "width") {
-  const availW = viewerEl.clientWidth - 32;
+  // Two page view: each page gets half the width (the widest page decides).
+  const availW = twoPage ? (viewerEl.clientWidth - 32 - COL_GAP) / 2 : viewerEl.clientWidth - 32;
   if (mode === "page") {
     const tallest = Math.max(...live().map((p) => p.baseViewport.height));
     const widest  = Math.max(...live().map((p) => p.baseViewport.width));
@@ -835,7 +840,10 @@ function rotatePages(step = 90) {
 // whatever is under the pointer (or the middle of the window) stays exactly
 // there through a zoom, gaps between pages and centring included.
 function spotAt(x, y) {
-  const p = pages[pageIndexAt(scrollY + y)] || pages[0];
+  let p = pages[pageIndexAt(scrollY + y)] || pages[0];
+  // Two page view: the page of that row under the pointer.
+  const right = pages[p.num];
+  if (twoPage && right && right.el.offsetTop === p.el.offsetTop && x >= right.el.getBoundingClientRect().left) p = right;
   const r = p.el.getBoundingClientRect();
   return { p, fx: (x - r.left) / r.width, fy: (y - r.top) / r.height, x, y };
 }
@@ -885,6 +893,8 @@ function pageIndexAt(y) {
     const m = (lo + hi + 1) >> 1;
     if (pages[m].el.offsetTop <= y) lo = m; else hi = m - 1;
   }
+  // Two page view: the pages of a row share a top; the left one is "the" page.
+  while (twoPage && lo > 0 && pages[lo - 1].el.offsetTop === pages[lo].el.offsetTop) lo--;
   return lo;
 }
 
@@ -1220,6 +1230,23 @@ zoomLabel.addEventListener("keydown", (e) => {
 zoomLabel.addEventListener("blur", () => { zoomLabel.value = `${pct(scale)}%`; });
 $("zoom-in").addEventListener("click",  () => setScale(zoomStep(1)));
 $("rotate-btn")?.addEventListener("click", (e) => rotatePages(e.shiftKey ? -90 : 90));
+// Two page view on/off, keeping the page you're on in view (and the fit:
+// "Fit to width" fits two pages across).
+function setTwoPage(on) {
+  twoPage = !!on;
+  try { localStorage.setItem("ln-pdf-two", twoPage ? "1" : "0"); } catch (_) {}
+  viewerEl.classList.toggle("two-page", twoPage);
+  const btn = $("two-page-btn");
+  btn?.setAttribute("aria-pressed", String(twoPage));
+  btn?.classList.toggle("on", twoPage);
+  if (!pdfDoc) return;
+  const at = currentPage;
+  if (fitMode) { scale = 0; setScale(fitScale(fitMode), { fit: fitMode }); }
+  goToPage(at, false);
+  kickVisible();
+}
+$("two-page-btn")?.addEventListener("click", () => setTwoPage(!twoPage));
+setTwoPage(twoPage);
 $("zoom-out").addEventListener("click", () => setScale(zoomStep(-1)));
 function refit() {
   if (fitMode && pdfDoc) setScale(fitScale(fitMode), { fit: fitMode });
@@ -1560,8 +1587,10 @@ document.addEventListener("keydown", (e) => {
   }
   if ((e.key === "s" || e.key === "S") && !e.altKey) { e.preventDefault(); setSnipping(!snipping); return; }
   if ((e.key === "r" || e.key === "R") && !e.altKey) { e.preventDefault(); rotatePages(e.shiftKey ? -90 : 90); return; }
-  if (e.key === "ArrowRight" || e.key === "PageDown") { e.preventDefault(); goToPage(currentPage + 1); }
-  if (e.key === "ArrowLeft"  || e.key === "PageUp")   { e.preventDefault(); goToPage(currentPage - 1); }
+  if ((e.key === "d" || e.key === "D") && !e.altKey && !e.shiftKey) { e.preventDefault(); setTwoPage(!twoPage); return; }
+  const step = twoPage ? 2 : 1;   // two page view: a row at a time
+  if (e.key === "ArrowRight" || e.key === "PageDown") { e.preventDefault(); goToPage(currentPage + step); }
+  if (e.key === "ArrowLeft"  || e.key === "PageUp")   { e.preventDefault(); goToPage(currentPage - step); }
 });
 
 // Ctrl+wheel zooms the pages only, not the toolbar (Chrome's own page zoom would).

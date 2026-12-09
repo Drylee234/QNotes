@@ -70,7 +70,7 @@ export async function openReader({ root, data, title, id, course = "", topic = "
       <div class="rd-tt"><div class="rd-title"></div><div class="rd-chap" hidden></div></div>
       <span class="rd-pg" aria-live="polite"></span>
       <button type="button" class="rd-btn rd-more" aria-label="More" aria-expanded="false">⋯</button>
-      <div class="rd-menu" hidden><button type="button" class="rd-file" hidden></button><button type="button" class="rd-ailook"></button><button type="button" class="rd-other">Open in another app</button></div>
+      <div class="rd-menu" hidden><button type="button" class="rd-file" hidden></button><button type="button" class="rd-two" hidden></button><button type="button" class="rd-ailook"></button><button type="button" class="rd-other">Open in another app</button></div>
     </div>
     <div class="rd-scroll"><div class="rd-pages"></div></div>
     <div class="rd-msg"><span class="rd-spin" aria-hidden="true"></span><span class="rd-msg-t">Opening…</span></div>
@@ -158,15 +158,24 @@ export async function openReader({ root, data, title, id, course = "", topic = "
     p.div.style.width = `${Math.round(w)}px`;
     p.div.style.height = `${Math.round(w * p.h / p.w)}px`;
   }
+  // Two page view (like Chrome's PDF viewer): pages side by side, 1–2, 3–4 …
+  // Wide windows only (the PC app); ⋯ › Two page view or D; remembered.
+  const wideEnough = () => wrap.clientWidth >= 900;
+  let two = false;
+  try { two = api.store.get("ln-read-two") === "1"; } catch (_) {}
+  const twoOn = () => two && wideEnough();
   function layout() {
-    fitW = Math.max(200, scroller.clientWidth - 2 * GAP);
+    const cols = twoOn() ? 2 : 1;
+    fitW = Math.max(200, (scroller.clientWidth - (cols + 1) * GAP) / cols);
     pages.forEach(sizePage);
-    pagesEl.style.width = `${Math.round(fitW * zoom + 2 * GAP)}px`;
+    pagesEl.classList.toggle("rd-two-up", cols === 2);
+    pagesEl.style.width = `${Math.round(cols * fitW * zoom + (cols + 1) * GAP)}px`;
   }
   // The page at a y in the scroll area (pages are in order: binary search).
   function indexAt(y) {
     let lo = 0, hi = pages.length - 1;
     while (lo < hi) { const m = (lo + hi + 1) >> 1; if (pages[m].div.offsetTop <= y) lo = m; else hi = m - 1; }
+    while (lo > 0 && pages[lo - 1].div.offsetTop === pages[lo].div.offsetTop) lo--;   // two page view: the left page of the row
     return lo;
   }
   function goTo(n) {
@@ -283,7 +292,9 @@ export async function openReader({ root, data, title, id, course = "", topic = "
   // down), so it stays under your fingers whatever the gaps between pages. ──
   function spotAt(mx, my) {
     const x = scroller.scrollLeft + mx, y = scroller.scrollTop + my;
-    const p = pages[indexAt(y)];
+    let p = pages[indexAt(y)];
+    const right = pages[p.n];   // two page view: the page of the row under the pointer
+    if (right && right.div.offsetTop === p.div.offsetTop && x >= right.div.offsetLeft) p = right;
     return { p, fx: (x - p.div.offsetLeft) / p.div.offsetWidth, fy: (y - p.div.offsetTop) / p.div.offsetHeight };
   }
   function setZoom(z, spot, mx, my) {
@@ -342,7 +353,28 @@ export async function openReader({ root, data, title, id, course = "", topic = "
     redrawNear();
   };
   let rT = null;
-  const resized = () => { clearTimeout(rT); rT = setTimeout(() => { if (Math.abs(scroller.clientWidth - 2 * GAP - fitW) > 2) onResize(); }, 150); };
+  let laidW = scroller.clientWidth;
+  const resized = () => { clearTimeout(rT); rT = setTimeout(() => { if (Math.abs(scroller.clientWidth - laidW) > 2) { laidW = scroller.clientWidth; onResize(); } }, 150); };
+  const twoBtn = $(".rd-two");
+  const twoLabel = () => { twoBtn.hidden = !wideEnough(); twoBtn.textContent = `Two page view: ${two ? "on" : "off"} (D)`; };
+  const setTwo = (on) => {
+    two = on;
+    try { api.store.set("ln-read-two", two ? "1" : "0"); } catch (_) {}
+    const at = current;
+    layout();
+    goTo(at);
+    redrawNear();
+    twoLabel();
+  };
+  twoLabel();
+  more.addEventListener("click", twoLabel);
+  twoBtn.addEventListener("click", () => { menu.hidden = true; setTwo(!two); });
+  const twoKey = (e) => {
+    if (!wideEnough() || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.target.matches?.("input, textarea, [contenteditable]")) return;
+    if (e.key === "d" || e.key === "D") { e.preventDefault(); setTwo(!two); }
+  };
+  document.addEventListener("keydown", twoKey);
+  cleanups.push(() => document.removeEventListener("keydown", twoKey));
   window.addEventListener("resize", resized);
   cleanups.push(() => window.removeEventListener("resize", resized));
 
