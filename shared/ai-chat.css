@@ -179,3 +179,7 @@
 .aic-multi-b button:disabled { opacity: .5; cursor: default; }
 .aic-multi-b .aic-multi-x { margin-left: auto; padding: 4px 9px; }
 .aic-multi-note { font-size: 12px; color: var(--muted, inherit); min-height: 1em; }
+
+/* Retry: on a failed answer it's a clear button, not a faint link. */
+.aic-acts.aic-acts-failed { opacity: 1; }
+.aic-acts-failed .aic-retry { border: 1px solid var(--border); color: var(--pri); padding: 3px 10px; }
