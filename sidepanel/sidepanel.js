@@ -1337,10 +1337,26 @@ if (new URLSearchParams(location.search).has("window")) document.body.classList.
   };
   new MutationObserver(announce).observe(document.getElementById("view-tabs"), { subtree: true, attributes: true, attributeFilter: ["class", "hidden"] });
   setTimeout(announce, 100); setTimeout(announce, 700);
+  const seenSnips = new Map();   // snip id → handed to the chat yet
   addEventListener("message", (e) => {
     if (e.source !== parent || (!inPage && e.origin !== location.origin)) return;
     if (e.data?.type === "ln-set-view") {
       document.querySelector(`.view-tab[data-view="${String(e.data.view).replace(/[^a-z]/g, "")}"]`)?.click();
+      return;
+    }
+    // A snip from the reader for the AI (embedded-panel.js LazyNotesPanelAi):
+    // switch to AI, and once the chat is up hand it the picture (each snip once).
+    if (e.data?.type === "ln-ai-snip") {
+      const { id, dataUrl, page, title } = e.data;
+      if (!id || seenSnips.has(id)) { if (id && seenSnips.get(id)) toParent({ type: "ln-ai-snip-ok", id }); return; }
+      seenSnips.set(id, false);
+      document.querySelector('.view-tab[data-view="ai"]')?.click();
+      const t0 = Date.now();
+      const give = () => {
+        if (aiPanel?.snip) { aiPanel.snip({ dataUrl, page, title }); seenSnips.set(id, true); toParent({ type: "ln-ai-snip-ok", id }); return; }
+        if (Date.now() - t0 < 5000) setTimeout(give, 100); else seenSnips.delete(id);
+      };
+      give();
       return;
     }
     if (e.data?.type === "ln-next-view") {

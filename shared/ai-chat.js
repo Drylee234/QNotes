@@ -36,7 +36,12 @@
 //     startScope?: "page"|"doc"|… (what a new chat starts with attached; default nothing),
 //     addTopics?: false (no "Add as topics" button), onAsk?() (a question was just sent),
 //     threadByDoc?: true (open the newest chat about the open document) }
-// mount() returns { focus(), refresh(), ask(question), prefill(text) }.
+// mount() returns { focus(), refresh(), ask(question), prefill(text), snip({ dataUrl, page }) }.
+//
+// A snip (the PDF reader's Shift+S or the snip pop-up's ✨ Ask AI) starts a
+// new chat in tutor mode: the AI gives "Hint 1 of N" only, and under its
+// answer Next hint · Check my working · Full answer carry on. The snip is kept
+// with the chat (thread.snip) and goes with each of its messages.
 
 globalThis.LazyAIChat = (() => {
   "use strict";
@@ -54,6 +59,30 @@ globalThis.LazyAIChat = (() => {
   };
 
   const MAX_PICS = 8, MAX_RAW_PAGES = 6;
+  // Tutor mode for a snipped problem (owner: hints first, "sounds smart"). What
+  // the AI is told; the chat shows the short words (Hint only, Next hint…).
+  const TUTOR = {
+    hint: (page) => `The picture is a problem I snipped from my textbook${page ? ` (page ${page})` : ""}. Be my tutor: help me solve it myself, one hint at a time. First plan the whole solution as 2 to 5 hints (don't show the plan). Now give ONLY hint 1: one small step (what to look at first, which law or method to use, what to write down), with no final numbers or answers. Start your reply with "Hint 1 of N" on its own line, N being how many hints you planned. End by asking me to try that step.`,
+    next: "Give ONLY the next hint, following the same plan. Start your reply with \"Hint K of N\" on its own line. Don't give the final answer unless this is the last hint.",
+    check: (work) => `Here is my working for the problem in the picture:\n\n${work}\n\nCheck it like a tutor: say what's right, point to the first mistake (if any) and why it's wrong, but don't solve the rest for me. If it's all right, say so and tell me what to do next.`,
+    full: "Now show the full worked solution, step by step, with the final answer(s)."
+  };
+  // "Hint 2 of 4" (bold or not) on the answer's first line → { k, n, rest }
+  const hintOf = (text) => {
+    const m = /^\s*(?:\*\*|__)?\s*Hint\s+(\d+)\s*(?:of|\/)\s*(\d+)\s*(?:\*\*|__)?\s*[:.]?\s*(?:\*\*|__)?[ \t]*\n?/i.exec(String(text || ""));
+    return m ? { k: Number(m[1]), n: Number(m[2]), rest: String(text).slice(m[0].length) } : null;
+  };
+  const ICON = {
+    copy: '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.6"/><path d="M10.5 5.5V4a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5"/></svg>',
+    keep: '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2.5h8a.5.5 0 0 1 .5.5v10.6a.3.3 0 0 1-.5.2L8 11l-4 2.8a.3.3 0 0 1-.5-.2V3a.5.5 0 0 1 .5-.5Z"/><path d="M8 5v4M6 7h4"/></svg>',
+    done: '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg>'
+  };
+  // A small icon button whose name shows on hover (like Claude's: Copy, Keep as note).
+  const iconBtn = (svg, tip) => {
+    const b = el("button", "aic-iconact"); b.type = "button"; b.innerHTML = svg;
+    b.dataset.tip = tip; b.setAttribute("aria-label", tip);
+    return b;
+  };
   // 3,4,5,8 → "3–5, 8"
   const rangeText = (list) => {
     const out = [];
@@ -97,6 +126,7 @@ globalThis.LazyAIChat = (() => {
     let pics = [], picNote = "";   // pictures attached: [{ url (sent), thumb (kept in the chat) }]
     let rangeList = [], raw = null;   // "Several pages": the pages sent as text (scope "range"); the pages' own data { label, text }
     let threads = {}, openId = null, scope = "none", group = "course", now = null, busy = false, showModel = true, picker = true, prefer = "", models = [];
+    let tutorNext = null;   // "check": the next thing typed is your working for the snipped problem
     container.classList.add("ln-ai-chat");
     container.innerHTML = `
       <div class="aic-head">
@@ -228,7 +258,8 @@ globalThis.LazyAIChat = (() => {
         h.append(add); chips.append(h);
       }
       if (picNote) { const n = el("span", "aic-chip-warn", picNote); n.setAttribute("role", "alert"); chips.append(n); }
-      input.placeholder = pics.length ? (pics.length === 1 ? "Ask about the picture" : "Ask about the pictures") : scope === "none" ? "Ask anything" : scope === "notes" ? `Ask about your notes on ${now.topicName}` : scope === "page" ? `Ask about page ${now.page}` : scope === "range" ? `Ask about pages ${rangeText(rangeList)}` : raw ? "Ask about the raw data" : "Ask about this document";
+      if (tutorNext === "check") return;   // keeps "Type your working…"
+      input.placeholder = threads[openId]?.snip && !pics.length ? "Ask about this problem" : pics.length ? (pics.length === 1 ? "Ask about the picture" : "Ask about the pictures") : scope === "none" ? "Ask anything" : scope === "notes" ? `Ask about your notes on ${now.topicName}` : scope === "page" ? `Ask about page ${now.page}` : scope === "range" ? `Ask about pages ${rangeText(rangeList)}` : raw ? "Ask about the raw data" : "Ask about this document";
     }
 
     function showMenu(on) {
@@ -305,7 +336,9 @@ globalThis.LazyAIChat = (() => {
       }
       // The AI's answers: maths and headings made readable (shared/ai-format.js).
       const F = globalThis.LnAiFormat;
-      if (m.role === "ai" && !m.pending && !m.failed && F) { const tx = el("div", "aic-text aic-rich"); tx.append(F.render(m.text)); b.append(tx); }
+      const hint = m.role === "ai" && m.tutor && !m.pending && !m.failed ? hintOf(m.text) : null;
+      if (hint) b.append(el("div", "aic-hintno", `Hint ${hint.k} of ${hint.n}`));
+      if (m.role === "ai" && !m.pending && !m.failed && F) { const tx = el("div", "aic-text aic-rich"); tx.append(F.render(hint ? hint.rest : m.text)); b.append(tx); }
       else {
         if (m.role === "user" && m.pics?.length) {
           const row = el("div", "aic-pics");
@@ -317,8 +350,23 @@ globalThis.LazyAIChat = (() => {
       const readable = () => (m.role === "ai" && F ? F.plain(m.text) : m.text);
       if (m.role === "ai" && !m.pending && !m.failed) {
         const acts = el("div", "aic-acts");
-        const copy = el("button", null, "Copy"); copy.type = "button";
-        copy.addEventListener("click", async () => { try { await navigator.clipboard.writeText(readable()); copy.textContent = "Copied"; } catch (_) { copy.textContent = "Couldn't copy"; } });
+        // Under the last tutor answer: carry on with the snipped problem.
+        if (m.tutor && i === t.messages.length - 1 && t.snip) {
+          const row = el("div", "aic-tutor");
+          const go = (label, prompt, tutor) => { const x = el("button", null, label); x.type = "button"; x.addEventListener("click", () => ask(label, "ask", { prompt, tutor })); return x; };
+          if (m.tutor !== "full" && !(hint && hint.k >= hint.n)) row.append(go("Next hint", TUTOR.next, "next"));
+          const chk = el("button", "aic-q", "Check my working"); chk.type = "button";
+          chk.title = "Type what you've got so far; the AI checks it without solving the rest";
+          chk.addEventListener("click", () => { tutorNext = "check"; input.placeholder = "Type your working, e.g. 3 = v1/5 + (v1 - v2)/4"; input.focus(); });
+          if (m.tutor !== "full") row.append(chk, go("Full answer", TUTOR.full, "full"));
+          if (row.childElementCount) { row.firstElementChild.classList.add("aic-main"); b.append(row); }
+        }
+        const copy = iconBtn(ICON.copy, "Copy");
+        copy.addEventListener("click", async () => {
+          try { await navigator.clipboard.writeText(readable()); copy.innerHTML = ICON.done; copy.dataset.tip = "Copied"; }
+          catch (_) { copy.dataset.tip = "Couldn't copy"; }
+          setTimeout(() => { copy.innerHTML = ICON.copy; copy.dataset.tip = "Copy"; }, 1600);
+        });
         acts.append(copy);
         // A "Find topics" answer: make them topics in the course, one click.
         const found = m.job === "topics" ? String(m.text).split("\n").map((l) => l.match(/^\s*(?:\d+[.)]\s*)?(.{2,60}?)\s*\|\s*([\d\s,–-]+)\s*$/)).filter(Boolean) : [];
@@ -335,13 +383,17 @@ globalThis.LazyAIChat = (() => {
           acts.append(add);
         }
         if (typeof onKeep === "function") {
-          const keep = el("button", null, m.kept ? "Kept ✓" : "Keep as note"); keep.type = "button"; keep.disabled = !!m.kept;
+          const keep = iconBtn(m.kept ? ICON.done : ICON.keep, m.kept ? "Kept as a note" : "Keep as note"); keep.disabled = !!m.kept;
+          const why = el("span", "aic-why");
           keep.addEventListener("click", async () => {
             keep.disabled = true;
-            const ok = (await onKeep({ text: readable(), task: m.job || "ask" })) === true;
-            if (ok) { m.kept = true; save(); keep.textContent = "Kept ✓"; } else { keep.disabled = false; keep.textContent = "Not saved: pick a topic"; }
+            // A hint keeps its words only (owner: the answer, not the snip).
+            const text = hint ? `Hint ${hint.k} of ${hint.n}: ${F ? F.plain(hint.rest) : hint.rest}` : readable();
+            const ok = (await onKeep({ text, task: m.job || "ask" })) === true;
+            if (ok) { m.kept = true; save(); keep.innerHTML = ICON.done; keep.dataset.tip = "Kept as a note"; keep.setAttribute("aria-label", "Kept as a note"); why.textContent = ""; }
+            else { keep.disabled = false; why.textContent = "Not saved: pick a topic"; }
           });
-          acts.append(keep);
+          acts.append(keep, why);
         }
         // The model you picked couldn't answer (limit, gone…): say so, whatever the label setting.
         if (m.wantedWhy) {
@@ -511,7 +563,7 @@ globalThis.LazyAIChat = (() => {
     rangeIn.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); multi.querySelector('[data-how="text"]').click(); } if (e.key === "Escape") { showMulti(false); input.focus(); } });
 
     // ── sending ──
-    async function ask(question, job = "ask") {
+    async function ask(question, job = "ask", { prompt = "", tutor = "", title = "", snip = "", page = null, thumb = "" } = {}) {
       if (busy || !question) return;
       H.onAsk?.();
       await refresh();
@@ -529,14 +581,22 @@ globalThis.LazyAIChat = (() => {
       let t = threads[openId];
       if (!t) {
         const id = `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-        t = threads[id] = { id, title: question.length > 48 ? question.slice(0, 47) + "…" : question,
-          course: now.course || "", topic: now.topicName || "", doc: now.doc?.title || "", createdAt: Date.now(), updatedAt: Date.now(), messages: [] };
+        const name = title || question;
+        t = threads[id] = { id, title: name.length > 48 ? name.slice(0, 47) + "…" : name,
+          course: now.course || "", topic: now.topicName || "", doc: now.doc?.title || "", createdAt: Date.now(), updatedAt: Date.now(), messages: [],
+          ...(snip ? { snip, snipPage: page, snipThumb: thumb || snip } : {}) };
         openId = id;
       }
-      const history = t.messages.filter((m) => !m.pending && !m.failed).map((m) => ({ role: m.role, text: m.text }));
+      // (m.sent: what the AI was really told, when the chat shows shorter words)
+      const history = t.messages.filter((m) => !m.pending && !m.failed).map((m) => ({ role: m.role, text: m.sent || m.text }));
       const sending = job === "ask" ? pics.slice() : [];
-      t.messages.push({ role: "user", text: question, at: Date.now(), ...(sending.length ? { pics: sending.map((p) => p.thumb) } : {}) });
-      const reply = { role: "ai", text: "", at: Date.now(), pending: true, job };
+      // A snipped problem goes with every message of its chat (its picture shows once, on the first).
+      const images = sending.map((p) => p.url);
+      if (job === "ask" && t.snip) images.unshift(t.snip);
+      const first = t.snip && !t.messages.length;
+      const thumbs = [...(first ? [t.snipThumb || t.snip] : []), ...sending.map((p) => p.thumb)];
+      t.messages.push({ role: "user", text: question, at: Date.now(), ...(prompt ? { sent: prompt } : {}), ...(thumbs.length ? { pics: thumbs } : {}) });
+      const reply = { role: "ai", text: "", at: Date.now(), pending: true, job, ...(tutor ? { tutor } : {}) };
       t.messages.push(reply);
       t.messages = t.messages.slice(-MAX_MSGS);
       t.updatedAt = Date.now();
@@ -545,7 +605,7 @@ globalThis.LazyAIChat = (() => {
       const notes = scope === "notes" ? H.notesText(now.topic) : "";
       let r;
       if (job === "ask") {
-        r = await H.send({ type: "AI_CHAT", prefer, question, scope, page: now.page, text: notes, history, images: sending.map((p) => p.url), pages: scope === "range" ? rangeList : undefined, raw: raw?.text, title: [t.course, t.topic].filter(Boolean).join(" › ") });
+        r = await H.send({ type: "AI_CHAT", prefer, question: prompt || question, scope, page: now.page, text: notes, history, images: images.slice(0, MAX_PICS), pages: scope === "range" ? rangeList : undefined, raw: raw?.text, title: [t.course, t.topic].filter(Boolean).join(" › ") });
       } else {
         const task = job === "topics" ? "topicsDoc" : scope === "notes" ? job : `${job}Doc`;
         r = await H.send({ type: "AI_RUN", task, text: notes || undefined, scope: scope === "page" ? "page" : scope === "range" ? "range" : "all", pages: scope === "range" ? rangeList : undefined, page: now.page });
@@ -559,7 +619,15 @@ globalThis.LazyAIChat = (() => {
       if (openId === t.id) drawThread();
     }
 
-    $(".aic-form").addEventListener("submit", (e) => { e.preventDefault(); const q = input.value.trim(); if (!q) return; input.value = ""; grow(); figAsk = false; ask(q); });
+    $(".aic-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const q = input.value.trim(); if (!q) return;
+      input.value = ""; grow(); figAsk = false;
+      // After "Check my working": what you typed is your working.
+      if (tutorNext === "check" && threads[openId]?.snip) { tutorNext = null; ask(q, "ask", { prompt: TUTOR.check(q), tutor: "check" }); return; }
+      tutorNext = null;
+      ask(q);
+    });
     input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $(".aic-form").requestSubmit(); } });
     const FIG = /\b(fig(ure|\.)?\s*\d|circuit (shown|below|above|given)|(shown|given|drawn) (in|below|above)|the (diagram|graph|network|figure)\b)/i;
     input.addEventListener("input", () => {
@@ -579,7 +647,20 @@ globalThis.LazyAIChat = (() => {
       else if (e.key === "Escape") { e.preventDefault(); showMenu(false); input.focus(); }
     });
     document.addEventListener("pointerdown", (e) => { if (!menu.hidden && !menu.contains(e.target) && !plus.contains(e.target)) showMenu(false); }, true);
-    const newChat = () => { openId = null; scope = H.startScope || "none"; pics = []; picNote = ""; showList(false); drawThread(); refresh(); input.focus(); };
+    const newChat = () => { openId = null; scope = H.startScope || "none"; pics = []; picNote = ""; tutorNext = null; showList(false); drawThread(); refresh(); input.focus(); };
+    // A snipped problem: a new chat about it, straight into a first hint.
+    async function snipToChat({ dataUrl, page }) {
+      if (!dataUrl) return;
+      if (busy) { await new Promise((res) => { const w = setInterval(() => { if (!busy) { clearInterval(w); res(); } }, 200); }); }
+      openId = null; scope = "none"; pics = []; raw = null; rangeList = []; picNote = ""; tutorNext = null;
+      showList(false);
+      await refresh();
+      let thumb = dataUrl;
+      try { thumb = await fitImage(await (await fetch(dataUrl)).blob(), 480, 0.75); } catch (_) {}
+      const name = `Snip${page ? ` · p. ${page}` : ""}${now?.doc?.title ? ` · ${now.doc.title}` : ""}`;
+      await ask("Hint only", "ask", { prompt: TUTOR.hint(page), tutor: "hint", title: name, snip: dataUrl, page, thumb });
+      refresh();
+    }
     $(".aic-new").addEventListener("click", newChat);
     $(".aic-new-row").addEventListener("click", newChat);
     $(".aic-list-btn").addEventListener("click", () => showList(drawer.hidden));
@@ -621,7 +702,8 @@ globalThis.LazyAIChat = (() => {
       focus: () => input.focus(),
       refresh: () => refresh(),   // what's open changed (the reader's page): new labels
       ask: (question) => ask(String(question || "").trim()),
-      prefill: (text) => { input.value = text; grow(); input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
+      prefill: (text) => { input.value = text; grow(); input.focus(); input.setSelectionRange(input.value.length, input.value.length); },
+      snip: (x) => snipToChat(x || {})
     };
   }
 

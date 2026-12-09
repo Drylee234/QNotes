@@ -1585,7 +1585,12 @@ document.addEventListener("keydown", (e) => {
     if (e.key === "0")                  { e.preventDefault(); setScale(fitScale("width"), { fit: "width" }); }
     return;
   }
-  if ((e.key === "s" || e.key === "S") && !e.altKey) { e.preventDefault(); setSnipping(!snipping); return; }
+  if ((e.key === "s" || e.key === "S") && !e.altKey) {   // S: snip a figure · Shift+S: snip straight to the AI
+    e.preventDefault();
+    const ai = e.shiftKey && !!globalThis.LazyNotesPanelAi;
+    setSnipping(!snipping || ai !== snipToAi, { ai });
+    return;
+  }
   if ((e.key === "r" || e.key === "R") && !e.altKey) { e.preventDefault(); rotatePages(e.shiftKey ? -90 : 90); return; }
   if ((e.key === "d" || e.key === "D") && !e.altKey && !e.shiftKey) { e.preventDefault(); setTwoPage(!twoPage); return; }
   const step = twoPage ? 2 : 1;   // two page view: a row at a time
@@ -1908,10 +1913,13 @@ const snipBtn = document.getElementById("snip-btn");
 let snipping = false;
 let snipStart = null;   // { x, y, pageEl }
 let snipBox = null;
+let snipToAi = false;   // Shift+S: the box goes straight to the AI (no caption pop-up)
 
-function setSnipping(on) {
+function setSnipping(on, { ai = false } = {}) {
   snipping = on && !!pdfDoc;
+  snipToAi = snipping && ai;
   document.body.classList.toggle("snipping", snipping);
+  document.body.classList.toggle("snipping-ai", snipToAi);
   snipBtn.setAttribute("aria-pressed", String(snipping));
   if (snipping) getSelection()?.removeAllRanges();
   if (!snipping) { snipBox?.remove(); snipBox = null; snipStart = null; }
@@ -1960,11 +1968,51 @@ addEventListener("mouseup", (e) => {
   const dataUrl = LazyFigure.fromCanvas(canvas,
     Math.round((r.left - r.page.left) * k), Math.round((r.top - r.page.top) * k),
     Math.round(r.width * k), Math.round(r.height * k));
+  const page = Number(pageEl.dataset.page);
+  const toAi = async () => {
+    const sharp = await sharpSnip(pageEl, r).catch(() => null);
+    return globalThis.LazyNotesPanelAi?.({ dataUrl: sharp || dataUrl, page });
+  };
+  if (snipToAi && globalThis.LazyNotesPanelAi) { setSnipping(false); toAi(); return; }
   LazyFigure.ask({
-    dataUrl, rect: r, el: pageEl, page: Number(pageEl.dataset.page),
+    dataUrl, rect: r, el: pageEl, page,
+    onAsk: globalThis.LazyNotesPanelAi ? toAi : null,
     onDone: () => setSnipping(false)
   });
 }, true);
+
+// The snip as the AI gets it: cut from the page drawn ~1600px wide (like
+// "This page as picture"), so a snip taken at low zoom is still sharp enough
+// to read a resistor's value; the on-screen canvas when it's already sharper.
+// At most 1600px on its long side: a picture costs the AI by its size.
+async function sharpSnip(pageEl, r) {
+  const canvas = pageEl.querySelector("canvas");
+  const fx = (r.left - r.page.left) / r.page.width, fy = (r.top - r.page.top) / r.page.height;
+  const fw = r.width / r.page.width, fh = r.height / r.page.height;
+  let src = canvas;
+  if (canvas.width < 1600) {
+    const n = Number(pageEl.dataset.page);
+    const page = pages[n - 1]?.page || await pdfDoc.getPage(n);
+    const base = page.getViewport({ scale: 1, rotation });
+    const viewport = page.getViewport({ scale: Math.min(4, Math.max(1, 1600 / base.width)), rotation });
+    const out = document.createElement("canvas");
+    out.width = Math.floor(viewport.width); out.height = Math.floor(viewport.height);
+    const ctx = out.getContext("2d");
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, out.width, out.height);
+    await page.render({ canvasContext: ctx, viewport }).promise;
+    if (out.width > canvas.width) src = out;
+  }
+  const sx = Math.round(fx * src.width), sy = Math.round(fy * src.height);
+  const sw = Math.max(1, Math.round(fw * src.width)), sh = Math.max(1, Math.round(fh * src.height));
+  const k = Math.min(1, 1600 / Math.max(sw, sh));
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(sw * k)); c.height = Math.max(1, Math.round(sh * k));
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(src, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", 0.9);
+}
 
 addEventListener("keydown", (e) => {
   if (e.key === "Escape" && snipping && !document.querySelector(".lnf-pop")) setSnipping(false);

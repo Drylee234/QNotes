@@ -1,10 +1,12 @@
 // Q-notes — save a picture as a note ("figure"), shared by the readers.
 //
-//   LazyFigure.ask({ canvas | img, rect, el, page })
+//   LazyFigure.ask({ canvas | img, rect, el, page, onAsk? })
 //     A small pop-up by `rect` (viewport coordinates): preview, a caption box
 //     (focused; Enter saves, Esc cancels). Saved like a highlight with
 //     category "figure", the picture as a data URL, the caption as its text,
 //     and the same source link/title/page as text taken from `el`.
+//     onAsk (the PDF reader, when its panel is there): a "✨ Ask AI" button
+//     (and Shift+Enter) sends the snip to the AI chat instead of saving it.
 //   LazyFigure.imageButtons(root, selector, pageOf)
 //     A "Save image" button on hover over matching images (slides, Word).
 //
@@ -55,6 +57,8 @@ globalThis.LazyFigure = (() => {
     .lnf-cancel { background: #2a2a32; color: #d4d4d8; }
     .lnf-save { background: #4f46e5; color: #fff; }
     .lnf-save:disabled { opacity: .45; cursor: default; }
+    .lnf-ask { background: transparent; color: #c4b8ff; box-shadow: inset 0 0 0 1px #8b7cf6; }
+    .lnf-ask:hover { background: rgba(139, 124, 246, .14); }
     .lnf-toast { position: fixed; right: 20px; bottom: 20px; z-index: 2147483000; display: flex; gap: 12px; align-items: center;
       padding: 10px 10px 10px 14px; background: #1e1e24; color: #f0f0f0; border: 1px solid #33333d; border-radius: 8px;
       box-shadow: 0 8px 24px rgba(0,0,0,.3); font: 13px -apple-system, "Segoe UI", Roboto, sans-serif; }
@@ -73,7 +77,7 @@ globalThis.LazyFigure = (() => {
 
   function close() { pop?.remove(); pop = null; }
 
-  async function ask({ dataUrl, rect, el, page, onDone }) {
+  async function ask({ dataUrl, rect, el, page, onDone, onAsk }) {
     ensureStyle();
     close();
     const { activeCourse, activeTopic } = await chrome.storage.local.get(["activeCourse", "activeTopic"]);
@@ -82,9 +86,9 @@ globalThis.LazyFigure = (() => {
     pop.setAttribute("role", "dialog");
     pop.setAttribute("aria-label", "Save figure");
     pop.innerHTML = `<img alt=""><input type="text" placeholder="Caption (optional)" aria-label="Caption">
-      <div class="lnf-hint">Saved as a Figure · Enter saves · Esc cancels</div>
+      <div class="lnf-hint">${onAsk ? "Enter saves as a Figure · Shift+Enter asks the AI · Esc cancels" : "Saved as a Figure · Enter saves · Esc cancels"}</div>
       <div class="lnf-warn" hidden>Pick a course and topic in the Q-notes side panel first.</div>
-      <div class="lnf-row"><button type="button" class="lnf-cancel">Cancel</button><button type="button" class="lnf-save">Save</button></div>`;
+      <div class="lnf-row"><button type="button" class="lnf-cancel">Cancel</button>${onAsk ? '<button type="button" class="lnf-ask" title="Send this snip to the AI for a first hint (Shift+Enter, or Shift+S to snip straight to the AI)">✨ Ask AI</button>' : ""}<button type="button" class="lnf-save">Save</button></div>`;
     pop.querySelector("img").src = dataUrl;
     const input = pop.querySelector("input");
     const save = pop.querySelector(".lnf-save");
@@ -119,10 +123,13 @@ globalThis.LazyFigure = (() => {
     };
     save.addEventListener("click", doSave);
     pop.querySelector(".lnf-cancel").addEventListener("click", () => done(false));
+    const doAsk = () => { if (!onAsk) return; done(false); onAsk(); };
+    pop.querySelector(".lnf-ask")?.addEventListener("click", doAsk);
     pop.addEventListener("keydown", (e) => {
       e.stopPropagation();
       if (e.key === "Escape") { e.preventDefault(); done(false); }
-      if (e.key === "Enter" && !e.isComposing && e.target !== pop.querySelector(".lnf-cancel")) { e.preventDefault(); doSave(); }
+      if (e.key === "Enter" && e.shiftKey && onAsk && !e.isComposing) { e.preventDefault(); doAsk(); return; }
+      if (e.key === "Enter" && !e.isComposing && e.target !== pop.querySelector(".lnf-cancel") && e.target !== pop.querySelector(".lnf-ask")) { e.preventDefault(); doSave(); }
     });
     pop.addEventListener("mousedown", (e) => e.stopPropagation());
     setTimeout(() => input.focus(), 0);

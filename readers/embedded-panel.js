@@ -345,12 +345,38 @@
   addEventListener("message", (e) => {
     if (e.origin !== location.origin || e.source !== frame.contentWindow) return;
     if (e.data?.type === "ln-toggle-panel") togglePanel();
+    if (e.data?.type === "ln-ai-snip-ok" && pendingSnip?.id === e.data.id) { clearInterval(pendingSnip.timer); pendingSnip = null; }
     if (e.data?.type === "ln-view") {   // the title names the view (Study / AI / Home)
       viewSwitch.update(e.data);
       if (e.data.active && e.data.active !== currentView) { currentView = e.data.active; apply({ refit: false }); }
       litViews();
     }
   });
+
+  // A snip for the AI (pdfreader.js Shift+S, the snip pop-up's ✨ Ask AI):
+  // open the panel on AI and hand the picture to the chat, which asks for a
+  // first hint. Sent again until the chat says it has it (the panel may still
+  // be loading). Returns false when there's no panel to show it in.
+  let pendingSnip = null;
+  globalThis.LazyNotesPanelAi = (snip) => {
+    if (!snip?.dataUrl) return false;
+    if (mode === "float" && state.folded) { state.folded = false; save(); }
+    if (!shown()) togglePanel();
+    currentView = "ai";
+    frame.contentWindow?.postMessage({ type: "ln-set-view", view: "ai" }, location.origin);
+    apply({ refit: false });
+    litViews();
+    if (pendingSnip) clearInterval(pendingSnip.timer);
+    const id = `s${Date.now().toString(36)}`, msg = { type: "ln-ai-snip", id, dataUrl: snip.dataUrl, page: snip.page || null, title: snip.title || "" };
+    let tries = 0;
+    const post = () => {
+      if (++tries > 40) { clearInterval(pendingSnip?.timer); pendingSnip = null; return; }
+      frame.contentWindow?.postMessage(msg, location.origin);
+    };
+    pendingSnip = { id, timer: setInterval(post, 250) };
+    post();
+    return true;
+  };
 
   // Alt+1 / 2 / 3 in the document: open the panel on Home / Study / AI.
   document.addEventListener("keydown", (e) => {

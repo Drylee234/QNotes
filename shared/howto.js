@@ -21,6 +21,7 @@
       ["Explains: [point]", "After a list, the pop-up offers which list point these words explain (guessed); Enter saves them right under that point, in any order"],
       ["P  (in the pop-up, PDF · slides · Word)", "Page only: the words turn blue on the page but are not added to your notes. Select them again for Unmark"],
       ["S", "Snip a figure (PDF)"],
+      ["Shift+S", "Snip a problem straight to the AI: hints one at a time (PDF)"],
       ["Click text, then arrows", "PDF keyboard cursor: ←→↑↓, Home/End = line ends, Shift+arrows select, Enter saves the selection"],
       ["Alt + Shift + H", "Highlighter on / off (anywhere)"],
       ["Alt + Shift + C", "Create a course"],
