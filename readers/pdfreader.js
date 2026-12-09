@@ -37,7 +37,7 @@ const PAGE_GAP  = 16;
 // Two page view (like Chrome's PDF viewer: pages side by side, 1–2, 3–4 …).
 // Off by default; remembered (ln-pdf-two). Toolbar button or D.
 let twoPage = (() => { try { return localStorage.getItem("ln-pdf-two") === "1"; } catch (_) { return false; } })();
-const COL_GAP = 12;
+const COL_GAP = 2;   // the pair meets in the middle, like an open book (pdfreader.css)
 
 // ---------------------------------------------------------------------------
 // DOM
@@ -284,6 +284,7 @@ async function loadDocument(data, name) {
   const startAt = Math.min(pdfDoc.numPages, Math.max(1, initialPageFromHash()));
   await buildPages(startAt);
   goToPage(startAt, false);
+  barOpened();
   loadChapters();
   LazyDocs.opened({ kind: "pdf", name: title, pages: pdfDoc.numPages, page: currentPage });
   buildOutline();
@@ -608,8 +609,12 @@ async function readSizes() {
   for (let i = 0; i < pages.length; i += 20) {
     if (doc !== pdfDoc) return;
     await Promise.all(pages.slice(i, i + 20).map((p) => loadPage(p).catch(() => {})));
+    // The first pages are known: fit again to the widest of them, not only
+    // page 1 (a narrow cover made the rest of the book spill off the window).
+    if (i === 0 && doc === pdfDoc) refit();
     await new Promise((r) => setTimeout(r, 0));
   }
+  if (doc === pdfDoc) refit();
 }
 
 // ── The chapter you're in: a status bar at the bottom (like ReadEra) and a
@@ -617,7 +622,7 @@ async function readSizes() {
 const statusEl = document.createElement("div");
 statusEl.id = "read-status";
 statusEl.hidden = true;
-statusEl.innerHTML = '<span class="rs-chap"></span><span class="rs-page"></span>';
+statusEl.innerHTML = '<span class="rs-chap"></span><span class="rs-zoom" title="Zoom"></span><span class="rs-page"></span>';
 document.body.appendChild(statusEl);
 async function loadChapters() {
   const doc = pdfDoc;
@@ -651,19 +656,32 @@ function updateStatus() {
   }
   const n = pdfDoc.numPages;
   statusEl.querySelector(".rs-page").textContent = `${currentPage} of ${n} · ${Math.round((currentPage / n) * 100)}%`;
+  statusZoom();
+}
+// The zoom, in the status bar while the toolbar is hidden (it's in the toolbar otherwise).
+function statusZoom(s = scale) {
+  statusEl.querySelector(".rs-zoom").textContent = `${pct(s)}%`;
 }
 
 function fitScale(mode = "width") {
   // Two page view: each page gets half the width (the widest page decides).
   const availW = twoPage ? (viewerEl.clientWidth - 32 - COL_GAP) / 2 : viewerEl.clientWidth - 32;
   if (mode === "page") {
-    const tallest = Math.max(...live().map((p) => p.baseViewport.height));
-    const widest  = Math.max(...live().map((p) => p.baseViewport.width));
+    const tallest = typical("height");
+    const widest  = typical("width");
     const availH  = window.innerHeight - toolbarHeight() - 2 * PAGE_GAP;
     return clampScale(Math.min(availH / tallest, availW / widest));
   }
-  const widest = Math.max(...live().map((p) => p.baseViewport.width));
-  return clampScale(availW / widest);
+  return clampScale(availW / typical("width"));
+}
+// The size most pages have (a narrow cover or one landscape figure page
+// doesn't decide the zoom for the whole book).
+function typical(side) {
+  const count = new Map();
+  for (const p of live()) { const v = Math.round(p.baseViewport[side]); count.set(v, (count.get(v) || 0) + 1); }
+  let best = 0, n = 0;
+  for (const [v, c] of count) if (c > n || (c === n && v > best)) { best = v; n = c; }
+  return best || 1;
 }
 
 function clampScale(s) {
@@ -691,6 +709,7 @@ function sizePage(p) {
 
 function updateZoomUi() {
   if (document.activeElement !== zoomLabel) zoomLabel.value = `${pct(scale)}%`;
+  statusZoom();
   const sel = $("zoom-mode");
   sel.value = fitMode || "custom";
   sel.querySelector('[value="custom"]').textContent = `${pct(scale)}%`;
@@ -899,7 +918,8 @@ function pageIndexAt(y) {
 }
 
 function toolbarHeight() {
-  return $("toolbar").offsetHeight;
+  // Hiding toolbar: it floats over the pages when shown, so it takes no room.
+  return document.body.classList.contains("tb-auto") ? 0 : $("toolbar").offsetHeight;
 }
 
 // ---------------------------------------------------------------------------
@@ -1180,15 +1200,110 @@ function setCurrentPage(num) {
 // sideways (as in Chrome), instead of sliding off with them.
 let toolbarX = 0;
 function holdToolbar() {
+  if (document.body.classList.contains("tb-auto")) { toolbarX = 0; $("toolbar").style.transform = ""; return; }   // fixed: never slides
   if (scrollX === toolbarX) return;
   toolbarX = scrollX;
   $("toolbar").style.transform = toolbarX ? `translateX(${toolbarX}px)` : "";
 }
 
+// ── The toolbar steps back while you read (owner, 2026-12-09): the status bar
+// at the bottom (chapter, page, %, and the zoom) is enough for a textbook.
+// It shows when the document opens, then slides away. It comes back with a
+// click on the page (lnPdfBarClick; not a click that selects or clears words),
+// the mouse at the top edge (lnPdfBarEdge), T, or Tab into it; it goes again on
+// the next click, when you scroll on, or when the mouse leaves it. Like Chrome's
+// old PDF viewer, Edge's unpinned bar, and tap-to-show in phone readers.
+// lnPdfBarHide = false: it stays put as before; T still hides it for now. ──
+const toolbarEl = $("toolbar");
+const bar = { want: true, click: true, edge: true, now: false, hideT: 0, shownY: 0, how: "" };
+const barHidden = () => document.body.classList.contains("tb-hidden");
+function barAuto(on) {
+  const was = document.body.classList.contains("tb-auto");
+  document.body.classList.toggle("tb-auto", on);
+  if (!on) document.body.classList.remove("tb-hidden");
+  holdToolbar();
+  if (was !== on && pdfDoc && pages.length) { const at = currentPage; refit(); if (!fitMode) return; goToPage(at, false); }   // "Fit to page" gets the toolbar's room back (or gives it up)
+}
+function showBar(how) {
+  clearTimeout(bar.hideT);
+  bar.how = how;
+  bar.shownY = scrollY;
+  document.body.classList.remove("tb-hidden");
+}
+function hideBar(force = false) {
+  clearTimeout(bar.hideT);
+  if (!pdfDoc || !document.body.classList.contains("tb-auto")) return;
+  // Not while you're using it (a list open, typing a page or zoom).
+  if (!force && (toolbarEl.matches(":hover") || toolbarEl.contains(document.activeElement))) return;
+  if (toolbarEl.contains(document.activeElement)) document.activeElement.blur();
+  document.body.classList.add("tb-hidden");
+}
+const hideBarSoon = (ms = 700) => { clearTimeout(bar.hideT); bar.hideT = setTimeout(hideBar, ms); };
+function toggleBar() {
+  if (!pdfDoc) return;
+  if (barHidden()) { showBar("key"); if (!bar.want) { bar.now = false; barAuto(false); } return; }
+  bar.now = true;
+  barAuto(true);
+  hideBar(true);
+}
+function barOpened() {
+  if (!bar.want && !bar.now) return;
+  barAuto(true);
+  showBar("open");
+  hideBarSoon(2500);   // long enough to see it's there
+}
+chrome.storage?.local.get(["lnPdfBarHide", "lnPdfBarClick", "lnPdfBarEdge"], (r) => {
+  bar.want = r?.lnPdfBarHide !== false;
+  bar.click = r?.lnPdfBarClick !== false;
+  bar.edge = r?.lnPdfBarEdge !== false;
+  if (pdfDoc) { if (bar.want) barOpened(); else barAuto(false); }
+});
+chrome.storage?.onChanged.addListener((c, area) => {
+  if (area !== "local") return;
+  if (c.lnPdfBarClick) bar.click = c.lnPdfBarClick.newValue !== false;
+  if (c.lnPdfBarEdge) bar.edge = c.lnPdfBarEdge.newValue !== false;
+  if (c.lnPdfBarHide) {
+    bar.want = c.lnPdfBarHide.newValue !== false;
+    bar.now = false;
+    if (bar.want && pdfDoc) barOpened(); else barAuto(false);
+  }
+});
+toolbarEl.addEventListener("mouseleave", () => { if (!barHidden() && bar.how !== "click") hideBarSoon(); });
+toolbarEl.addEventListener("mouseenter", () => clearTimeout(bar.hideT));
+toolbarEl.addEventListener("focusin", () => { if (barHidden()) showBar("key"); clearTimeout(bar.hideT); });
+toolbarEl.addEventListener("focusout", () => setTimeout(() => { if (!toolbarEl.contains(document.activeElement) && !toolbarEl.matches(":hover")) hideBarSoon(); }, 0));
+// The top edge: the mouse up there brings it down.
+addEventListener("mousemove", (e) => {
+  if (bar.edge && barHidden() && e.clientY <= 6 && !e.buttons) showBar("edge");
+}, { passive: true });
+// A plain click on the page: not a drag, not a double click (that picks a
+// word / opens a note box), not one that clears a selection or the save pop-up.
+let barDown = null;
+addEventListener("mousedown", (e) => {
+  barDown = e.button === 0 ? { x: e.clientX, y: e.clientY, t: Date.now(), sel: !getSelection().isCollapsed, pop: document.querySelector(".lazy-notes-popup")?.style.display === "block" } : null;
+}, true);
+let barClickT = 0;
+addEventListener("click", (e) => {
+  clearTimeout(barClickT);
+  if (!bar.click || !pdfDoc || !barDown || e.detail > 1 || !document.body.classList.contains("tb-auto")) return;
+  const d = barDown;
+  if (d.sel || d.pop || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4 || Date.now() - d.t > 600) return;
+  if (!e.target.closest?.("#viewer") && e.target !== document.body && e.target !== document.documentElement) return;
+  if (e.target.closest("a, button, input, select, textarea")) return;
+  if (document.body.classList.contains("snipping") || !getSelection().isCollapsed) return;
+  barClickT = setTimeout(() => {
+    if (globalThis.LazyNotesQuick?.isOpen?.()) return;
+    if (barHidden()) showBar("click"); else hideBar(true);
+  }, 260);
+});
+addEventListener("dblclick", () => clearTimeout(barClickT));
+
 // Current page = the one covering the middle of the screen.
 let scrollRaf = null;
 window.addEventListener("scroll", () => {
   holdToolbar();
+  // Scrolled on: back to reading, the toolbar steps back.
+  if (!barHidden() && document.body.classList.contains("tb-auto") && Math.abs(scrollY - bar.shownY) > 120) hideBar();
   if (scrollRaf || !pdfDoc) return;
   scrollRaf = requestAnimationFrame(() => {
     scrollRaf = null;
@@ -1588,6 +1703,7 @@ document.addEventListener("keydown", (e) => {
   if ((e.key === "s" || e.key === "S") && !e.altKey) { e.preventDefault(); setSnipping(!snipping); return; }
   if ((e.key === "r" || e.key === "R") && !e.altKey) { e.preventDefault(); rotatePages(e.shiftKey ? -90 : 90); return; }
   if ((e.key === "d" || e.key === "D") && !e.altKey && !e.shiftKey) { e.preventDefault(); setTwoPage(!twoPage); return; }
+  if ((e.key === "t" || e.key === "T") && !e.altKey && !e.shiftKey) { e.preventDefault(); toggleBar(); return; }
   const step = twoPage ? 2 : 1;   // two page view: a row at a time
   if (e.key === "ArrowRight" || e.key === "PageDown") { e.preventDefault(); goToPage(currentPage + step); }
   if (e.key === "ArrowLeft"  || e.key === "PageUp")   { e.preventDefault(); goToPage(currentPage - step); }
@@ -1612,6 +1728,7 @@ function zoomGesture(target, x, y) {
   gesture.to = clampScale(target);
   viewerEl.style.transform = `scale(${gesture.to / gesture.from})`;
   zoomLabel.value = `${pct(gesture.to)}%`;
+  statusZoom(gesture.to);
   clearTimeout(gesture.timer);
   gesture.timer = setTimeout(endGesture, 150);
 }
