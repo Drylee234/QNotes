@@ -38,7 +38,7 @@ body.ln-embed-float #ln-embed { box-shadow: -8px 0 28px rgba(0, 0, 0, 0.16); ani
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
 }
 .ln-edge-pen:hover { background: var(--accent); color: var(--on-accent); }
-.ln-edge-pen[hidden] { display: none; }
+.ln-edge-pen[hidden], .ln-edge-tab[hidden] { display: none; }
 #ln-embed[hidden] { display: none; }
 #ln-embed iframe { flex: 1; width: 100%; min-height: 0; border: 0; background: var(--bg); }
 .ln-embed-divider {
@@ -71,7 +71,7 @@ body.ln-embed-open #toolbar { grid-template-columns: minmax(min-content, 1fr) au
 #toolbar .tb-left > :not(.doc-title) { flex-shrink: 0; }
 /* The status pill opens/closes the notes; a long Course › Topic shortens
    (full text on hover) so it doesn't push the page controls to a 2nd row. */
-#toolbar .hl-status { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#toolbar .hl-status { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* All notes: icon only (its name is in the tooltip); the logo opens it too. */
 .ln-allnotes-btn span { display: none; }   /* ☰, logo and Open never get cut off; only the name shortens */
 #toolbar .doc-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -179,3 +179,14 @@ body.ln-embed-open { --ln-embed-open-w: var(--ln-embed-w, 360px); }   /* lets th
 #ln-embed.ln-floating .ln-bar-view.on { background: rgba(255, 255, 255, 0.22); color: var(--on-accent); }
 .ln-embed-bar .ln-bar-title { visibility: hidden; min-width: 12px; }   /* still the drag handle in Float */
 .ln-embed-bar .ln-bar-btn[hidden] { display: none; }
+
+/* Edge tab mode: the panel opens below the toolbar, so the toolbar's Notes
+   pill (which opens and closes it) is never covered. A hiding toolbar (PDF
+   reader, unpinned) stops at the panel's edge instead. */
+body.ln-embed-float #ln-embed:not(.ln-under-icons) { top: var(--toolbar-h, 49px); }
+body.tb-auto.ln-embed-shown #toolbar { right: var(--ln-embed-w, 360px); }
+
+/* The Notes tab's hover, kept without the tab: an invisible strip in the
+   middle of the right edge (left of the page's scroll bar). */
+.ln-edge-hot { position: fixed; right: var(--ln-sb-w, 0px); top: 25%; bottom: 25%; width: 6px; z-index: 105; }
+.ln-edge-hot[hidden] { display: none; }

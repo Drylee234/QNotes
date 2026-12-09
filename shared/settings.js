@@ -19,7 +19,7 @@
 
 globalThis.LazySettings = (() => {
   // "More options": on unless switched off (lnPanelMode: "tab" | "docked").
-  const MORE_KEYS = ["lnPanelMode", "lnQuickDblClick", "lnQuickWhenFolded", "lnQuickSelButtons", "lnQuickMenu", "lnQuickFloat", "lnDocCaret", "lnDocSnap", "lnDocWordsOn", "lnTypingHints", "lnPunctFix", "lnListHeadType", "lnDropPageNums", "lnDupWarn", "lnHeadSplit", "lnGroupIndent", "lnSendReports", "lnBoldItalic", "lnPlainInBoxes", "lnDropPlain", "lnPanelFade", "lnEmbedHome", "lnPanelHover", "lnPanelHoverMs", "lnPanelHoverCloseMs", "lnReaderFullscreen", "lnPagePanelOwn", "lnPagePanelMode", "lnReaderNativePanel", "lnAiOn", "lnAskPlace", "lnNoteGap", "lnToolsSize", "lnTourOnReload", "lnIndentAlone", "lnIndentFollowLists", "lnAiOffline", "lnAiShowModel", "lnAiPicker", "lnAiFigHint", "lnOnlineStatus", "lnHabits", "lnEditLastInList", "lnEditCard", "lnSaveToast", "lnEdgeStyle", "lnAiView", "lnDocBackup", "lnStudyAnywhere", "lnSettingsSmall", "lnAcTypos", "lnAcGuess", "lnAcBolder", "lnAcSentence", "lnAcCaps", "lnAcAllCaps", "lnAcApos", "lnAcRepeats", "lnAcSplit", "lnAcLearned", "lnUpdateAlert", "lnOldNoteLook", "lnNextNoteBar", "lnWriteAfter", "lnKeepEdgeLines", "lnNoteCards", "lnPageOnly", "lnNestLines"];
+  const MORE_KEYS = ["lnPanelMode", "lnQuickDblClick", "lnQuickWhenFolded", "lnQuickSelButtons", "lnQuickMenu", "lnQuickFloat", "lnEdgeTab", "lnDocCaret", "lnDocSnap", "lnDocWordsOn", "lnTypingHints", "lnPunctFix", "lnListHeadType", "lnDropPageNums", "lnDupWarn", "lnHeadSplit", "lnGroupIndent", "lnSendReports", "lnBoldItalic", "lnPlainInBoxes", "lnDropPlain", "lnPanelFade", "lnEmbedHome", "lnPanelHover", "lnPanelHoverMs", "lnPanelHoverCloseMs", "lnReaderFullscreen", "lnPdfBarHide", "lnPdfBarClick", "lnPdfBarEdge", "lnPagePanelOwn", "lnPagePanelMode", "lnReaderNativePanel", "lnAiOn", "lnAskPlace", "lnNoteGap", "lnToolsSize", "lnTourOnReload", "lnIndentAlone", "lnIndentFollowLists", "lnAiOffline", "lnAiShowModel", "lnAiPicker", "lnAiFigHint", "lnOnlineStatus", "lnHabits", "lnEditLastInList", "lnEditCard", "lnSaveToast", "lnEdgeStyle", "lnAiView", "lnDocBackup", "lnStudyAnywhere", "lnSettingsSmall", "lnAcTypos", "lnAcGuess", "lnAcBolder", "lnAcSentence", "lnAcCaps", "lnAcAllCaps", "lnAcApos", "lnAcRepeats", "lnAcSplit", "lnAcLearned", "lnUpdateAlert", "lnOldNoteLook", "lnNextNoteBar", "lnWriteAfter", "lnKeepEdgeLines", "lnNoteCards", "lnPageOnly", "lnNestLines"];
 
   const MARKUP = `
     <input type="search" class="set-find" placeholder="Find a setting…" aria-label="Find a setting" spellcheck="false" />
@@ -100,11 +100,15 @@ globalThis.LazySettings = (() => {
         <button type="button" data-value="3000" role="radio">3s</button>
       </div></div>
       <div class="set-item"><label class="set-check"><input type="checkbox" data-key="lnReaderFullscreen" /> Readers open full screen (F11 leaves it)</label></div>
+      <div class="set-item"><label class="set-check"><input type="checkbox" data-key="lnPdfBarHide" /> PDF reader: the toolbar hides while you read (the bar at the bottom shows the page and zoom; T shows it)</label></div>
+      <div class="set-item"><label class="set-check"><input type="checkbox" data-key="lnPdfBarClick" /> …a click on the page shows / hides it</label></div>
+      <div class="set-item"><label class="set-check"><input type="checkbox" data-key="lnPdfBarEdge" /> …moving the mouse to the top edge shows it</label></div>
       <div class="set-label set-sub">Pop-up note box opens with</div>
       <div class="set-item"><label class="set-check"><input type="checkbox" data-key="lnQuickDblClick" /> Double-click blank space</label></div>
       <div class="set-item"><label class="set-check"><input type="checkbox" data-key="lnQuickSelButtons" /> ✎ Note / ❝ Quote buttons in the save pop-up</label></div>
       <div class="set-item"><label class="set-check"><input type="checkbox" data-key="lnQuickMenu" /> Right-click → Quick note here</label></div>
-      <div class="set-item"><label class="set-check"><input type="checkbox" data-key="lnQuickFloat" /> Floating ✎ button above the Notes tab (Edge tab panel)</label></div>
+      <div class="set-item"><label class="set-check"><input type="checkbox" data-key="lnEdgeTab" data-off /> Readers: the slim “Notes” tab on the right edge (off: the Notes pill in the toolbar opens them)</label></div>
+      <div class="set-item"><label class="set-check"><input type="checkbox" data-key="lnQuickFloat" data-off /> Floating ✎ button above the Notes tab (Edge tab panel)</label></div>
       <div class="set-label set-sub">Saving</div>
       <div class="set-item"><label class="set-check"><input type="checkbox" data-key="lnListHeadType" /> List head type (8) when saving</label></div>
       <div class="set-item"><label class="set-check"><input type="checkbox" data-key="lnDropPageNums" /> Leave out lone page numbers picked up from PDFs</label></div>

@@ -75,6 +75,7 @@ globalThis.LazyAIChat = (() => {
   const ICON = {
     copy: '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.6"/><path d="M10.5 5.5V4a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5"/></svg>',
     keep: '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2.5h8a.5.5 0 0 1 .5.5v10.6a.3.3 0 0 1-.5.2L8 11l-4 2.8a.3.3 0 0 1-.5-.2V3a.5.5 0 0 1 .5-.5Z"/><path d="M8 5v4M6 7h4"/></svg>',
+    retry: '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7"/><path d="M13 2.8v2.7h-2.7"/></svg>',
     done: '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg>'
   };
   // A small icon button whose name shows on hover (like Claude's: Copy, Keep as note).
@@ -348,6 +349,17 @@ globalThis.LazyAIChat = (() => {
         b.append(el("div", "aic-text", m.pending ? "Thinking…" : m.text));
       }
       const readable = () => (m.role === "ai" && F ? F.plain(m.text) : m.text);
+      // Retry (owner, 2026-12-09: "a quicker way to retry"): one click asks the
+      // same question again: on a failed answer, and on the latest answer (a
+      // different try). Enter in the empty box retries a failed one too.
+      const canRetry = m.role === "ai" && !m.pending && t.messages[i - 1]?.role === "user" && (m.failed || i === t.messages.length - 1);
+      const retryBtn = () => {
+        const b2 = el("button", "aic-retry", m.failed ? "↻ Try again" : "↻ Retry"); b2.type = "button";
+        b2.title = m.failed ? "Ask the same question again (Enter in the empty box)" : "Ask the same question again for a different answer";
+        b2.addEventListener("click", () => retry(t, i));
+        return b2;
+      };
+      if (m.failed && canRetry) { const acts = el("div", "aic-acts aic-acts-failed"); acts.append(retryBtn()); b.append(acts); }
       if (m.role === "ai" && !m.pending && !m.failed) {
         const acts = el("div", "aic-acts");
         // Under the last tutor answer: carry on with the snipped problem.
@@ -361,6 +373,7 @@ globalThis.LazyAIChat = (() => {
           if (m.tutor !== "full") row.append(chk, go("Full answer", TUTOR.full, "full"));
           if (row.childElementCount) { row.firstElementChild.classList.add("aic-main"); b.append(row); }
         }
+        if (canRetry) { const rb = iconBtn(ICON.retry, "Retry"); rb.title = ""; rb.addEventListener("click", () => retry(t, i)); acts.append(rb); }
         const copy = iconBtn(ICON.copy, "Copy");
         copy.addEventListener("click", async () => {
           try { await navigator.clipboard.writeText(readable()); copy.innerHTML = ICON.done; copy.dataset.tip = "Copied"; }
@@ -563,6 +576,24 @@ globalThis.LazyAIChat = (() => {
     rangeIn.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); multi.querySelector('[data-how="text"]').click(); } if (e.key === "Escape") { showMulti(false); input.focus(); } });
 
     // ── sending ──
+    // Ask again: the question and its answer come out of the thread and the
+    // question goes again (pictures it carried go as the kept copies).
+    function retry(t, i) {
+      if (busy) return;
+      const u = t.messages[i - 1], m = t.messages[i];
+      if (!u || u.role !== "user" || !m) return;
+      const job = m.job || "ask";
+      // (a snipped problem's picture goes with the chat anyway: not again as a picture of its own)
+      const own = (u.pics || []).filter((x) => !(t.snip && (x === t.snipThumb || x === t.snip)));
+      if (job === "ask" && own.length) pics = own.map((x) => ({ url: x, thumb: x }));
+      t.messages.splice(i - 1, 2);
+      openId = t.id;
+      ask(u.text, job, { prompt: u.sent || "", tutor: m.tutor || "" });
+    }
+    function lastFailed() {
+      const t = threads[openId], m = t?.messages[t.messages.length - 1];
+      return m?.failed && !busy ? t : null;
+    }
     async function ask(question, job = "ask", { prompt = "", tutor = "", title = "", snip = "", page = null, thumb = "" } = {}) {
       if (busy || !question) return;
       H.onAsk?.();
@@ -617,11 +648,13 @@ globalThis.LazyAIChat = (() => {
       busy = false;
       save();
       if (openId === t.id) drawThread();
+      if (reply.failed && openId === t.id && !input.value) input.placeholder = "Enter: try again · or ask something else";
     }
 
     $(".aic-form").addEventListener("submit", (e) => {
       e.preventDefault();
-      const q = input.value.trim(); if (!q) return;
+      const q = input.value.trim();
+      if (!q) { const t = lastFailed(); if (t) retry(t, t.messages.length - 1); return; }
       input.value = ""; grow(); figAsk = false;
       // After "Check my working": what you typed is your working.
       if (tutorNext === "check" && threads[openId]?.snip) { tutorNext = null; ask(q, "ask", { prompt: TUTOR.check(q), tutor: "check" }); return; }

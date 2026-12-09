@@ -97,6 +97,13 @@ body {
 }
 .hl-status.on { color: var(--pri); }
 .hl-status.on::before { background: #22c55e; }   /* on = green dot, as in the side panel */
+/* The pill opens the notes; its left end is a small highlighter switch
+   (embedded-panel.js: a click within ~38px of the left edge flips it). */
+.hl-status { padding-left: 40px; }
+.hl-status::before { left: 8px; width: 24px; height: 14px; margin-top: -7px; border-radius: 7px; background: var(--border-strong); transition: background .15s; }
+.hl-status::after { content: ""; position: absolute; left: 10px; top: 50%; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.3); transition: left .15s; }
+.hl-status.on::after { left: 20px; }
+.hl-status.panel-open { border-color: var(--accent); }
 
 /* ── Pages ── */
 #viewer {
@@ -119,7 +126,11 @@ body {
 }
 .page canvas { display: block; width: 100%; height: 100%; }
 /* Two page view (toolbar ▯▯ or D): pages side by side in pairs, like Chrome's. */
-#viewer.two-page { display: grid; grid-template-columns: repeat(2, max-content); justify-content: safe center; align-items: start; column-gap: 12px; }
+#viewer.two-page { display: grid; grid-template-columns: repeat(2, max-content); justify-content: safe center; align-items: start; column-gap: 2px; }
+/* The pair meets in the middle like an open book (Chrome does the same): a
+   narrower page (a cover) sits against its partner, not off at the far edge. */
+#viewer.two-page .page:nth-child(odd) { justify-self: end; }
+#viewer.two-page .page:nth-child(even) { justify-self: start; }
 /* A chapter's first page has room above it for its name: its partner in the row gets the same, so the pair lines up. */
 #viewer.two-page .page.chapter-start:nth-child(odd) + .page, #viewer.two-page .page:nth-child(odd):has(+ .page.chapter-start) { margin-top: 30px; }
 .two-page-btn.on { color: var(--accent, #4f46e5); background: var(--accent-soft, rgba(79, 70, 229, 0.1)); }
@@ -439,3 +450,28 @@ body.snipping .textLayer { pointer-events: none; user-select: none; }
 .ld-bar[hidden] { display: none; }
 .ld-bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
 body.ln-embed-open #read-status { right: var(--ln-embed-w, 360px); }
+
+/* The PDF reader's toolbar is fixed, not sticky: zoomed wider than the window
+   (two page view especially) the pages scroll sideways under it while it stays
+   still. A sticky one had to be nudged back on every scroll and lagged behind
+   a trackpad, so it jerked about (owner, 2026-12-09). --toolbar-h: its height. */
+body.pdf-page { padding-top: var(--toolbar-h, 49px); }
+html.zoom-clip { overflow-x: hidden; }   /* mid-pinch: no scroll bar flashing in (pdfreader.js) */
+body.pdf-page #toolbar { position: fixed; left: 0; right: 0; top: 0; }
+body.pdf-page.ln-embed-open #toolbar { right: var(--ln-embed-w, 360px); }
+.pin-btn { display: inline-grid; place-items: center; color: var(--dim); }
+.pin-btn.on { color: var(--accent, #4f46e5); background: var(--accent-soft, rgba(79, 70, 229, 0.1)); }
+.pin-btn.on svg { transform: rotate(0deg); }
+.pin-btn:not(.on) svg { transform: rotate(35deg); }
+
+/* ── Hiding toolbar (pdfreader.js, lnPdfBarHide): it floats over the pages and
+   slides up out of the way while you read; the status bar below says where you are. ── */
+body.tb-auto { --toolbar-h: 0px; }
+body.tb-auto #toolbar { position: fixed; left: 0; right: 0; top: 0; transition: transform .18s ease, box-shadow .18s; box-shadow: 0 4px 18px rgba(0, 0, 0, .12); }
+body.tb-auto.ln-embed-open #toolbar { right: var(--ln-embed-w, 360px); }
+@media (min-width: 701px) { body.tb-auto.outline-open #toolbar { left: var(--outline-w, 200px); } }
+body.tb-auto.tb-hidden #toolbar { transform: translateY(calc(-100% - 2px)); box-shadow: none; }
+@media (prefers-reduced-motion: reduce) { body.tb-auto #toolbar { transition: none; } }
+#read-status .rs-zoom { display: none; flex: none; margin-left: auto; font-variant-numeric: tabular-nums; color: var(--dim); }
+#read-status .rs-zoom::before { content: "⌕"; font-size: 15px; margin-right: 3px; vertical-align: -1px; }
+body.tb-hidden #read-status .rs-zoom { display: inline; }

@@ -198,3 +198,6 @@
 .aic-acts .aic-iconact:first-child::after { left: 0; transform: none; }
 .aic-why { align-self: center; font-size: 11.5px; color: var(--danger, #dc2626); }
 .aic-why:empty { display: none; }
+/* Retry: on a failed answer it's a clear button, not a faint link. */
+.aic-acts.aic-acts-failed { opacity: 1; }
+.aic-acts-failed .aic-retry { border: 1px solid var(--border); color: var(--pri); padding: 3px 10px; }
