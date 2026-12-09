@@ -333,3 +333,8 @@ seen → cause → what changed (commit) or what's still open.
 
 ## 2026-12-09: "AI background" misread (Claude's slip)
 Owner's roadmap pick "AI background info for a new course / document" was built as a chat item giving *background* (what it builds on / what the lecture leaves out). Owner: "i meant to download basic info related to that slide at first trial, not to get the background". Removed the same day. Meaning: on first open, the AI fetches a short info note **per slide/page** (explain + a related fact the slide doesn't say), saved, by itself. Lesson: for an AI feature named in a few words, show a mockup of what appears and where before building.
+
+## 2026-12-09: three kinds of reading
+- Owner reads three kinds of things with Q-notes: **novels**, **calc subjects** and **reading subjects**. For calc subjects they need to snip a problem and send it to the AI (today Snip only saves a Figure). Planned (roadmap §6, "AI that fits what you're reading"), not built.
+- Owner had forgotten the slim "Notes" tab + ✎ pen: it isn't removed; it's the default Edge tab look again since 28 Nov (Home/Study/AI moved into the panel's own bar). The icon row is under Settings › Old ways. The 2026-12-08 idea (one button instead of the tiny tab) is still waiting for images.
+- Owner wish ("greedy"): background on the whole extension + lit themes (PaperBunkr, WhatsApp wallpapers). Planned (roadmap §3), not built.
