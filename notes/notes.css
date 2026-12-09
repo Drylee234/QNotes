@@ -403,6 +403,10 @@ a.note-source:hover { color: var(--accent); text-decoration: underline; }
   --guide: color-mix(in srgb, var(--dim) 22%, transparent);
 }
 :root:not(.ln-old-look) .note[data-vd].guide-on { --guide: var(--accent); }
+/* Study without the lines (default since 2026-12-09): the indent shows what
+   sits under what. study-page.js sets ln-no-guides; Settings › Old ways ›
+   "Nesting lines" (lnNestLines) brings them back. */
+:root.ln-no-guides:not(.ln-old-look) .note[data-vd] { background-image: none !important; }
 :root:not(.ln-old-look) .note--list-point[data-vd]::before {
   left: calc(var(--rb) + 18px + var(--group-px, 0px) + var(--vd-px, 0px) - 13px) !important;
   background: var(--sec) !important; box-shadow: none !important; border-radius: 50% !important;

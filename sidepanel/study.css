@@ -468,6 +468,8 @@ body.is-reordering, body.is-reordering * { cursor: grabbing !important; user-sel
   background-position: calc(var(--gbase) + 22px + var(--group-px, 0px)) 0, calc(var(--gbase) + 40px + var(--group-px, 0px)) 0, calc(var(--gbase) + 58px + var(--group-px, 0px)) 0;
   background-size: 1.5px 100%, 1.5px 100%, 1.5px 100%;
 }
+/* Lines off (default since 2026-12-09; Settings › Old ways › "Nesting lines"). */
+:root.ln-no-guides #note-list .note[data-nest] { background-image: none; }
 /* The note under the mouse wins: a focused note's card steps aside. */
 #note-list:has(.tools-near) .note:not(.tools-near) > .note-tools { opacity: 0; pointer-events: none; }
 #note-list .note.tools-near > .note-tools { z-index: 4; }

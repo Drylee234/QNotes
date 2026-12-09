@@ -413,14 +413,21 @@ function indentPlan(list, picked, delta, alone = false) {
 function indentStep(list, picked, delta, alone = false) {
   const kind = (n) => (n.kind === "typed" ? "typed" : "highlight");
   const taken = new Set(), items = [], undo = [];
-  let stuck = 0, blocker = null;
-  // No 3-level limit once a topic's levels are saved as seen (v2).
+  let stuck = 0, blocker = null, tooDeep = false;
+  // No 3-level limit once a topic's levels are saved as seen (v2). Instead
+  // (owner, 2026-12-09): a note goes at most one level past the note above
+  // it, like Google Docs; outdenting can always go back to the left edge.
   const v2 = LnLevels.isV2(list), MAX = v2 ? LnLevels.MAX : 3;
+  const newLevel = new Map();   // levels already changed in this step (several picked)
+  const levelOf = (n) => (newLevel.has(n) ? newLevel.get(n) : n.indent || 0);
   list.filter((n) => picked.includes(n)).forEach((lead) => {
     if (taken.has(lead)) return;
     const group = [lead, ...(alone ? [] : noteSubtree(list, lead))].filter((n) => !taken.has(n));
     const lv = group.map((n) => n.indent || 0);
-    if ((delta > 0 && Math.max(...lv) + delta > MAX) || (delta < 0 && (lead.indent || 0) + delta < 0)) {
+    const above = list[list.indexOf(lead) - 1];
+    const capped = v2 && delta > 0 && (lead.indent || 0) + delta > (above ? levelOf(above) + 1 : 0);
+    if (capped) tooDeep = true;
+    if (capped || (delta > 0 && Math.max(...lv) + delta > MAX) || (delta < 0 && (lead.indent || 0) + delta < 0)) {
       stuck++;
       if (delta > 0 && !blocker) blocker = group.find((n) => n !== lead && (n.indent || 0) + delta > MAX);
       if (delta < 0 && !v2 && lead.kind !== "typed" && lead.category === "list point") blocker = lead;
@@ -429,17 +436,19 @@ function indentStep(list, picked, delta, alone = false) {
     group.forEach((n) => {
       taken.add(n);
       const from = n.indent || 0, to = Math.max(0, Math.min(MAX, from + delta));
+      newLevel.set(n, to);
       if (to === from) return;
       items.push({ kind: kind(n), id: n.id, indent: to });
       undo.push({ kind: kind(n), id: n.id, indent: from });
     });
   });
-  return { items, undo, stuck, blocker };
+  return { items, undo, stuck, blocker, tooDeep };
 }
 
 // Why an indent / outdent couldn't happen, in plain words (null: it moved).
 function indentStuckText(plan, delta) {
   if (plan.items.length || !plan.stuck) return null;
+  if (delta > 0 && plan.tooDeep) return "Can't indent further: a note goes at most one level past the line above it.";
   if (delta < 0) return plan.blocker ? "Already at the left edge: it's a point of the list above, drawn one step in. To take it out of the list, change its type (⋯ or Alt+M)." : "Already at the left edge.";
   const b = plan.blocker, words = b ? String(b.text || "").replace(/\s+/g, " ").trim() : "";
   return words ? `Can't indent further: “${words.length > 40 ? words.slice(0, 38) + "…" : words}” under it is already as deep as notes go.`

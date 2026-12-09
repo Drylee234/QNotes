@@ -155,7 +155,7 @@ You are continuing work from a previous chat. That chat is gone; this file is th
 - Messages: LN_TOGGLE_PANEL (bg → reader), READER_READY, READER_FULLSCREEN, LN_PAGE_PANEL {action: toggle|open|focus}, RENAME_COURSE, RENAME_TOPIC; window messages ln-view {name, active, views}, ln-set-view, ln-next-view, ln-focus-composer, ln-panel-done, ln-toggle-panel. Command "toggle-panel" = Alt+Shift+L.
 - Older facts (storage keys lazynotes/activeCourse/activeTopic/lnDocs…, IndexedDB lazynotes-pdfs/-slides/-docs, spell lib, sync retries 1/5/15/30/60 min) unchanged since handoff #3.
 
-- **Levels saved as seen (2026-12-08):** `shared/levels.js` is the only place that decides what sits under what (Study, All notes, background, phone all load it). Topics/notes carry `lv: 2`; a converted note's old level is in `lv1Indent`. Never reintroduce per-type guessing on v2 topics.
+- **Levels saved as seen (2026-12-08):** indent cap since 2026-12-09: a note goes at most one level past the note above it (`indentStep` in notes-render.js, `maxLevel` in the next-note bar). `shared/levels.js` is the only place that decides what sits under what (Study, All notes, background, phone all load it). Topics/notes carry `lv: 2`; a converted note's old level is in `lv1Indent`. Never reintroduce per-type guessing on v2 topics.
 - **Page-only marks (2026-12-09):** `shared/page-marks.js`, storage key `lnPageMarks` (not inside `lazynotes`, on purpose: nothing that reads notes can show them). The readers paint them blue (`hl-mark--page-only` in the PDF, `::highlight(lazy-notes-page)` in slides/Word). Made from the save pop-up (content.js) or the panel save card (study-page.js), key P. Not synced.
 
 ## 9. People, terms & names

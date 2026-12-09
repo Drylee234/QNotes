@@ -992,8 +992,14 @@ const StudyPage = (() => {
       return last ? Math.min(3, last.indent || 0) : 0;
     }
     const category = () => composerType.value || "";
-    const maxLevel = () => (LnLevels.isV2(shown) ? LnLevels.MAX : 3);
-    const levelNow = () => (level !== null ? level : autoLevel(category()));
+    // v2: at most one level past the note it goes after (owner, 2026-12-09),
+    // the same rule as ⇥ on a saved note.
+    const maxLevel = () => {
+      if (!LnLevels.isV2(shown)) return 3;
+      const a = anchorNote() || shown[shown.length - 1];
+      return a ? Math.min(LnLevels.MAX, (a.indent || 0) + 1) : 0;
+    };
+    const levelNow = () => (level !== null ? Math.min(level, maxLevel()) : autoLevel(category()));
     // The note list with the new note put in, to see what it sits under.
     function preview() {
       const fake = { id: "__next__", kind: category() ? "highlight" : "typed", category: category() || undefined, indent: levelNow(), text: composerInput.value || "" };
@@ -1062,7 +1068,7 @@ const StudyPage = (() => {
       // What to send with a save (null: the usual place).
       forSave(cat) {
         if (after == null && level === null) return null;
-        return { ...(after != null ? { after } : {}), indent: level !== null ? level : autoLevel(cat || "") };
+        return { ...(after != null ? { after } : {}), indent: level !== null ? Math.min(level, maxLevel()) : autoLevel(cat || "") };
       },
       // Saved: keep writing after the new note when inserting; the level
       // picked was for that note only.
@@ -1281,6 +1287,13 @@ const StudyPage = (() => {
   const setOneNote = (on) => { oneNote = on; document.documentElement.classList.toggle("ln-one-note", on); };
   setOneNote(true);
   chrome.storage.local.get("lnNoteCards", (r) => { setOneNote(r?.lnNoteCards !== true); requestRender?.(); });
+  // The thin nesting lines down the left of indented notes: off now that
+  // the indent itself shows what sits under what (owner, 2026-12-09).
+  // Back with Settings › Old ways › "Nesting lines" (lnNestLines).
+  const setNestLines = (on) => document.documentElement.classList.toggle("ln-no-guides", !on);
+  setNestLines(false);
+  chrome.storage.local.get("lnNestLines", (r) => setNestLines(r?.lnNestLines === true));
+  chrome.storage.onChanged.addListener((c, a) => { if (a === "local" && "lnNestLines" in c) setNestLines(c.lnNestLines.newValue === true); });
   chrome.storage.onChanged.addListener((c, a) => {
     if (a !== "local" || !("lnNoteCards" in c)) return;
     if (editing?.line) closeLine();

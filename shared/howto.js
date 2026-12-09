@@ -44,7 +44,7 @@
       ["Click a line", "The caret goes right there: type to change it (yours or a highlight). Saved when you leave the line"],
       ["↑ ↓  (at a line's top / bottom)", "On to the line above / below"],
       ["Enter  (on a line)", "Go on in the note box, right after that line (pick the type there)"],
-      ["Tab · Shift+Tab  (on a line)", "Indent / outdent it now (⇤ ⇥ also sit just after its last word)"],
+      ["Tab · Shift+Tab  (on a line)", "Indent / outdent it now (⇤ ⇥ also sit just after its last word). Indent goes at most one level past the line above; outdent goes all the way to the left"],
       ["Esc  (on a line)", "Leave the line (saved)"],
       ["Backspace  (empty line of yours)", "Takes the empty line away"],
       ["Select words across lines", "A type bar pops up: click a type, or its key (1–8, T, 0 = Plain). Quote ↓ puts the words in the note box"],
