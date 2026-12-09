@@ -893,8 +893,10 @@ function setScale(newScale, { fit = null, at = null, spot = null } = {}) {
   applyZoom();
   keepSpot(spot);
 
+  // Drawn sharp almost at once (Chrome-like); a burst of + presses still
+  // only draws the last zoom (each new one cancels the drawing before it).
   clearTimeout(sharpTimer);
-  sharpTimer = setTimeout(kickVisible, 140);
+  sharpTimer = setTimeout(kickVisible, 30);
 }
 function kickVisible() {
   const lo = scrollY - 800, hi = scrollY + window.innerHeight + 800;
@@ -1196,15 +1198,12 @@ function setCurrentPage(num) {
   updateStatus();
 }
 
-// Zoomed wider than the window: the toolbar stays put while the pages scroll
-// sideways (as in Chrome), instead of sliding off with them.
-let toolbarX = 0;
-function holdToolbar() {
-  if (document.body.classList.contains("tb-auto")) { toolbarX = 0; $("toolbar").style.transform = ""; return; }   // fixed: never slides
-  if (scrollX === toolbarX) return;
-  toolbarX = scrollX;
-  $("toolbar").style.transform = toolbarX ? `translateX(${toolbarX}px)` : "";
-}
+// Zoomed wider than the window the pages scroll sideways under the toolbar,
+// which is fixed (pdfreader.css), so nothing has to hold it in place. Its
+// height goes in --toolbar-h (the pages start below it; two rows when narrow).
+if (window.ResizeObserver) new ResizeObserver(() => {
+  document.documentElement.style.setProperty("--toolbar-h", `${$("toolbar").offsetHeight}px`);
+}).observe($("toolbar"));
 
 // ── The toolbar steps back while you read (owner, 2026-12-09): the status bar
 // at the bottom (chapter, page, %, and the zoom) is enough for a textbook.
@@ -1219,11 +1218,31 @@ const bar = { want: true, click: true, edge: true, now: false, hideT: 0, shownY:
 const barHidden = () => document.body.classList.contains("tb-hidden");
 function barAuto(on) {
   const was = document.body.classList.contains("tb-auto");
+  const h = $("toolbar").offsetHeight;
   document.body.classList.toggle("tb-auto", on);
   if (!on) document.body.classList.remove("tb-hidden");
-  holdToolbar();
-  if (was !== on && pdfDoc && pages.length) { const at = currentPage; refit(); if (!fitMode) return; goToPage(at, false); }   // "Fit to page" gets the toolbar's room back (or gives it up)
+  pinUi();
+  if (was === on || !pdfDoc || !pages.length) return;
+  // The pages lose (or get back) the room under the toolbar: keep the same
+  // words in the same place, and "Fit to page" refits to the new height.
+  window.scrollBy({ top: on ? -h : h, behavior: "instant" });
+  if (fitMode === "page") refit();
 }
+// The pin (right end of the toolbar, like Edge's): pinned = the toolbar stays;
+// unpinned = it hides while you read. One click, remembered for every PDF.
+const pinBtn = $("pin-btn");
+function pinUi() {
+  const pinned = !document.body.classList.contains("tb-auto");
+  pinBtn?.setAttribute("aria-pressed", String(pinned));
+  pinBtn?.classList.toggle("on", pinned);
+  if (pinBtn) pinBtn.title = pinned ? "Unpin the toolbar: let it hide while you read (T shows it)" : "Pin the toolbar: keep it shown";
+}
+pinUi();
+pinBtn?.addEventListener("click", () => {
+  const pin = document.body.classList.contains("tb-auto");
+  chrome.storage.local.set({ lnPdfBarHide: !pin });
+  if (pin) { bar.want = false; bar.now = false; barAuto(false); }
+});
 function showBar(how) {
   clearTimeout(bar.hideT);
   bar.how = how;
@@ -1301,7 +1320,7 @@ addEventListener("dblclick", () => clearTimeout(barClickT));
 // Current page = the one covering the middle of the screen.
 let scrollRaf = null;
 window.addEventListener("scroll", () => {
-  holdToolbar();
+
   // Scrolled on: back to reading, the toolbar steps back.
   if (!barHidden() && document.body.classList.contains("tb-auto") && Math.abs(scrollY - bar.shownY) > 120) hideBar();
   if (scrollRaf || !pdfDoc) return;
@@ -1724,13 +1743,17 @@ function zoomGesture(target, x, y) {
     drawn.forEach((p) => { p.renderTask?.cancel(); p.renderTask = null; p.rendered = false; });
     viewerEl.style.transformOrigin = `${x - r.left}px ${y - r.top}px`;
     viewerEl.style.willChange = "transform";
+    // The stretched picture mustn't flash a sideways scroll bar (owner,
+    // 2026-12-09): if the pages fit across now, nothing scrolls sideways
+    // until the zoom is set; then the bar shows only if they really overflow.
+    if (document.documentElement.scrollWidth <= document.documentElement.clientWidth) document.documentElement.classList.add("zoom-clip");
   }
   gesture.to = clampScale(target);
   viewerEl.style.transform = `scale(${gesture.to / gesture.from})`;
   zoomLabel.value = `${pct(gesture.to)}%`;
   statusZoom(gesture.to);
   clearTimeout(gesture.timer);
-  gesture.timer = setTimeout(endGesture, 150);
+  gesture.timer = setTimeout(endGesture, 90);   // a trackpad sends a step every ~16 ms
 }
 function endGesture() {
   const g = gesture;
@@ -1738,6 +1761,7 @@ function endGesture() {
   viewerEl.style.transform = "";
   viewerEl.style.transformOrigin = "";
   viewerEl.style.willChange = "";
+  document.documentElement.classList.remove("zoom-clip");
   if (Math.abs(g.to - scale) < 0.0005) { kickVisible(); updateZoomUi(); return; }
   setScale(g.to, { spot: g.spot });
 }

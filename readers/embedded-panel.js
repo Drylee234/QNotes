@@ -35,7 +35,7 @@
   const modeOf = (v) => (v === "docked" || v === "tab" || v === "bottom" ? v : "float");
   const slides = () => mode === "tab" || mode === "bottom";   // hidden behind a tab, slides out over the page
   let slidOut = false;         // tab mode: panel showing over the page
-  let floatBtnOn = true;       // lnQuickFloat
+  let floatBtnOn = false;      // lnQuickFloat (off unless switched on: owner removed it, 2026-12-09)
   let chromePanelOpen = false;
   let forced = false;          // docked: opened by hand while Chrome's panel is open
 
@@ -587,14 +587,14 @@
   chrome.storage.local.get(["lnPanelMode", "lnQuickFloat", "lnPanelFade"], (r) => {
     aside.classList.toggle("ln-fade", r.lnPanelFade !== false);
     mode = modeOf(r.lnPanelMode);
-    floatBtnOn = r.lnQuickFloat !== false;
+    floatBtnOn = r.lnQuickFloat === true;
     apply();
   });
   chrome.storage.onChanged.addListener((c, area) => {
     if (area !== "local") return;
     if ("lnPanelMode" in c) { const next = modeOf(c.lnPanelMode.newValue); if (next !== "tab") slidOut = false; mode = next; apply(); }
     if ("lnPanelFade" in c) aside.classList.toggle("ln-fade", c.lnPanelFade.newValue !== false);
-    if ("lnQuickFloat" in c) { floatBtnOn = c.lnQuickFloat.newValue !== false; apply({ refit: false }); }
+    if ("lnQuickFloat" in c) { floatBtnOn = c.lnQuickFloat.newValue === true; apply({ refit: false }); }
   });
 
   apply({ refit: false });

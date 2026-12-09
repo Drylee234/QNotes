@@ -444,6 +444,19 @@ body.snipping .textLayer { pointer-events: none; user-select: none; }
 .ld-bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
 body.ln-embed-open #read-status { right: var(--ln-embed-w, 360px); }
 
+/* The PDF reader's toolbar is fixed, not sticky: zoomed wider than the window
+   (two page view especially) the pages scroll sideways under it while it stays
+   still. A sticky one had to be nudged back on every scroll and lagged behind
+   a trackpad, so it jerked about (owner, 2026-12-09). --toolbar-h: its height. */
+body.pdf-page { padding-top: var(--toolbar-h, 49px); }
+html.zoom-clip { overflow-x: hidden; }   /* mid-pinch: no scroll bar flashing in (pdfreader.js) */
+body.pdf-page #toolbar { position: fixed; left: 0; right: 0; top: 0; }
+body.pdf-page.ln-embed-open #toolbar { right: var(--ln-embed-w, 360px); }
+.pin-btn { display: inline-grid; place-items: center; color: var(--dim); }
+.pin-btn.on { color: var(--accent, #4f46e5); background: var(--accent-soft, rgba(79, 70, 229, 0.1)); }
+.pin-btn.on svg { transform: rotate(0deg); }
+.pin-btn:not(.on) svg { transform: rotate(35deg); }
+
 /* ── Hiding toolbar (pdfreader.js, lnPdfBarHide): it floats over the pages and
    slides up out of the way while you read; the status bar below says where you are. ── */
 body.tb-auto { --toolbar-h: 0px; }

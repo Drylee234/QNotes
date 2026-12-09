@@ -107,7 +107,7 @@ globalThis.LazySettings = (() => {
       <div class="set-item"><label class="set-check"><input type="checkbox" data-key="lnQuickDblClick" /> Double-click blank space</label></div>
       <div class="set-item"><label class="set-check"><input type="checkbox" data-key="lnQuickSelButtons" /> ✎ Note / ❝ Quote buttons in the save pop-up</label></div>
       <div class="set-item"><label class="set-check"><input type="checkbox" data-key="lnQuickMenu" /> Right-click → Quick note here</label></div>
-      <div class="set-item"><label class="set-check"><input type="checkbox" data-key="lnQuickFloat" /> Floating ✎ button above the Notes tab (Edge tab panel)</label></div>
+      <div class="set-item"><label class="set-check"><input type="checkbox" data-key="lnQuickFloat" data-off /> Floating ✎ button above the Notes tab (Edge tab panel)</label></div>
       <div class="set-label set-sub">Saving</div>
       <div class="set-item"><label class="set-check"><input type="checkbox" data-key="lnListHeadType" /> List head type (8) when saving</label></div>
       <div class="set-item"><label class="set-check"><input type="checkbox" data-key="lnDropPageNums" /> Leave out lone page numbers picked up from PDFs</label></div>
