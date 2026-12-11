@@ -1,11 +1,11 @@
-// Q-notes — "a newer version is out".
+// Q-notes — "a newer version is out" and the updater's new files.
 //
-// The download page (GitHub Pages) publishes version.json = { sha, time } on
-// every push to main; each downloaded zip carries build.json with its own.
-// A few times a day (and when the panel opens: CHECK_UPDATE) we compare them.
-// No build.json (a copy taken straight from git): compare with when this copy
-// was loaded instead. Result in lnUpdate = { available, time, sha, checkedAt }.
-// Off: Settings (lnUpdateAlert = false).
+// The notice compares version numbers (manifest.json: running / in the folder /
+// on GitHub main), see checkUpdate. build.json = { sha, time } (written by the
+// updater and put in the download zip) says which exact commit the folder holds;
+// it drives the quiet reload, which also starts small fixes without a notice.
+// Result in lnUpdate = { available, ready, version, running, latest, updater,
+// stuck, checkedAt }. Off: Settings (lnUpdateAlert = false).
 
 export const DOWNLOAD_PAGE = "https://drylee234.github.io/Lazy-Notes/";
 const ALARM = "ln-update-check";
@@ -35,6 +35,8 @@ loadedBuild();
 // no build.json: then the updater's first one counts if its version is newer
 // than when this copy was loaded.)
 export async function filesReady() {
+  const diskMan = await fileJson("manifest.json");
+  if (newer(diskMan?.version, chrome.runtime.getManifest().version)) return true;
   const [running, disk] = await Promise.all([loadedBuild(), own()]);
   if (!disk?.sha) return false;
   if (running) return disk.sha !== running;
@@ -51,9 +53,8 @@ export async function filesReady() {
 const FILES_ALARM = "ln-update-files";
 const AWAY_SECONDS = 10 * 60;
 async function filesCheck() {
+  await checkUpdate({ online: false });   // a new version in the folder → "ready" notice
   if (!(await filesReady())) return;
-  const { lnUpdate } = await chrome.storage.local.get("lnUpdate");
-  if (!lnUpdate?.ready) await chrome.storage.local.set({ lnUpdate: { ...(lnUpdate || {}), available: true, ready: true, checkedAt: Date.now() } });
   if (await quietMoment()) {
     await chrome.storage.local.set({ lnQuietReload: true });   // no tour tab for this one
     chrome.runtime.reload();
@@ -75,37 +76,94 @@ if (chrome.idle) {
   chrome.idle.onStateChanged.addListener((s) => { if (s !== "active") filesCheck(); });
 }
 
-export async function checkUpdate() {
-  if (await filesReady()) {
-    const { lnUpdate } = await chrome.storage.local.get("lnUpdate");
-    const state = { ...(lnUpdate || {}), available: true, ready: true, checkedAt: Date.now() };
-    await chrome.storage.local.set({ lnUpdate: state });
-    return state;
+// ---- the notice: keyed on the version number -----------------------------
+// Each new feature bumps "version" in manifest.json (docs/handoff rule), so
+// the notice comes once per feature, not on every small push. Three versions:
+//   running  what Chrome started (chrome.runtime.getManifest()),
+//   disk     manifest.json in the folder now (the updater may have replaced it),
+//   latest   manifest.json on GitHub main.
+// disk > running → "ready, reload"; latest > running → "out". Off: lnUpdateAlert.
+const LATEST_MANIFEST = "https://raw.githubusercontent.com/Drylee234/QNotes/main/manifest.json";
+export const GET_PAGE = DOWNLOAD_PAGE + "get.html";
+
+export function newer(a, b) {   // "4.10" > "4.9" > "4.1.2" > "4.1"
+  const x = String(a || "0").split(".").map(Number), y = String(b || "0").split(".").map(Number);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const d = (x[i] || 0) - (y[i] || 0);
+    if (d) return d > 0;
   }
-  const { lnUpdateAlert, lnLoadedAt = 0 } = await chrome.storage.local.get(["lnUpdateAlert", "lnLoadedAt"]);
-  if (lnUpdateAlert === false) return null;
-  let latest = null;
+  return false;
+}
+async function fileJson(path) {
   try {
-    const r = await fetch(`${DOWNLOAD_PAGE}version.json?t=${Date.now()}`, { cache: "no-store" });
-    if (r.ok) latest = await r.json();
-  } catch (_) { return null; }   // offline: try later
-  if (!latest?.sha || !latest.time) return null;
-  const mine = await own();
-  const latestAt = Date.parse(latest.time) || 0;
-  const available = mine?.sha
-    ? mine.sha !== latest.sha && latestAt > (Date.parse(mine.time) || 0)
-    : latestAt > lnLoadedAt + 60 * 1000;
-  const state = { available, ready: false, sha: latest.sha, time: latest.time, checkedAt: Date.now() };
+    const r = await fetch(chrome.runtime.getURL(path), { cache: "no-store" });
+    if (r.ok) return await r.json();
+  } catch (_) {}
+  return null;
+}
+async function latestVersion() {
+  try {
+    const r = await fetch(`${LATEST_MANIFEST}?t=${Date.now()}`, { cache: "no-store" });
+    if (r.ok) return (await r.json()).version || null;
+  } catch (_) {}
+  return null;   // offline: keep what we knew
+}
+
+export async function checkUpdate({ online = true } = {}) {
+  const { lnUpdateAlert, lnUpdate: old } = await chrome.storage.local.get(["lnUpdateAlert", "lnUpdate"]);
+  const running = chrome.runtime.getManifest().version;
+  const [diskMan, build, status] = await Promise.all([fileJson("manifest.json"), own(), fileJson("update-status.json")]);
+  const disk = diskMan?.version || running;
+  let latest = old?.latest && newer(old.latest, running) ? old.latest : null;
+  if (online && lnUpdateAlert !== false) latest = (await latestVersion()) || latest;
+  const ready = newer(disk, running);
+  const out = !!latest && newer(latest, running) && newer(latest, disk);
+  const state = {
+    available: ready || out,
+    ready,
+    version: ready ? disk : out ? latest : null,
+    running, latest,
+    updater: !!build,                              // the updater has run in this folder
+    stuck: status && status.ok === false ? status : null,
+    checkedAt: Date.now(),
+  };
   await chrome.storage.local.set({ lnUpdate: state });
+  if (lnUpdateAlert !== false) notify(state);
   return state;
 }
+
+// A Chrome notification, once per version, so it's seen without the panel.
+// When the updater is on, only for "ready" (the files come by themselves).
+const NOTE_ID = "ln-update";
+async function notify(u) {
+  if (!chrome.notifications || !u.available) return;
+  if (!u.ready && u.updater && !u.stuck) return;
+  const key = `${u.version}:${u.ready ? "ready" : "out"}`;
+  const { lnUpdateNotified } = await chrome.storage.local.get("lnUpdateNotified");
+  if (lnUpdateNotified === key) return;
+  await chrome.storage.local.set({ lnUpdateNotified: key });
+  chrome.notifications.create(NOTE_ID, {
+    type: "basic",
+    iconUrl: chrome.runtime.getURL("icons/icon-128.png"),
+    title: u.ready ? `Q-notes ${u.version} is ready` : `Q-notes ${u.version} is out`,
+    message: u.ready ? "Click to start it (your notes stay; open documents close)." : "Click to get it.",
+    priority: 1,
+  }, () => void chrome.runtime.lastError);
+}
+chrome.notifications?.onClicked.addListener(async (id) => {
+  if (id !== NOTE_ID) return;
+  chrome.notifications.clear(id);
+  const { lnUpdate } = await chrome.storage.local.get("lnUpdate");
+  if (lnUpdate?.ready) chrome.runtime.reload();
+  else chrome.tabs.create({ url: GET_PAGE });
+});
 
 // When this copy was loaded (install, or a reload after updating the folder).
 chrome.runtime.onInstalled.addListener(() => {
   chrome.storage.local.set({ lnLoadedAt: Date.now(), lnUpdate: { available: false } });
-  chrome.alarms.create(ALARM, { delayInMinutes: 1, periodInMinutes: 6 * 60 });
+  chrome.alarms.create(ALARM, { delayInMinutes: 1, periodInMinutes: 3 * 60 });
 });
-chrome.runtime.onStartup.addListener(() => chrome.alarms.create(ALARM, { delayInMinutes: 1, periodInMinutes: 6 * 60 }));
+chrome.runtime.onStartup.addListener(() => chrome.alarms.create(ALARM, { delayInMinutes: 1, periodInMinutes: 3 * 60 }));
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === ALARM) checkUpdate(); if (a.name === FILES_ALARM) filesCheck(); });
 chrome.runtime.onMessage.addListener((msg, _s, reply) => {
   // Start the files in the folder (Chrome's ↻ on chrome://extensions, from

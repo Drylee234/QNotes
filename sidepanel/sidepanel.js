@@ -1511,27 +1511,31 @@ document.addEventListener("keydown", (e) => {
 }, true);
 
 
-// "A newer Q-notes is out" (bg_update.js compares the download page's
-// version with this copy). Get it → the download page; ✕ hides it until the
-// next version. Asked again each time the panel opens.
+// "Q-notes 4.2 is out / is ready" (bg_update.js compares version numbers:
+// running, in the folder, on GitHub). Ready → Reload starts the folder's new
+// files; out → Get it (or the updater brings it). ✕ hides it until the next
+// version. Asked again each time the panel opens.
 (() => {
   const box = document.getElementById("update-note");
   if (!box) return;
-  const ago = (t) => {
-    const m = Math.round((Date.now() - Date.parse(t)) / 60000);
-    return m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} day${m < 2880 ? "" : "s"} ago`;
-  };
   async function show() {
     const { lnUpdate: u, lnUpdateDismissed, lnUpdateAlert } = await chrome.storage.local.get(["lnUpdate", "lnUpdateDismissed", "lnUpdateAlert"]);
-    const on = lnUpdateAlert !== false && u?.available && u.sha !== lnUpdateDismissed;
+    const stuck = lnUpdateAlert !== false && u?.stuck;
+    const on = lnUpdateAlert !== false && ((u?.available && u.version && u.version !== lnUpdateDismissed) || (stuck && stuck.time !== lnUpdateDismissed));
     box.hidden = !on;
     if (!on) return;
     const name = window.LN_NAME || "Q-notes";
-    // ready: the new files are already in the folder; one click starts them.
-    box.querySelector(".update-text").textContent = u.ready
-      ? `The new ${name} is in your folder. Reload to start it.`
-      : `A newer ${name} is out (${ago(u.time)}). Download it and replace your folder's files, then press Reload.`;
-    box.querySelector(".update-get").hidden = !!u.ready;
+    const v = u.version ? `${name} ${u.version}` : `The new ${name}`;
+    let text;
+    if (u.ready) text = `${v} is in your folder. Reload to start it (your notes stay).`;
+    else if (u.available && stuck) text = `${v} is out, but auto-update couldn't get it: ${stuck.message}`;
+    else if (u.available && u.updater) text = `${v} is out. Auto-update will put it in your folder within 3 hours (or run "Update now" in the updater folder).`;
+    else if (u.available) text = `${v} is out. Download it and replace your folder's files, then press Reload.`;
+    else text = "";
+    if (stuck && !u.available) text = `Auto-update couldn't get the new files: ${stuck.message}`;
+    box.querySelector(".update-text").textContent = text;
+    box.querySelector(".update-get").hidden = !!u.ready || (u.updater && !stuck);
+    box.querySelector(".update-reload").hidden = !u.ready;
     box.classList.toggle("ready", !!u.ready);
   }
   box.querySelector(".update-reload").addEventListener("click", (e) => {
@@ -1540,7 +1544,7 @@ document.addEventListener("keydown", (e) => {
   });
   box.querySelector(".update-x").addEventListener("click", async () => {
     const { lnUpdate } = await chrome.storage.local.get("lnUpdate");
-    await chrome.storage.local.set({ lnUpdateDismissed: lnUpdate?.sha || "" });
+    await chrome.storage.local.set({ lnUpdateDismissed: lnUpdate?.version || lnUpdate?.stuck?.time || "" });
   });
   chrome.storage.onChanged.addListener((c, a) => { if (a === "local" && (c.lnUpdate || c.lnUpdateDismissed || c.lnUpdateAlert)) show(); });
   show();

@@ -7,6 +7,9 @@ The owner's standing instruction: **after testing a change (in Chromium/Playwrig
 - Untested or unfinished work (WIP) goes to the working branch only, never to `main`.
 - If `main` has moved on, merge it in (no force-push), re-test, then push.
 
+## Version number: bump it with every feature
+The update notice (panel + Chrome notification) fires when `version` in `manifest.json` goes up, so **every new feature pushed to `main` bumps it** (4.1 → 4.2 → … → 4.10). Small fixes and roadmap/doc changes keep the number: the updater still brings them and Q-notes reloads quietly, with no notice. Say the new number in the commit message.
+
 ## Context
 Full project context, style rules and history are in `docs/handoff-lazy-notes.md`. Read it before starting work.
 

@@ -115,7 +115,7 @@ globalThis.LazySettings = (() => {
       <div class="set-item"><label class="set-check"><input type="checkbox" data-key="lnDupWarn" /> Warn when the words are already saved in the topic</label></div>
       <div class="set-item"><label class="set-check"><input type="checkbox" data-key="lnHeadSplit" /> Offer to split “Heading: words…” into a heading + Definition</label></div>
       <div class="set-item"><label class="set-check"><input type="checkbox" data-key="lnPageOnly" /> “Page only” in the readers’ save pop-up (P): mark words blue on the PDF / slides / Word page without adding them to your notes</label></div>
-      <div class="set-item"><label class="set-check"><input type="checkbox" data-key="lnUpdateAlert" /> Tell me when a newer Q-notes is out (checks the download page a few times a day)</label></div>
+      <div class="set-item"><label class="set-check"><input type="checkbox" data-key="lnUpdateAlert" /> Tell me when a new Q-notes version is out (checks GitHub every few hours; a panel notice and a Chrome notification)</label></div>
       <div class="set-item"><label class="set-check"><input type="checkbox" data-key="lnUpdateAutoReload" /> Auto-update (updater folder): when the new files are in, reload Q-notes by itself while you're away and no Q-notes page is open</label></div>
       <div class="set-item"><label class="set-check"><input type="checkbox" data-key="lnOnlineStatus" /> Online status in the panel's header (Online · Syncing · Offline · Not syncing)</label></div>
       <div class="set-label set-sub">Typing</div>

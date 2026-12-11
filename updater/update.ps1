@@ -44,6 +44,12 @@ function Say($text) {
 function Trim-Log {
   try { $l = Get-Content $Log; if ($l.Count -gt 300) { $l | Select-Object -Last 200 | Set-Content $Log } } catch {}
 }
+# update-status.json: how the last run went. Q-notes shows a failure in its
+# update notice, so a stuck updater doesn't go unnoticed for weeks.
+function Write-Status($ok, $message) {
+  $o = [ordered]@{ ok = [bool]$ok; message = [string]$message; time = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') }
+  try { [IO.File]::WriteAllText((Join-Path $Root 'update-status.json'), ($o | ConvertTo-Json -Compress) + "`n") } catch {}
+}
 function Write-Build($sha, $time) {
   # UTF-8 without a BOM (Windows PowerShell's Set-Content would add one).
   $json = '{"sha":"' + $sha + '","time":"' + $time + '"}'
@@ -70,13 +76,32 @@ try {
 
   # A git copy: pull.
   if ((Test-Path (Join-Path $Root '.git')) -and (Get-Command git -ErrorAction SilentlyContinue)) {
+    $env:GIT_TERMINAL_PROMPT = '0'   # never wait for a password nobody will type
+    # Files that differ only in line endings (Windows CRLF vs the repo's LF)
+    # look "changed" to git and make the pull refuse. They hold nothing of
+    # yours, so put them back as they are on GitHub. Real edits are kept.
+    git -C $Root diff HEAD --quiet 2>$null
+    if ($LASTEXITCODE -ne 0) {
+      git -C $Root diff HEAD --ignore-cr-at-eol --quiet 2>$null
+      if ($LASTEXITCODE -eq 0) {
+        $eol = @(git -C $Root diff HEAD --name-only)
+        git -C $Root checkout HEAD -- . 2>&1 | Out-Null
+        Say ('Line endings only, put back: ' + $eol.Count + ' file(s).')
+      }
+    }
     $before = (git -C $Root rev-parse HEAD).Trim()
     $out = git -C $Root pull --ff-only 2>&1
-    if ($LASTEXITCODE -ne 0) { throw ('git pull failed: ' + ($out -join ' ')) }
+    if ($LASTEXITCODE -ne 0) {
+      $mine = @(git -C $Root diff HEAD --ignore-cr-at-eol --name-only)
+      if ($mine.Count) { throw ('files changed in the Q-notes folder (' + (($mine | Select-Object -First 3) -join ', ') + '). Keep a copy of them and undo the changes, then run Update now.') }
+      throw ('git pull failed: ' + ($out -join ' '))
+    }
     $after = (git -C $Root rev-parse HEAD).Trim()
-    if ($before -eq $after -and -not $Force) { Say 'Up to date (git).'; Trim-Log; exit 0 }
+    $bj = Join-Path $Root 'build.json'
+    if ($before -eq $after -and -not $Force -and (Test-Path $bj)) { Say 'Up to date (git).'; Write-Status $true 'Up to date.'; Trim-Log; exit 0 }
     Write-Build $after ((git -C $Root log -1 --format=%cI).Trim())
-    Say ('Updated (git) ' + $before.Substring(0, 7) + ' -> ' + $after.Substring(0, 7) + '.')
+    if ($before -eq $after) { Say 'Up to date (git); build.json written.' } else { Say ('Updated (git) ' + $before.Substring(0, 7) + ' -> ' + $after.Substring(0, 7) + '.') }
+    Write-Status $true 'Updated.'
     Trim-Log; exit 0
   }
 
@@ -90,7 +115,7 @@ try {
   $mine = $null
   $bj = Join-Path $Root 'build.json'
   if (Test-Path $bj) { try { $mine = (Get-Content -Raw $bj | ConvertFrom-Json).sha } catch {} }
-  if ($mine -eq $sha -and -not $Force) { Say ('Up to date (' + $sha.Substring(0, 7) + ').'); Trim-Log; exit 0 }
+  if ($mine -eq $sha -and -not $Force) { Say ('Up to date (' + $sha.Substring(0, 7) + ').'); Write-Status $true 'Up to date.'; Trim-Log; exit 0 }
 
   # Download exactly that version, unpack it next to the log, check it.
   $tmp = Join-Path $LogDir ('download-' + $sha.Substring(0, 7))
@@ -122,10 +147,12 @@ try {
   Remove-Item -Recurse -Force $tmp
   $from = if ($mine) { $mine.Substring(0, 7) } else { 'unknown' }
   Say ('Updated ' + $from + ' -> ' + $sha.Substring(0, 7) + ' (' + $n + ' files).')
+  Write-Status $true 'Updated.'
   Trim-Log
   exit 0
 } catch {
   Say ('Could not update: ' + $_.Exception.Message)
+  Write-Status $false $_.Exception.Message
   Trim-Log
   exit 1
 }
