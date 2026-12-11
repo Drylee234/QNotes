@@ -14,7 +14,8 @@
     "activeTab",
     "scripting",
     "commands",
-    "alarms"
+    "alarms",
+    "idle"
   ],
 
   "host_permissions": [

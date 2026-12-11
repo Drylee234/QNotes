@@ -100,7 +100,9 @@ chrome.runtime.onInstalled.addListener(({ reason }) => {
   // The How-to-use tour, each time the extension is installed, reloaded or
   // updated (Settings: "Show the How-to-use tour…", lnTourOnReload).
   if (reason === "install" || reason === "update") {
-    chrome.storage.local.get("lnTourOnReload", (r) => {
+    chrome.storage.local.get(["lnTourOnReload", "lnQuietReload"], (r) => {
+      // Started by itself after the updater brought new files: no tour.
+      if (r?.lnQuietReload) { chrome.storage.local.remove("lnQuietReload"); return; }
       if (r?.lnTourOnReload === false) return;
       chrome.tabs.create({ url: chrome.runtime.getURL("tour.html") }).catch?.(() => {});
     });

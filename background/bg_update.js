@@ -31,10 +31,48 @@ async function loadedBuild() {
 }
 loadedBuild();
 
-// New files already in the folder, not running yet?
+// New files already in the folder, not running yet? (A git copy starts with
+// no build.json: then the updater's first one counts if its version is newer
+// than when this copy was loaded.)
 export async function filesReady() {
   const [running, disk] = await Promise.all([loadedBuild(), own()]);
-  return !!(running && disk?.sha && disk.sha !== running);
+  if (!disk?.sha) return false;
+  if (running) return disk.sha !== running;
+  const { lnLoadedAt = 0 } = await chrome.storage.local.get("lnLoadedAt");
+  return (Date.parse(disk.time) || 0) > lnLoadedAt;
+}
+
+// The updater (updater/update.ps1, run by Windows every 3 hours) puts new
+// files in the folder. Notice them soon (a cheap look at our own build.json)
+// and start them by ourselves when it can't disturb anything: you've been away
+// 10 min (or the screen is locked) and no Q-notes page is open (reader, panel,
+// All notes, a page's panel). Otherwise the panel's notice offers Reload, and
+// Chrome starts them anyway the next time it opens. Off: lnUpdateAutoReload.
+const FILES_ALARM = "ln-update-files";
+const AWAY_SECONDS = 10 * 60;
+async function filesCheck() {
+  if (!(await filesReady())) return;
+  const { lnUpdate } = await chrome.storage.local.get("lnUpdate");
+  if (!lnUpdate?.ready) await chrome.storage.local.set({ lnUpdate: { ...(lnUpdate || {}), available: true, ready: true, checkedAt: Date.now() } });
+  if (await quietMoment()) {
+    await chrome.storage.local.set({ lnQuietReload: true });   // no tour tab for this one
+    chrome.runtime.reload();
+  }
+}
+export async function quietMoment() {
+  const { lnUpdateAutoReload } = await chrome.storage.local.get("lnUpdateAutoReload");
+  if (lnUpdateAutoReload === false || !chrome.idle || !chrome.runtime.getContexts) return false;
+  if ((await chrome.idle.queryState(AWAY_SECONDS)) === "active") return false;
+  const open = await chrome.runtime.getContexts({});
+  return !open.some((c) => c.contextType !== "BACKGROUND");
+}
+function startFilesWatch() {
+  chrome.alarms.create(FILES_ALARM, { delayInMinutes: 1, periodInMinutes: 15 });
+}
+startFilesWatch();
+if (chrome.idle) {
+  chrome.idle.setDetectionInterval(AWAY_SECONDS);
+  chrome.idle.onStateChanged.addListener((s) => { if (s !== "active") filesCheck(); });
 }
 
 export async function checkUpdate() {
@@ -68,7 +106,7 @@ chrome.runtime.onInstalled.addListener(() => {
   chrome.alarms.create(ALARM, { delayInMinutes: 1, periodInMinutes: 6 * 60 });
 });
 chrome.runtime.onStartup.addListener(() => chrome.alarms.create(ALARM, { delayInMinutes: 1, periodInMinutes: 6 * 60 }));
-chrome.alarms.onAlarm.addListener((a) => { if (a.name === ALARM) checkUpdate(); });
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === ALARM) checkUpdate(); if (a.name === FILES_ALARM) filesCheck(); });
 chrome.runtime.onMessage.addListener((msg, _s, reply) => {
   // Start the files in the folder (Chrome's ↻ on chrome://extensions, from
   // the panel). Notes are kept; open reader tabs close.

@@ -1,0 +1,131 @@
+# Q-notes updater: puts the newest Q-notes from GitHub into this folder.
+#
+# The folder this script sits in (updater\) is inside your Q-notes folder, the
+# one Chrome loads "unpacked". Run by "Turn on auto-update.cmd" every 3 hours
+# (Windows Task Scheduler, task "Q-notes updater"), or by hand.
+#
+#   - A git copy (the folder has .git): git pull.
+#   - A downloaded copy: asks GitHub which version main is on; if it isn't the
+#     one in build.json, downloads that version and copies its files over.
+# build.json is written last: Q-notes sees it change, says "The new Q-notes is
+# in your folder" and, when you're away and no Q-notes page is open, reloads.
+#
+# Your notes are not in this folder (Chrome keeps them), so nothing here can
+# touch them. Files are only added or replaced, never deleted. The folder must
+# stay where it is: Chrome ties an unpacked extension's notes to its path.
+#
+# Log: %LOCALAPPDATA%\Q-notes\updater.log
+
+param(
+  [switch]$Force,       # download even when build.json says up to date
+  [switch]$Install,     # add the Task Scheduler task (and run once)
+  [switch]$Uninstall    # remove the task
+)
+
+$ErrorActionPreference = 'Stop'
+$Repo = 'Drylee234/QNotes'
+$Branch = 'main'
+$TaskName = 'Q-notes updater'
+# Never copied into the extension folder (the server, notes for developers).
+$SkipTop = @('server', 'docs', 'tools', 'site', '.github', '.gitignore', 'render.yaml')
+
+$Here = Split-Path -Parent $MyInvocation.MyCommand.Path
+$Root = Split-Path -Parent $Here
+$LogDir = $env:QNOTES_LOG_DIR
+if (-not $LogDir) { $LogDir = if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'Q-notes' } else { Join-Path ([IO.Path]::GetTempPath()) 'Q-notes' } }
+New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
+$Log = Join-Path $LogDir 'updater.log'
+
+function Say($text) {
+  $line = '{0}  {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm'), $text
+  Write-Host $line
+  Add-Content -Path $Log -Value $line
+}
+function Trim-Log {
+  try { $l = Get-Content $Log; if ($l.Count -gt 300) { $l | Select-Object -Last 200 | Set-Content $Log } } catch {}
+}
+function Write-Build($sha, $time) {
+  # UTF-8 without a BOM (Windows PowerShell's Set-Content would add one).
+  $json = '{"sha":"' + $sha + '","time":"' + $time + '"}'
+  [IO.File]::WriteAllText((Join-Path $Root 'build.json'), $json + "`n")
+}
+
+# ---- the scheduled task ----------------------------------------------------
+if ($Install -or $Uninstall) {
+  try { Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue } catch {}
+  if ($Uninstall) { Say 'Auto-update turned off (task removed).'; exit 0 }
+  # conhost --headless: no window flashes up every 3 hours.
+  $taskArgs = '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + $MyInvocation.MyCommand.Path + '"'
+  $action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument $taskArgs
+  $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Hours 3)
+  $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -RunOnlyIfNetworkAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 15)
+  Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings -Description 'Keeps Q-notes up to date from GitHub (every 3 hours). Remove with "Turn off auto-update.cmd".' | Out-Null
+  Say ('Auto-update turned on for ' + $Root + ' (every 3 hours; also after the computer was off).')
+}
+
+# ---- update ------------------------------------------------------------------
+try {
+  if (-not (Test-Path (Join-Path $Root 'manifest.json'))) { throw "No manifest.json in $Root : this script must stay in the Q-notes folder's updater\ folder." }
+  [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+
+  # A git copy: pull.
+  if ((Test-Path (Join-Path $Root '.git')) -and (Get-Command git -ErrorAction SilentlyContinue)) {
+    $before = (git -C $Root rev-parse HEAD).Trim()
+    $out = git -C $Root pull --ff-only 2>&1
+    if ($LASTEXITCODE -ne 0) { throw ('git pull failed: ' + ($out -join ' ')) }
+    $after = (git -C $Root rev-parse HEAD).Trim()
+    if ($before -eq $after -and -not $Force) { Say 'Up to date (git).'; Trim-Log; exit 0 }
+    Write-Build $after ((git -C $Root log -1 --format=%cI).Trim())
+    Say ('Updated (git) ' + $before.Substring(0, 7) + ' -> ' + $after.Substring(0, 7) + '.')
+    Trim-Log; exit 0
+  }
+
+  # A downloaded copy: which version is main on?
+  $headers = @{ 'User-Agent' = 'Q-notes-updater'; 'Accept' = 'application/vnd.github+json' }
+  $c = Invoke-RestMethod -UseBasicParsing -Headers $headers -Uri "https://api.github.com/repos/$Repo/commits/$Branch"
+  $sha = $c.sha
+  $time = $c.commit.committer.date
+  if ($time -is [datetime]) { $time = $time.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') }
+  if (-not $sha) { throw 'GitHub gave no version.' }
+  $mine = $null
+  $bj = Join-Path $Root 'build.json'
+  if (Test-Path $bj) { try { $mine = (Get-Content -Raw $bj | ConvertFrom-Json).sha } catch {} }
+  if ($mine -eq $sha -and -not $Force) { Say ('Up to date (' + $sha.Substring(0, 7) + ').'); Trim-Log; exit 0 }
+
+  # Download exactly that version, unpack it next to the log, check it.
+  $tmp = Join-Path $LogDir ('download-' + $sha.Substring(0, 7))
+  if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp }
+  New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+  $zip = Join-Path $tmp 'qnotes.zip'
+  Invoke-WebRequest -UseBasicParsing -Headers @{ 'User-Agent' = 'Q-notes-updater' } -Uri "https://codeload.github.com/$Repo/zip/$sha" -OutFile $zip
+  Expand-Archive -Path $zip -DestinationPath (Join-Path $tmp 'x') -Force
+  $src = Get-ChildItem -Directory (Join-Path $tmp 'x') | Select-Object -First 1
+  if (-not $src) { throw 'The download was empty.' }
+  $src = $src.FullName
+  $man = Get-Content -Raw (Join-Path $src 'manifest.json') | ConvertFrom-Json
+  if ($man.manifest_version -ne 3) { throw 'The download has no proper manifest.json; nothing was changed.' }
+
+  # Copy file by file (adds and replaces, never deletes).
+  $n = 0
+  Get-ChildItem -Path $src -Recurse -File -Force | ForEach-Object {
+    $rel = $_.FullName.Substring($src.Length).TrimStart('\', '/')
+    $top = ($rel -split '[\\/]')[0]
+    if ($SkipTop -contains $top -or $top.StartsWith('.')) { return }
+    if ($rel -notmatch '[\\/]' -and $rel -like '*.md') { return }   # README.md, CLAUDE.md
+    $dest = Join-Path $Root $rel
+    $dir = Split-Path -Parent $dest
+    if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+    Copy-Item -LiteralPath $_.FullName -Destination $dest -Force
+    $n++
+  }
+  Write-Build $sha $time   # last: Q-notes takes this as "all the new files are in"
+  Remove-Item -Recurse -Force $tmp
+  $from = if ($mine) { $mine.Substring(0, 7) } else { 'unknown' }
+  Say ('Updated ' + $from + ' -> ' + $sha.Substring(0, 7) + ' (' + $n + ' files).')
+  Trim-Log
+  exit 0
+} catch {
+  Say ('Could not update: ' + $_.Exception.Message)
+  Trim-Log
+  exit 1
+}
