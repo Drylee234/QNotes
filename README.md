@@ -1,5 +1,23 @@
-# Lazy-Notes
-to convert raw highlights into notes
+# Q-notes: lecture notes that build themselves as you read
+
+**Q-notes** is a free Chrome (and Edge) extension for students. Highlight your
+lecture PDFs, PowerPoint slides, Word documents and web pages, and Q-notes
+turns the highlights into tidy study notes, filed by course and topic. Quiz
+yourself with AI, and read your notes on your phone.
+
+**Website and download: <https://drylee234.github.io/QNotes/>**
+
+- PDF highlighter and slide reader for lectures (.pdf, .pptx, .docx)
+- Notes sorted by course › topic › type (definition, list, quote…)
+- AI help: tidy a highlight, explain it, define a term, quiz yourself
+- Read your notes on your phone, installable as an app
+- [Privacy policy](https://drylee234.github.io/QNotes/privacy.html)
+
+*(Q-notes was called Lazy Notes before; some files and settings still use that name.)*
+
+---
+
+For developers: how the code is laid out.
 
 ## Folders
 
