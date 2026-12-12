@@ -51,7 +51,7 @@ globalThis.LN_TOUR_SLIDES = [
       { frame: "panel", sel: ".note.tools-near .note-handle", text: "Hover a note's <b>left edge</b>: <b>⋮⋮</b> drag to move it…" },
       { frame: "panel", sel: ".note.tools-near .note-indent:last-child", text: "…<b>⇤ ⇥</b> outdent / indent. An indented note belongs to the one above (thin guide line)." },
       { frame: "panel", sel: '.note[data-id="h5"] .fold-btn', text: "<b>▾</b> folds everything under a heading." },
-      { frame: "panel", sel: "#composer-input", text: "Type your own note. <b>Enter</b> saves · <b>Shift+Enter</b> new line · <b>Tab</b> then a chip's letter (H, D, L…) saves it as that type · <b>Ctrl + ↑</b> edits your last note." },
+      { frame: "panel", sel: "#composer-input", text: "Type your own note. <b>Enter</b> saves · <b>Shift+Enter</b> new line · <b>Tab</b> then a number (or the type's first letter: H, D, L…) saves it as that type · <b>Ctrl + ↑</b> edits your last note." },
       { frame: "panel", sel: "#open-viewer-link", text: "<b>All notes</b> · <b>Export topic</b> (Markdown / HTML) · <b>How to use</b>." },
     ],
     bullets: ["Keyboard: click a note, then <b>↑ ↓</b> move between notes, <b>Enter</b> edits, <b>Alt + ↑ ↓</b> moves it, <b>Alt + ← →</b> indents, <b>Delete</b> twice deletes."] },

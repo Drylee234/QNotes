@@ -12,11 +12,11 @@
       ["Double-click blank space", "Pop-up note box right there"],
       ["Right-click › ✎ Quick note here", "Same pop-up note box"],
       ["Hover the Notes tab", "Opens the panel; move away and it closes"],
-      ["Enter · Tab · a letter", "In a note box: Enter saves · Tab picks the type · the letter on a chip saves as that type (H Header, D Definition…) · Esc closes"],
+      ["Enter · Tab · 0–8 or a letter", "In a note box: Enter saves · Tab picks the type · the key on a chip saves as that type (numbers, or letters like H Header, D Definition: both always work) · Esc closes"],
       ["↑ when suggestions show", "Step into the suggestions under the box (word endings or spelling fixes): ← → choose, Enter or Tab takes it, Esc goes back to typing. → alone takes the first ending"],
     ]},
     { title: "Highlighting & saving", rows: [
-      ["Select words", "The save pop-up appears: pick a type (the letter on its chip: H Header, S Sub topic, D Definition, F Formula, L List point, I Important, U Summary, E List head, T Table, N Plain; the old numbers still work) or press Enter for the lit one"],
+      ["Select words", "The save pop-up appears: pick a type (number keys 1–8, or the first letter: H Header, S Sub topic, D Definition, F Formula, L List point, I Important, U Summary, E List head, T Table, N Plain) or press Enter for the lit one. Settings › “Letters on the type chips” shows the letters instead of numbers"],
       ["Tab (in the pop-up)", "Jump from the text box to the type chips"],
       ["Explains: [point]", "After a list, the pop-up offers which list point these words explain (guessed); Enter saves them right under that point, in any order"],
       ["P  (in the pop-up, PDF · slides · Word)", "Page only: the words turn blue on the page but are not added to your notes. Select them again for Unmark"],
@@ -47,7 +47,7 @@
       ["Tab · Shift+Tab  (on a line)", "Indent / outdent it now (⇤ ⇥ also sit just after its last word). Indent goes at most one level past the line above; outdent goes all the way to the left"],
       ["Esc  (on a line)", "Leave the line (saved)"],
       ["Backspace  (empty line of yours)", "Takes the empty line away"],
-      ["Select words across lines", "A type bar pops up: click a type, or its letter (H, S, D, F, L, I, U, E, T, N = Plain). Quote ↓ puts the words in the note box"],
+      ["Select words across lines", "A type bar pops up: click a type, or its key (1–8, T, 0 = Plain, or the first letter: H, S, D, F, L, I, U, E, N = Plain). Quote ↓ puts the words in the note box"],
     ]},
     { title: "Study tab — your notes list", rows: [
       [`${C} + ↑  (empty note box)`, "Your last typed note comes back into the box to edit: Enter saves, Esc stops. If the last note is a highlight (or the box has text), it jumps to the last note instead"],
@@ -60,7 +60,7 @@
       ["Alt + Shift + ← →", "Outdent / indent just that one note"],
       ["Shift + ↑ ↓ · Shift + click", "Pick several notes, then Alt + ← → moves them together (Esc unpicks)"],
       ["← →  (on a heading)", "Fold / unfold what's under it"],
-      ["Tab · Shift+Enter", "In the note box: Tab = Save as (then a chip's letter or Enter) · Shift+Enter = new line"],
+      ["Tab · Shift+Enter", "In the note box: Tab = Save as (then a chip's number or letter, or Enter) · Shift+Enter = new line"],
       ["Hover a note's left edge", "⋮⋮ drag to move · ⇤ ⇥ outdent / indent"],
     ]},
     { title: "All notes (the big page)", rows: [

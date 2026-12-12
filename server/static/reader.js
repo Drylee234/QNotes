@@ -74,7 +74,7 @@ export async function openReader({ root, data, title, id, course = "", topic = "
     </div>
     <div class="rd-scroll"><div class="rd-pages"></div></div>
     <div class="rd-msg"><span class="rd-spin" aria-hidden="true"></span><span class="rd-msg-t">Opening…</span></div>
-    <div class="rd-sel" hidden><button type="button" data-sel="save" class="rd-save" hidden title="Save as a note (Enter · a letter picks the type: H Header, S Sub topic, D Definition, F Formula, L List point, I Important, U Summary, E List head)">＋ Note <kbd>Enter</kbd></button><button type="button" data-sel="explain">✨ Explain</button><button type="button" data-sel="ask">Ask…</button></div>
+    <div class="rd-sel" hidden><button type="button" data-sel="save" class="rd-save" hidden title="Save as a note (Enter · a number or letter picks the type: 1 H Header, 2 S Sub topic, 3 D Definition, 4 F Formula, 5 L List point, 6 I Important, 7 U Summary, 8 E List head)">＋ Note <kbd>Enter</kbd></button><button type="button" data-sel="explain">✨ Explain</button><button type="button" data-sel="ask">Ask…</button></div>
     <button type="button" class="ai-fab rd-ai-fab" hidden><span aria-hidden="true">✨</span> Ask AI</button>
     <section class="rd-sheet min" aria-label="Ask AI">
       <div class="rd-handle" role="button" tabindex="0" aria-label="Show more of the AI chat"><span></span></div>

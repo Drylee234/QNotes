@@ -29,8 +29,8 @@
     "generic"      // Plain: just the words
   ];
   // Compact chips: a short mark, the full name on hover and in the caption.
-  // Keys: the letter from the name (shown on the chip; nothing to remember),
-  // and the old numbers still work (num).
+  // Keys: the letter from the name and the old number both work; the chips
+  // show numbers, or letters with Settings › "Letters on the type chips" (lnTypeKeys).
   const CHIP = {
     "header":     { mark: "H",   name: "Header",     key: "h", num: "1" },
     "sub topic":  { mark: "H2",  name: "Sub topic",  key: "s", num: "2" },
@@ -73,7 +73,10 @@
   let headSplitOn = true; // lnHeadSplit: offer "Heading" + "Definition" for "Heading: words…"
   let pageOnlyOn = true;  // lnPageOnly: "Page only" in the readers' pop-up (shared/page-marks.js)
   let pageOnlyBtnEl = null;
-  storageGet(["lnQuickSelButtons", "lnListHeadType", "lnDropPageNums", "lnDupWarn", "lnHeadSplit", "lnSaveToast", "lnPageOnly"], (r) => {
+  let letterKeys = false; // lnTypeKeys: "letters" shows H, D… on the chips; else numbers (both keys always work)
+  storageGet(["lnQuickSelButtons", "lnListHeadType", "lnDropPageNums", "lnDupWarn", "lnHeadSplit", "lnSaveToast", "lnPageOnly", "lnTypeKeys"], (r) => {
+    letterKeys = r?.lnTypeKeys === "letters";
+    showChipKeys();
     pageOnlyOn = r?.lnPageOnly !== false;
     if (r?.lnSaveToast) saveToast = r.lnSaveToast;
     handoffOn = r?.lnQuickSelButtons !== false;
@@ -85,6 +88,13 @@
   });
   // Off: hidden from the chips, the number keys and ←/→.
   const typesOffered = () => CATEGORIES.filter((c) => c !== "list head" || listHeadOn);
+  const chipKey = (cat) => (letterKeys ? CHIP[cat].key : CHIP[cat].num).toUpperCase();
+  function showChipKeys() {
+    Object.entries(chipEls).forEach(([cat, b]) => {
+      b.title = `${CHIP[cat].name} (${chipKey(cat)})`;
+      b.lastChild.textContent = chipKey(cat);
+    });
+  }
   function showListHeadChip() {
     if (chipEls["list head"]) chipEls["list head"].style.display = listHeadOn ? "" : "none";
   }
@@ -813,11 +823,11 @@
       b.type = "button";
       b.className = "lazy-notes-chip";
       b.setAttribute("role", "radio");
-      b.title = `${c.name} (${c.key.toUpperCase()})`;
+      b.title = `${c.name} (${chipKey(cat)})`;
       b.setAttribute("aria-label", c.name);
       b.innerHTML = `<span class="lazy-notes-chip-mark"></span><span class="lazy-notes-chip-key"></span>`;
       b.firstChild.textContent = c.mark;
-      b.lastChild.textContent = c.key.toUpperCase();
+      b.lastChild.textContent = chipKey(cat);
       b.addEventListener("mousedown", (e) => e.preventDefault());
       b.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -1193,7 +1203,8 @@
   function showChipCaption(cat) {
     if (!chipCaptionEl) return;
     const c = CHIP[cat] || CHIP.generic;
-    chipCaptionEl.textContent = `${c.name} · Enter saves · or press a chip's letter`;
+    chipCaptionEl.textContent = letterKeys ? `${c.name} · Enter saves · or press a chip's letter`
+      : `${c.name} · Enter saves · ${listHeadOn ? "1–8" : "1–7"}, T, 0 = type`;
   }
 
   // Where the chip row goes: right after the hidden category row.
@@ -2212,6 +2223,7 @@
     if (changes.lnDupWarn) dupWarnOn = changes.lnDupWarn.newValue !== false;
     if (changes.lnSaveToast) saveToast = changes.lnSaveToast.newValue || "small";
     if (changes.lnHeadSplit) headSplitOn = changes.lnHeadSplit.newValue !== false;
+    if (changes.lnTypeKeys) { letterKeys = changes.lnTypeKeys.newValue === "letters"; showChipKeys(); }
     if (changes.lnListHeadType) { listHeadOn = changes.lnListHeadType.newValue !== false; showListHeadChip(); }
 
     // Storage is the source of truth for on/off: extension pages (the PDF

@@ -37,7 +37,7 @@
   const UNDO_MS = 6000;
 
   // Settings (all on unless switched off).
-  const SETTING_KEYS = ["lnQuickWhenFolded", "lnQuickDblClick", "lnQuickSelButtons", "lnQuickMenu", "lnQuickFloat", "lnPanelMode", "lnListHeadType", "lnPlainInBoxes"];
+  const SETTING_KEYS = ["lnQuickWhenFolded", "lnQuickDblClick", "lnQuickSelButtons", "lnQuickMenu", "lnQuickFloat", "lnPanelMode", "lnListHeadType", "lnPlainInBoxes", "lnTypeKeys"];
   const settings = {};
   const on = (k) => settings[k] !== false;
   chrome.storage.local.get(SETTING_KEYS, (r) => Object.assign(settings, r));
@@ -76,10 +76,8 @@
     b.type = "button";
     b.className = "lnq-chip";
     b.setAttribute("role", "radio");
-    b.title = `${t.name} (${t.key.toUpperCase()})`;
     b.innerHTML = `<span class="lnq-mark"></span><span class="lnq-key"></span>`;
     b.firstChild.textContent = t.mark;
-    b.lastChild.textContent = t.key.toUpperCase();
     b.addEventListener("mousedown", (e) => e.preventDefault());
     b.addEventListener("click", () => { pick(t.cat); save(); });
     chips[t.cat] = b;
@@ -159,6 +157,11 @@
     input.placeholder = quote ? "Your note about it (optional)…" : "Type a note…";
     chips["my note"].hidden = !!quote;           // a quote is a highlight
     chips["list head"].hidden = !on("lnListHeadType");
+    TYPES.forEach((t) => {   // numbers, or letters (Settings › lnTypeKeys); both keys always work
+      const k = (settings.lnTypeKeys === "letters" ? t.key : t.num).toUpperCase();
+      chips[t.cat].title = `${t.name} (${k})`;
+      chips[t.cat].lastChild.textContent = k;
+    });
     // Plain: for a quote (words from the page); for your own words only when
     // "Plain in note boxes" is on. Otherwise 0 means Note.
     chips.generic.hidden = !quote && settings.lnPlainInBoxes !== true;
