@@ -237,3 +237,9 @@ chrome.tabs.onUpdated.addListener(async (tabId, info) => {
   await checkDrive({ force: true });
   if (!q.get("error")) setTimeout(() => chrome.tabs.remove(tabId).catch(() => {}), 1500);
 });
+
+// Signed in or out (or as someone else): forget the old list, look again.
+chrome.storage.onChanged.addListener((c, area) => {
+  if (area !== "local" || !c.lnSyncKey || c.lnSyncKey.newValue === c.lnSyncKey.oldValue) return;
+  chrome.storage.local.set({ lnDrive: {} }).then(() => { if (c.lnSyncKey.newValue) checkDrive({ force: true }); });
+});

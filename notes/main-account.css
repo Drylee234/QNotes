@@ -1,0 +1,120 @@
+/* Q-notes — main page: sign-in card, account chip (notes/main-account.js)
+   and the Google Drive section (sidepanel/drive-home.js). */
+
+/* ── Sign-in card ── */
+#signin-card {
+  display: flex; gap: 28px; align-items: center; margin: 0 0 28px; padding: 26px 28px;
+  border-radius: 16px; border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border));
+  background:
+    radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, #d946ef 12%, transparent) 0%, transparent 55%),
+    linear-gradient(120deg, color-mix(in srgb, var(--accent) 10%, var(--bg)) 0%, var(--bg) 100%);
+}
+#signin-card[hidden] { display: none; }
+.si-text { flex: 1; min-width: 0; }
+#signin-card h2 { margin: 0 0 4px; font-size: 22px; letter-spacing: -0.01em; }
+#signin-card p { margin: 0 0 16px; color: var(--sec); font-size: 14px; }
+.si-perks { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 0 0 20px; padding: 0; }
+.si-perks li { display: flex; align-items: center; gap: 9px; padding: 9px 11px; min-width: 0; border-radius: 12px; background: var(--bg); border: 1px solid var(--border); }
+.si-perks b { display: block; font-size: 13px; }
+.si-perks small { display: block; font-size: 11.5px; color: var(--sec); }
+.si-ic { font-size: 20px; }
+.si-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+
+/* Google's own button look (Sign in with Google branding guidelines:
+   white fill, #747775 border, #1F1F1F text, pill, logo on the left). */
+.gsi-btn {
+  display: inline-flex; align-items: center; gap: 10px; height: 40px; padding: 0 16px 0 12px;
+  border-radius: 20px; border: 1px solid #747775; background: #fff; color: #1f1f1f;
+  font: 500 14px/20px Roboto, "Segoe UI", Arial, sans-serif; cursor: pointer;
+  transition: box-shadow .15s, background .15s;
+}
+.gsi-btn:hover { background: #f8f9fb; box-shadow: 0 1px 3px rgba(60, 64, 67, .3), 0 1px 3px 1px rgba(60, 64, 67, .15); }
+.gsi-btn[hidden] { display: none; }
+:root[data-theme="dark"] .gsi-btn { background: #131314; border-color: #8e918f; color: #e3e3e3; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .gsi-btn { background: #131314; border-color: #8e918f; color: #e3e3e3; } }
+
+.si-email, .si-later { border: 0; background: none; font: inherit; cursor: pointer; padding: 6px 4px; border-radius: 6px; }
+.si-email { color: var(--accent); font-weight: 600; font-size: 14px; }
+.si-email:hover { background: var(--accent-soft); }
+.si-email.si-primary { background: var(--accent); color: var(--on-accent); padding: 9px 16px; border-radius: 20px; }
+.si-later { color: var(--dim); font-size: 13px; margin-left: auto; }
+.si-later:hover { color: var(--pri); }
+.si-status { font-size: 12.5px; color: var(--sec); margin-top: 8px; }
+.si-status:empty { display: none; }
+
+/* The little picture: laptop + phone + Drive folder. */
+.si-art { flex: none; position: relative; width: 220px; height: 150px; }
+.si-lap { position: absolute; left: 0; top: 26px; width: 146px; height: 92px; border-radius: 8px 8px 2px 2px; border: 6px solid #1f2937; border-bottom-width: 4px; background: #fff; padding: 10px; box-sizing: border-box; }
+.si-lap::after { content: ""; position: absolute; left: -20px; right: -20px; bottom: -13px; height: 8px; border-radius: 0 0 8px 8px; background: #9ca3af; }
+.si-lap i { display: block; height: 7px; margin-bottom: 7px; border-radius: 3px; background: #e5e7eb; }
+.si-lap i:first-child { width: 62%; background: #fde68a; }
+.si-lap i:nth-child(2) { width: 86%; }
+.si-lap i:nth-child(3) { width: 70%; background: color-mix(in srgb, var(--accent) 30%, #fff); }
+.si-phone { position: absolute; right: 6px; top: 0; width: 72px; height: 140px; border-radius: 14px; background: #1f2937; padding: 6px; box-sizing: border-box; box-shadow: 0 10px 24px rgba(0, 0, 0, .18); }
+.si-phone i { display: block; height: 100%; border-radius: 9px; background: repeating-linear-gradient(#fff 0 12px, #e5e7eb 12px 14px); }
+.si-folder, .si-spark { position: absolute; display: grid; place-items: center; border-radius: 14px; background: var(--bg); border: 1px solid var(--border); box-shadow: 0 6px 16px rgba(0, 0, 0, .12); }
+.si-folder { left: 104px; top: 96px; width: 50px; height: 50px; font-size: 24px; }
+.si-spark { left: 118px; top: 2px; width: 36px; height: 36px; font-size: 17px; border-radius: 50%; }
+@media (max-width: 760px) { .si-art { display: none; } }
+
+/* ── Account chip (top bar, right) ── */
+.acc-chip { display: inline-flex; align-items: center; gap: 8px; margin-left: 6px; padding: 3px 10px 3px 3px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg); color: var(--pri); font: inherit; font-size: 13px; cursor: pointer; }
+.acc-chip[hidden] { display: none; }
+.acc-chip:hover { background: var(--hover); }
+.acc-av { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: 12px; }
+.acc-name { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acc-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--border-strong); }
+.acc-dot.ok { background: #16a34a; }
+.acc-dot.bad { background: #e0a100; }
+
+/* ── Google Drive section ── */
+#drive[hidden], #drive-add[hidden], #drive-browser[hidden], #drive-msg[hidden] { display: none; }
+#drive .list-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+#drive .section-title { margin-bottom: 10px; }
+#drive .open-doc-link { border: 0; background: none; color: var(--accent); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; padding: 3px 6px; border-radius: 6px; }
+#drive .open-doc-link:hover { background: var(--accent-soft); }
+#drive .open-doc-link[hidden] { display: none; }
+#drive-msg { font-size: 13px; color: var(--sec); margin: 0 0 12px; padding: 14px 16px; border: 1px dashed var(--border-strong); border-radius: var(--radius); background: var(--bg); }
+.drive-link { border: 0; background: none; padding: 0 2px; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+.drive-link:hover { text-decoration: underline; }
+#drive-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; align-items: start; }
+.drive-folder { border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); overflow: hidden; }
+.drive-fhead { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: var(--surface); cursor: pointer; min-width: 0; }
+.drive-fhead:hover { background: var(--hover); }
+.drive-fold { border: 0; background: none; color: var(--sec); padding: 0; width: 14px; font-size: 11px; cursor: pointer; }
+.drive-fname { font-weight: 650; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drive-fmeta { margin-left: auto; flex: none; font-size: 12px; color: var(--dim); white-space: nowrap; }
+.drive-rm { flex: none; border: 0; background: none; color: var(--dim); font: inherit; font-size: 15px; padding: 0 4px; cursor: pointer; border-radius: 4px; visibility: hidden; }
+.drive-fhead:hover .drive-rm, .drive-rm.sure { visibility: visible; }
+.drive-rm.sure { color: var(--danger); font-size: 12px; font-weight: 600; }
+.drive-ferr { font-size: 12.5px; color: var(--danger); padding: 8px 12px; }
+.drive-folder .cr-empty { padding: 10px 12px; font-size: 12.5px; color: var(--dim); }
+.drive-file { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-top: 1px solid var(--border); min-width: 0; }
+.drive-file:hover { background: var(--hover); }
+.drive-file .doc-icon { flex: none; width: 28px; height: 34px; display: grid; place-items: center; border-radius: 4px; border: 1px solid var(--border); background: #fff; color: #c0392b; font-size: 8.5px; font-weight: 700; }
+.drive-file .doc-icon.pptx { color: #d4570f; }
+.drive-file .doc-icon.docx { color: #2b579a; }
+.drive-file .cr-text { flex: 1; min-width: 0; }
+.drive-file .cr-name { font-weight: 600; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drive-file .cr-meta { font-size: 12px; color: var(--sec); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drive-tag { display: inline-block; font-size: 10px; font-weight: 700; color: #1a73e8; border: 1px solid currentColor; border-radius: 3px; padding: 0 4px; line-height: 14px; }
+.drive-new { flex: none; background: var(--accent); color: var(--on-accent); font-size: 10px; font-weight: 700; border-radius: 8px; padding: 1px 7px; }
+.drive-open { flex: none; border: 1px solid var(--border); background: var(--bg); color: var(--accent); font: inherit; font-size: 12.5px; font-weight: 600; padding: 4px 11px; border-radius: 6px; cursor: pointer; }
+.drive-open:hover { background: var(--accent-soft); border-color: var(--accent); }
+.drive-more { font-size: 12.5px; padding: 8px 12px; display: block; border-top: 1px solid var(--border); width: 100%; text-align: left; }
+#drive-add { max-width: 520px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); margin-bottom: 14px; box-shadow: var(--shadow); }
+#drive-add .field-label { display: block; margin: 12px 0 5px; font-size: 12px; font-weight: 600; color: var(--sec); }
+#drive-add .field-label:first-child { margin-top: 0; }
+#drive-link, #drive-course { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--bg); color: var(--pri); font: inherit; font-size: 13.5px; }
+.drive-hint { font-size: 12px; color: var(--dim); margin-top: 5px; }
+#drive-browser { margin-top: 8px; max-height: 240px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; padding: 6px; font-size: 13px; }
+.drive-crumbs { font-size: 12.5px; color: var(--dim); margin-bottom: 4px; }
+.drive-brow { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 2px 6px; border-radius: 5px; }
+.drive-brow:hover { background: var(--hover); }
+.drive-bname { border: 0; background: none; color: var(--pri); font: inherit; text-align: left; cursor: pointer; padding: 4px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drive-check { display: flex; align-items: center; gap: 7px; font-size: 13px; margin-top: 8px; }
+#drive-form-msg { font-size: 12.5px; color: var(--danger); margin-top: 8px; }
+#drive-form-msg:empty { display: none; }
+.drive-actions { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+.drive-btn { border: 0; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; font-size: 13.5px; padding: 7px 14px; border-radius: 8px; cursor: pointer; }
+.drive-btn:hover { background: var(--accent-hover); }

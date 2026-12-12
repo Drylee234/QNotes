@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="notes/notes.css" />
 <link rel="stylesheet" href="notes/viewer.css" />
 <link rel="stylesheet" href="shared/settings.css" />
+<link rel="stylesheet" href="notes/main-account.css" />
 <script src="shared/diag.js"></script>
 <script src="shared/theme.js"></script>
 <script src="shared/brand.js"></script>
@@ -33,10 +34,36 @@
   <main id="search-results" hidden></main>
 
   <div id="home-sections">
+    <!-- Signed out: "Your notes, everywhere" (notes/main-account.js). -->
+    <section id="signin-card" hidden></section>
+
     <section id="recent-docs" class="home-section" aria-labelledby="recent-docs-title">
       <h2 class="section-title" id="recent-docs-title">Continue reading</h2>
       <p class="rd-empty" hidden>PDFs and slides you open will show here.</p>
       <div id="recent-docs-grid"></div>
+    </section>
+
+    <!-- Google Drive folders: listed, marked Drive, opened only on Open
+         (sidepanel/drive-home.js, the same as the panel's Home). -->
+    <section id="drive" class="home-section" hidden>
+      <div class="list-head">
+        <h2 class="section-title">Google Drive</h2>
+        <button id="drive-add-btn" class="open-doc-link" type="button">+ Add a folder</button>
+      </div>
+      <div id="drive-msg" hidden></div>
+      <div id="drive-add" hidden>
+        <label class="field-label" for="drive-link">Folder</label>
+        <input id="drive-link" type="text" placeholder="Paste a Drive folder link" autocomplete="off" spellcheck="false">
+        <div class="drive-hint">Yours or one shared with you, or <button id="drive-browse" class="drive-link" type="button">browse my Drive…</button></div>
+        <div id="drive-browser" hidden></div>
+        <label class="field-label" for="drive-course">File its documents under</label>
+        <select id="drive-course" class="select"></select>
+        <label class="drive-check"><input id="drive-sub" type="checkbox" checked> Include sub-folders</label>
+        <label class="drive-check"><input id="drive-notify" type="checkbox" checked> Tell me when new files arrive</label>
+        <div id="drive-form-msg"></div>
+        <div class="drive-actions"><button id="drive-save" class="drive-btn" type="button">Add folder</button><button id="drive-cancel" class="drive-link" type="button">Cancel</button></div>
+      </div>
+      <div id="drive-list"></div>
     </section>
 
     <section id="recent-notes" class="home-section" aria-labelledby="recent-notes-title">
@@ -64,5 +91,7 @@
 <script src="shared/recent-docs.js"></script>
 <script src="notes/viewer.js"></script>
 <script src="shared/start-page.js"></script>
+<script src="sidepanel/drive-home.js"></script>
+<script src="notes/main-account.js"></script>
 </body>
 </html>
