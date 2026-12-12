@@ -331,6 +331,11 @@ body[data-page="courses"] #app { max-width: 900px; }
 .topbar-btn { border: 0; background: transparent; font: inherit; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
 .crumbs + .topbar-link { margin-left: auto; }
 
+/* "☆ Start here" (shared/start-page.js): a pill; filled once it's your start page */
+.topbar-btn.start-here { border: 1px solid var(--border); border-radius: 999px; padding: 3px 11px; color: var(--accent); }
+.topbar-btn.start-here:hover { background: var(--hover); color: var(--accent); }
+.topbar-btn.start-here.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+
 /* Settings dialog */
 .settings-dialog {
   width: min(360px, calc(100vw - 32px)); margin: auto; padding: 16px 18px 14px;

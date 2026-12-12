@@ -15,11 +15,13 @@
 //   "Old ways" = switches that bring back something changed or removed (all
 //   off by default). Changed lines get a dot + ↺; "Find a setting" filters.
 //   lnNoteGap "tight"|"roomy", lnToolsSize "big"|"small", lnTourOnReload.
+//   lnStartPage "now"|"main"|"home"|"last": what the toolbar button opens
+//   (background.js; lnLastPlace is written by shared/start-page.js).
 // Needs shared/settings.css.
 
 globalThis.LazySettings = (() => {
   // "More options": on unless switched off (lnPanelMode: "tab" | "docked").
-  const MORE_KEYS = ["lnPanelMode", "lnQuickDblClick", "lnQuickWhenFolded", "lnQuickSelButtons", "lnQuickMenu", "lnQuickFloat", "lnEdgeTab", "lnDocCaret", "lnDocSnap", "lnDocWordsOn", "lnTypingHints", "lnPunctFix", "lnListHeadType", "lnDropPageNums", "lnDupWarn", "lnHeadSplit", "lnGroupIndent", "lnSendReports", "lnBoldItalic", "lnPlainInBoxes", "lnTypeKeys", "lnDropPlain", "lnPanelFade", "lnEmbedHome", "lnPanelHover", "lnPanelHoverMs", "lnPanelHoverCloseMs", "lnReaderFullscreen", "lnPdfBarHide", "lnPdfBarClick", "lnPdfBarEdge", "lnPagePanelOwn", "lnPagePanelMode", "lnReaderNativePanel", "lnAiOn", "lnAskPlace", "lnNoteGap", "lnToolsSize", "lnTourOnReload", "lnIndentAlone", "lnIndentFollowLists", "lnAiOffline", "lnAiShowModel", "lnAiPicker", "lnAiFigHint", "lnOnlineStatus", "lnHabits", "lnEditLastInList", "lnEditCard", "lnSaveToast", "lnEdgeStyle", "lnAiView", "lnDocBackup", "lnStudyAnywhere", "lnSettingsSmall", "lnAcTypos", "lnAcGuess", "lnAcBolder", "lnAcSentence", "lnAcCaps", "lnAcAllCaps", "lnAcApos", "lnAcRepeats", "lnAcSplit", "lnAcLearned", "lnUpdateAlert", "lnUpdateAutoReload", "lnOldNoteLook", "lnNextNoteBar", "lnWriteAfter", "lnKeepEdgeLines", "lnNoteCards", "lnPageOnly", "lnNestLines"];
+  const MORE_KEYS = ["lnPanelMode", "lnQuickDblClick", "lnQuickWhenFolded", "lnQuickSelButtons", "lnQuickMenu", "lnQuickFloat", "lnEdgeTab", "lnDocCaret", "lnDocSnap", "lnDocWordsOn", "lnTypingHints", "lnPunctFix", "lnListHeadType", "lnDropPageNums", "lnDupWarn", "lnHeadSplit", "lnGroupIndent", "lnSendReports", "lnBoldItalic", "lnPlainInBoxes", "lnTypeKeys", "lnDropPlain", "lnPanelFade", "lnEmbedHome", "lnPanelHover", "lnPanelHoverMs", "lnPanelHoverCloseMs", "lnReaderFullscreen", "lnPdfBarHide", "lnPdfBarClick", "lnPdfBarEdge", "lnPagePanelOwn", "lnPagePanelMode", "lnReaderNativePanel", "lnAiOn", "lnAskPlace", "lnNoteGap", "lnToolsSize", "lnTourOnReload", "lnIndentAlone", "lnIndentFollowLists", "lnAiOffline", "lnAiShowModel", "lnAiPicker", "lnAiFigHint", "lnOnlineStatus", "lnHabits", "lnEditLastInList", "lnEditCard", "lnSaveToast", "lnEdgeStyle", "lnAiView", "lnDocBackup", "lnStudyAnywhere", "lnSettingsSmall", "lnAcTypos", "lnAcGuess", "lnAcBolder", "lnAcSentence", "lnAcCaps", "lnAcAllCaps", "lnAcApos", "lnAcRepeats", "lnAcSplit", "lnAcLearned", "lnUpdateAlert", "lnUpdateAutoReload", "lnOldNoteLook", "lnNextNoteBar", "lnWriteAfter", "lnKeepEdgeLines", "lnNoteCards", "lnPageOnly", "lnNestLines", "lnStartPage"];
 
   const MARKUP = `
     <input type="search" class="set-find" placeholder="Find a setting…" aria-label="Find a setting" spellcheck="false" />
@@ -72,6 +74,14 @@ globalThis.LazySettings = (() => {
       <button type="button" data-value="dock" role="radio" title="On the right edge; the page makes room">Docked</button>
       <button type="button" data-value="float" role="radio" title="A box over the page: drag, resize, fold; fades when the mouse is away">Floating</button>
     </div></div>
+    <div class="set-item"><div class="set-label">Start Q-notes on</div>
+    <div class="seg seg--wrap" data-key="lnStartPage" data-default="now" role="radiogroup" aria-label="Start Q-notes on">
+      <button type="button" data-value="now" role="radio" title="As before: the notes panel on Study on a web page, Home on a new tab">As now</button>
+      <button type="button" data-value="main" role="radio" title="Your notes (courses, Drive, sign-in) in a tab">Main page</button>
+      <button type="button" data-value="home" role="radio" title="The notes panel, opening on Home instead of Study">Panel Home</button>
+      <button type="button" data-value="last" role="radio" title="The main page or the panel view you used last">Where I left off</button>
+    </div>
+    <div class="set-group-note set-start-note">What the Q-notes toolbar button opens. Alt+Shift+L always opens the notes panel; in the readers the button opens their panel as before.</div></div>
     <div class="set-item"><label class="set-check"><input type="checkbox" data-key="lnAskPlace" /> Ask which course &amp; topic a new document's notes go to (suggests one)</label></div>
     <div class="set-item"><label class="set-check"><input type="checkbox" data-key="lnDocAutoSelect" /> Opening a document switches to the course &amp; topic it saved to last</label></div>
     <div class="set-item"><label class="set-check"><input type="checkbox" data-key="pptxAutoOpen" /> Open PowerPoint (.pptx) downloads in Q-notes</label></div>

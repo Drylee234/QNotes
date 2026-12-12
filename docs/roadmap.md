@@ -308,7 +308,7 @@ Today a topic reads like a pile of highlights. The parts that already feel like 
 ## 5. All notes / editing
 - ✅ Typed notes editable there; ↑ ↓ ⇤ ⇥ and Alt + arrows.
 
-- 💡 **Choose your home: the main page (side panel Home) or "All notes"** (owner, 2026-11-27): a setting for which one opens first (e.g. from the toolbar button / new tab / reader logo).
+- ✅ (4.4, see "Pick the page you land on" in section 6) **Choose your home: the main page (side panel Home) or "All notes"** (owner, 2026-11-27): a setting for which one opens first (e.g. from the toolbar button / new tab / reader logo).
   **Why:** "we're sleeping on the All notes page": it's the fullest view (every course, editing, export) but you have to go looking for it.
 - 💡 **Give All notes more love**: make it a first-class place to study, not just a browser of notes. Investigate with image options first.
 
@@ -448,7 +448,8 @@ Today a topic reads like a pile of highlights. The parts that already feel like 
   - 📘 Testing-mode consent screen = reconnect every 7 days; publishing (unverified) removes it.
 
 - 💡 **Drive + Google sign-in on the main page** (owner, 2026-12-12: "it doesnt ncessary have to be on the side panel… the main page is still there… google login… make it more graphic"). Mockups: Image 1 (signed out: a "Your notes, everywhere" card with Continue with Google + phone/AI/Drive perks) and Image 2 (signed in: account chip in the top bar, Google Drive folders as cards above Recent notes). **Why:** the side panel is narrow; the main page has room, and sign-in is buried in Settings › Account & sync.
-- 💡 **Pick the page you land on** (owner, 2026-12-12: "remember to let a user pick what page he wishes to land"). A setting for where Q-notes opens first (e.g. main page, side panel Home, Study). **Why:** different users start from different places; to confirm with the owner which "landing" he means before building.
+- ✅ **Pick the page you land on** (owner, 2026-12-12: "remember to let a user pick what page he wishes to land"; built in 4.4). Settings › Everyday › **Start Q-notes on**: As now (default, kept: the button still goes straight to Study on a web page) · Main page (courses.html in a tab, reused if open; a blank new tab becomes it) · Panel Home · Where I left off (`lnLastPlace`). Alt+Shift+L always opens the panel; the readers' button is unchanged. "☆ Start here" on the main page's top bar sets it in one click. Code: `background/background.js` (onToolbarClick), `shared/start-page.js`. Not done: replacing Chrome's new tab page (Chrome asks every user and it can't be a setting).
+  **Why:** different users start from different places; the main page (Drive, sign-in, courses) had no way in except the reader logo / "All notes" link.
 
 ## 7. Learning / onboarding
 - ✅ How to use page, ? key, tour.

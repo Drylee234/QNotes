@@ -46,7 +46,34 @@ function enableOnNewTab(tabId, url) {
 chrome.tabs.onUpdated.addListener((tabId, _i, tab) => enableOnNewTab(tabId, tab.url || tab.pendingUrl));
 chrome.tabs.onCreated.addListener((tab) => enableOnNewTab(tab.id, tab.pendingUrl || tab.url));
 
-chrome.action.onClicked.addListener((tab) => {
+// "Start Q-notes on" (Settings, lnStartPage): "now" (default) = as below;
+// "main" = the main page (courses.html) in a tab; "home" = the panel on Home
+// (shared/start-page.js picks the view); "last" = the main page if you were
+// there last (lnLastPlace), else the panel. Kept in memory: chrome.sidePanel.open
+// only works straight inside the click. Alt+Shift+L always opens the panel.
+const start = { page: "now", last: "" };
+chrome.storage.local.get(["lnStartPage", "lnLastPlace"], (r) => { start.page = r?.lnStartPage || "now"; start.last = r?.lnLastPlace || ""; });
+chrome.storage.onChanged.addListener((c, a) => {
+  if (a !== "local") return;
+  if (c.lnStartPage) start.page = c.lnStartPage.newValue || "now";
+  if (c.lnLastPlace) start.last = c.lnLastPlace.newValue || "";
+});
+const MAIN_URL = chrome.runtime.getURL("courses.html");
+const ALL_NOTES_RE = new RegExp("^" + chrome.runtime.getURL("").replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(courses|topics|display)\\.html");
+// The main page: the tab it's already in (this window first), or a new one
+// (a blank new tab becomes it).
+function openMainPage(tab) {
+  chrome.tabs.query({ url: MAIN_URL + "*" }, (found) => {
+    const t = (found || []).find((x) => x.windowId === tab?.windowId) || (found || [])[0];
+    if (t) { chrome.tabs.update(t.id, { active: true }); chrome.windows.update(t.windowId, { focused: true }).catch?.(() => {}); return; }
+    if (tab && isNewTab(tab.url || tab.pendingUrl)) chrome.tabs.update(tab.id, { url: MAIN_URL });
+    else chrome.tabs.create({ url: MAIN_URL, windowId: tab?.windowId, index: tab?.index != null ? tab.index + 1 : undefined });
+  });
+}
+
+function onToolbarClick(tab) {
+  const wantsMain = start.page === "main" || (start.page === "last" && start.last === "main");
+  if (wantsMain && !isReader(tab.url) && !ALL_NOTES_RE.test(tab.url || "")) { openMainPage(tab); return; }
   if (isNewTab(tab.url || tab.pendingUrl)) {
     enableOnNewTab(tab.id, tab.url || tab.pendingUrl);
     chrome.sidePanel.open({ tabId: tab.id }).catch(() => {});   // inside the click: allowed
@@ -57,7 +84,9 @@ chrome.action.onClicked.addListener((tab) => {
   } else {
     togglePanelFor(tab);   // ours on the page (or in a small window on pages that can't hold it)
   }
-});
+}
+chrome.action.onClicked.addListener(onToolbarClick);
+globalThis.lnToolbarClick = onToolbarClick;   // for tests (the button can't be clicked from a script)
 
 // Chrome's own side panel: off everywhere while our own panel is in use
 // (lnPagePanelOwn, default on). Readers can keep it with lnReaderNativePanel.
