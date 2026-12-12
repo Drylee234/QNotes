@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Q-notes",
-  "version": "4.2",
+  "version": "4.3",
   "description": "Highlight text on any page, tag it by category, save it as a structured note.",
 
   "permissions": [
