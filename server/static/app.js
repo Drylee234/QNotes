@@ -367,7 +367,9 @@
   });
 
   // ── writing in a topic ──
-  const TYPE_KEYS = { "1": "header", "2": "sub topic", "3": "definition", "4": "formula", "5": "list point", "6": "note", "7": "summary", "8": "list head", "9": "", "0": "generic" };
+  // Keys: the number (shown on the chip) or the letter from the name (H Header, D Definition…).
+  const TYPE_KEYS = { "1": "header", "2": "sub topic", "3": "definition", "4": "formula", "5": "list point", "6": "note", "7": "summary", "8": "list head", "9": "", "0": "generic",
+    "h": "header", "s": "sub topic", "d": "definition", "f": "formula", "l": "list point", "i": "note", "u": "summary", "e": "list head", "o": "", "n": "generic" };
   const TYPE_LOOK = { "": ["✎", "9", "Note"], "header": ["H", "1", "Header"], "sub topic": ["H2", "2", "Sub topic"], "definition": ["Def", "3", "Definition"],
     "formula": ["ƒx", "4", "Formula"], "list point": ["•", "5", "List point"], "note": ["!", "6", "Important"], "summary": ["Σ", "7", "Summary"],
     "list head": ["≡", "8", "List head"], "generic": ["¶", "0", "Plain"] };
@@ -512,14 +514,14 @@
   }
 
   // The note box under the notes: Enter saves, Shift+Enter a new line, Tab
-  // the types (a number saves as it), Alt+←/→ the level, Ctrl+↑ edits the last note.
+  // the types (a number or the type's first letter saves as it), Alt+←/→ the level, Ctrl+↑ edits the last note.
   function noteBox(c, t, notes) {
     const k = topicKey(c, t);
     const box = document.createElement("section");
     box.className = "composer";
     box.innerHTML = `<div class="cmp-chips" role="radiogroup" aria-label="Save as" hidden>${TYPE_ORDER.map((ty) =>
         `<button type="button" class="cmp-chip" data-t="${ty}" title="${TYPE_LOOK[ty][2]} (${TYPE_LOOK[ty][1]})"><b>${TYPE_LOOK[ty][0]}</b><span>${TYPE_LOOK[ty][1]}</span></button>`).join("")}
-        <span class="cmp-cap">a number saves as it · Enter saves · Esc back</span></div>
+        <span class="cmp-cap">a number or first letter saves as it · Enter saves · Esc back</span></div>
       <div class="cmp-row"><button type="button" class="cmp-type" title="Save as… (Tab)"></button>
         <textarea class="cmp-input" rows="1" placeholder="Write a note… Enter saves · Shift+Enter new line · Tab: type" aria-label="Write a note"></textarea></div>
       <div class="cmp-place"><span class="cmp-lv"></span><button type="button" class="cmp-out" title="One level out (Alt+←)">⇤</button><button type="button" class="cmp-in" title="One level in (Alt+→)">⇥</button></div>`;
@@ -561,7 +563,7 @@
     chips.addEventListener("keydown", (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const order = TYPE_ORDER, focused = document.activeElement?.dataset?.t;
-      if (e.key in TYPE_KEYS) { e.preventDefault(); chips.hidden = true; save(TYPE_KEYS[e.key]); return; }
+      if (e.key.toLowerCase() in TYPE_KEYS) { e.preventDefault(); chips.hidden = true; save(TYPE_KEYS[e.key.toLowerCase()]); return; }
       if (e.key === "Escape" || (e.key === "Tab" && e.shiftKey)) { e.preventDefault(); closeChips(); return; }
       if (e.key === "Enter") { e.preventDefault(); chips.hidden = true; save(focused ?? boxType); return; }
       if (/^Arrow(Left|Right|Up|Down)$/.test(e.key)) {

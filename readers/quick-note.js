@@ -16,28 +16,28 @@
 //           back to the page) and what you type becomes its annotation.
 //
 // Keys: Enter saves, Shift+Enter new line, Tab → type chips (←/→ or the
-// number saves as that type, Enter saves), Shift+Tab back, Esc closes.
+// chip's letter (or its old number) saves as that type, Enter saves), Shift+Tab back, Esc closes.
 
 (() => {
   if (globalThis.LazyNotesQuick) return;
 
   const TYPES = [
-    { cat: "my note",    mark: "✎",   name: "Note",       key: "9" },
-    { cat: "header",     mark: "H",   name: "Header",     key: "1" },
-    { cat: "sub topic",  mark: "H2",  name: "Sub topic",  key: "2" },
-    { cat: "definition", mark: "Def", name: "Definition", key: "3" },
-    { cat: "formula",    mark: "ƒx",  name: "Formula",    key: "4" },
-    { cat: "list point", mark: "•",   name: "List point", key: "5" },
-    { cat: "note",       mark: "!",   name: "Important",  key: "6" },
-    { cat: "summary",    mark: "Σ",   name: "Summary",    key: "7" },
-    { cat: "list head",  mark: "≡",   name: "List head",  key: "8" },
-    { cat: "table",      mark: "▦",   name: "Table",      key: "t" },
-    { cat: "generic",    mark: "¶",   name: "Plain",      key: "0" }
+    { cat: "my note",    mark: "✎",   name: "Note",       key: "o", num: "9" },
+    { cat: "header",     mark: "H",   name: "Header",     key: "h", num: "1" },
+    { cat: "sub topic",  mark: "H2",  name: "Sub topic",  key: "s", num: "2" },
+    { cat: "definition", mark: "Def", name: "Definition", key: "d", num: "3" },
+    { cat: "formula",    mark: "ƒx",  name: "Formula",    key: "f", num: "4" },
+    { cat: "list point", mark: "•",   name: "List point", key: "l", num: "5" },
+    { cat: "note",       mark: "!",   name: "Important",  key: "i", num: "6" },
+    { cat: "summary",    mark: "Σ",   name: "Summary",    key: "u", num: "7" },
+    { cat: "list head",  mark: "≡",   name: "List head",  key: "e", num: "8" },
+    { cat: "table",      mark: "▦",   name: "Table",      key: "t", num: "t" },
+    { cat: "generic",    mark: "¶",   name: "Plain",      key: "n", num: "0" }
   ];
   const UNDO_MS = 6000;
 
   // Settings (all on unless switched off).
-  const SETTING_KEYS = ["lnQuickWhenFolded", "lnQuickDblClick", "lnQuickSelButtons", "lnQuickMenu", "lnQuickFloat", "lnPanelMode", "lnListHeadType", "lnPlainInBoxes"];
+  const SETTING_KEYS = ["lnQuickWhenFolded", "lnQuickDblClick", "lnQuickSelButtons", "lnQuickMenu", "lnQuickFloat", "lnPanelMode", "lnListHeadType", "lnPlainInBoxes", "lnTypeKeys"];
   const settings = {};
   const on = (k) => settings[k] !== false;
   chrome.storage.local.get(SETTING_KEYS, (r) => Object.assign(settings, r));
@@ -76,10 +76,8 @@
     b.type = "button";
     b.className = "lnq-chip";
     b.setAttribute("role", "radio");
-    b.title = `${t.name} (${t.key})`;
     b.innerHTML = `<span class="lnq-mark"></span><span class="lnq-key"></span>`;
     b.firstChild.textContent = t.mark;
-    b.lastChild.textContent = t.key;
     b.addEventListener("mousedown", (e) => e.preventDefault());
     b.addEventListener("click", () => { pick(t.cat); save(); });
     chips[t.cat] = b;
@@ -159,6 +157,11 @@
     input.placeholder = quote ? "Your note about it (optional)…" : "Type a note…";
     chips["my note"].hidden = !!quote;           // a quote is a highlight
     chips["list head"].hidden = !on("lnListHeadType");
+    TYPES.forEach((t) => {   // numbers, or letters (Settings › lnTypeKeys); both keys always work
+      const k = (settings.lnTypeKeys === "letters" ? t.key : t.num).toUpperCase();
+      chips[t.cat].title = `${t.name} (${k})`;
+      chips[t.cat].lastChild.textContent = k;
+    });
     // Plain: for a quote (words from the page); for your own words only when
     // "Plain in note boxes" is on. Otherwise 0 means Note.
     chips.generic.hidden = !quote && settings.lnPlainInBoxes !== true;
@@ -258,7 +261,8 @@
   chipsEl.addEventListener("keydown", (e) => {
     e.stopPropagation();
     const shown = TYPES.filter((t) => !chips[t.cat].hidden);
-    const byKey = shown.find((t) => t.key === e.key.toLowerCase()) ||
+    const k = e.key.toLowerCase();
+    const byKey = (!e.ctrlKey && !e.metaKey && !e.altKey && shown.find((t) => t.key === k || t.num === k)) ||
       (e.key === "0" && chips.generic.hidden && !chips["my note"].hidden ? TYPES[0] : null);
     if (byKey) { e.preventDefault(); pick(byKey.cat); save(); return; }
     if (e.key === "ArrowRight" || e.key === "ArrowLeft") {

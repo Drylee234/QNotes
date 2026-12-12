@@ -17,6 +17,14 @@
 // sidepanel.js; needs utils.js and notes-render.js.
 
 const StudyPage = (() => {
+  // Type chips show numbers, or letters from the names with Settings ›
+  // "Letters on the type chips" (lnTypeKeys); both keys always work.
+  let letterKeys = false;
+  const typeKeysListeners = [];
+  const setLetterKeys = (v) => { letterKeys = v === "letters"; typeKeysListeners.forEach((f) => f()); };
+  chrome.storage.local.get("lnTypeKeys", (r) => setLetterKeys(r?.lnTypeKeys));
+  chrome.storage.onChanged.addListener((c, area) => { if (area === "local" && c.lnTypeKeys) setLetterKeys(c.lnTypeKeys.newValue); });
+
   // Drag data of a highlight dragged from this page.
   const HIGHLIGHT_TYPE = "application/x-lazy-notes-highlight";
 
@@ -72,12 +80,15 @@ const StudyPage = (() => {
   composerInput.addEventListener("input", syncTypeTab);
   composerInput.addEventListener("focus", syncTypeTab);
   syncTypeTab();
-  // Numbers pick the type here too (same keys as the save pop-up): 1 Header,
-  // 2 Sub topic, 3 Definition, 4 Formula, 5 List point, 6 Important,
-  // 7 Summary, 8 List head, T Table, 9 or 0 Note (0 = Plain when "Plain in
-  // note boxes" is on). Enter then saves.
+  // Letters pick the type here too (same keys as the save pop-up, the letter
+  // from the name): H Header, S Sub topic, D Definition, F Formula, L List
+  // point, I Important, U Summary, E List head, T Table, O Note, N Plain.
+  // The old numbers still work: 1 Header … 8 List head, 9 or 0 Note (0 =
+  // Plain when "Plain in note boxes" is on). Enter then saves.
   const TYPE_KEYS = { "1": "header", "2": "sub topic", "3": "definition", "4": "formula",
-                      "5": "list point", "6": "note", "7": "summary", "8": "list head", "t": "table", "T": "table", "0": "generic", "9": "" };
+                      "5": "list point", "6": "note", "7": "summary", "8": "list head", "t": "table", "0": "generic", "9": "",
+                      "h": "header", "s": "sub topic", "d": "definition", "f": "formula", "l": "list point",
+                      "i": "note", "u": "summary", "e": "list head", "n": "generic", "o": "" };
   // Like the save pop-up: Tab here shows the types as numbered chips; a
   // number saves as that type at once, ←/→ move, Enter saves, Shift+Tab or
   // Esc goes back to writing. Clicking a chip saves too.
@@ -87,8 +98,17 @@ const StudyPage = (() => {
   let plainInBoxes = false;
   const CHIP_ORDER = ["", "header", "sub topic", "definition", "formula", "list point", "note", "summary", "list head", "table", "generic"];
   const chipOrder = () => CHIP_ORDER.filter((t) => t !== "generic" || plainInBoxes);
-  const CHIP_LOOK = { "": ["✎", "9", "Note"], "header": ["H", "1"], "sub topic": ["H2", "2"], "definition": ["Def", "3"],
-    "formula": ["ƒx", "4"], "list point": ["•", "5"], "note": ["!", "6"], "summary": ["Σ", "7"], "list head": ["≡", "8"], "table": ["▦", "T"], "generic": ["¶", "0"] };
+  const CHIP_LOOK = { "": ["✎", "O", "Note"], "header": ["H", "H"], "sub topic": ["H2", "S"], "definition": ["Def", "D"],
+    "formula": ["ƒx", "F"], "list point": ["•", "L"], "note": ["!", "I"], "summary": ["Σ", "U"], "list head": ["≡", "E"], "table": ["▦", "T"], "generic": ["¶", "N"] };
+  const CHIP_NUM_LOOK = { "": "9", "header": "1", "sub topic": "2", "definition": "3", "formula": "4", "list point": "5",
+    "note": "6", "summary": "7", "list head": "8", "table": "T", "generic": "0" };
+  const composerKey = (t) => (letterKeys ? CHIP_LOOK[t][1] : t === "" && !plainInBoxes ? "9·0" : CHIP_NUM_LOOK[t]);
+  function showComposerKeys() {
+    Object.entries(chipFor).forEach(([t, b]) => {
+      b.title = `${CHIP_LOOK[t][2] || CATEGORY_LABELS[t] || t} (${composerKey(t)})`;
+      b.lastChild.textContent = composerKey(t);
+    });
+  }
   const chipRow = document.createElement("div");
   chipRow.id = "composer-chips";
   chipRow.setAttribute("role", "radiogroup");
@@ -121,14 +141,16 @@ const StudyPage = (() => {
     const opt = [...composerType.options].find((o) => o.value === "generic");
     if (opt) opt.hidden = !plainInBoxes;
     if (!plainInBoxes && composerType.value === "generic") composerType.value = "";
-    chipFor[""].lastChild.textContent = plainInBoxes ? "9" : "9·0";
+    showComposerKeys();
   }
   chrome.storage.local.get("lnPlainInBoxes", (r) => showPlain(r?.lnPlainInBoxes));
+  typeKeysListeners.push(showComposerKeys);
+  showComposerKeys();
   chrome.storage.onChanged.addListener((c, area) => { if (area === "local" && c.lnPlainInBoxes) showPlain(c.lnPlainInBoxes.newValue); });
   const markChip = () => {
     const v = composerType.value;
     Object.entries(chipFor).forEach(([t, b]) => b.setAttribute("aria-checked", String(t === v)));
-    chipCaption.textContent = `${CHIP_LOOK[v]?.[2] || CATEGORY_LABELS[v] || v} · number saves as it · Enter saves · Shift+Tab back`;
+    chipCaption.textContent = `${CHIP_LOOK[v]?.[2] || CATEGORY_LABELS[v] || v} · ${letterKeys ? "a chip's letter" : "number"} saves as it · Enter saves · Shift+Tab back`;
   };
   async function saveAsType(t) {
     composerType.value = t;
@@ -141,9 +163,10 @@ const StudyPage = (() => {
   composerType.addEventListener("change", markChip);
   composerType.addEventListener("keydown", async (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key in TYPE_KEYS) {
+    const k = e.key.toLowerCase();
+    if (k in TYPE_KEYS && (k !== "n" || plainInBoxes)) {
       e.preventDefault();
-      await saveAsType(e.key === "0" && !plainInBoxes ? "" : TYPE_KEYS[e.key]);
+      await saveAsType(k === "0" && !plainInBoxes ? "" : TYPE_KEYS[k]);
     } else if (e.key === "ArrowRight" || e.key === "ArrowLeft" || e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       const order = chipOrder();
@@ -1567,8 +1590,8 @@ const StudyPage = (() => {
   document.body.appendChild(selBar);
   selBar.addEventListener("mousedown", (e) => e.preventDefault());   // keep the selection
   let selNotes = [];
-  // The same types and keys as the save pop-up's chips (1-8, T = Table, 0 = Plain).
-  const typeChoices = () => PICK_TYPES.map((t) => ({ value: t, label: CATEGORY_LABELS[t] || t, key: CHIP_KEY[t] || "" }));
+  // The same types and keys as the save pop-up's chips (letters from the names; old numbers work too).
+  const typeChoices = () => PICK_TYPES.map((t) => ({ value: t, label: CATEGORY_LABELS[t] || t, key: (letterKeys ? CHIP_KEY[t] : CHIP_NUM[t]) || "" }));
   function drawSelBar() {
     selBar.innerHTML = "";
     typeChoices().forEach((t) => {
@@ -1615,7 +1638,8 @@ const StudyPage = (() => {
     if (selBar.hidden || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === "Escape") { hideSelBar(); getSelection().removeAllRanges(); return; }
     if (editing?.line || document.activeElement?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "")) return;
-    const t = typeChoices().find((c) => c.key && c.key.toLowerCase() === e.key.toLowerCase());
+    const k = e.key.toUpperCase();
+    const t = typeChoices().find((c) => CHIP_KEY[c.value] === k || CHIP_NUM[c.value] === k);
     if (t) { e.preventDefault(); setTypes(selNotes, t.value); }
   });
   function quoteSelection() {
@@ -2026,7 +2050,10 @@ const StudyPage = (() => {
   // pressing its number) saves straight away; Enter saves the lit one.
   const CHIP_MARK = { "header": "H", "sub topic": "H2", "definition": "Def", "formula": "ƒx",
                       "list point": "•", "note": "!", "summary": "Σ", "list head": "≡", "table": "▦", "generic": "¶" };
-  const CHIP_KEY  = { "header": "1", "sub topic": "2", "definition": "3", "formula": "4",
+  // The key is the letter from the name (shown on the chip); the old numbers still work.
+  const CHIP_KEY  = { "header": "H", "sub topic": "S", "definition": "D", "formula": "F",
+                      "list point": "L", "note": "I", "summary": "U", "list head": "E", "table": "T", "generic": "N" };
+  const CHIP_NUM  = { "header": "1", "sub topic": "2", "definition": "3", "formula": "4",
                       "list point": "5", "note": "6", "summary": "7", "list head": "8", "table": "T", "generic": "0" };
 
   // A first guess from the words alone (the page's tags aren't known here).
@@ -2053,14 +2080,14 @@ const StudyPage = (() => {
       chip.setAttribute("role", "radio");
       chip.setAttribute("aria-checked", String(type === draft.type));
       chip.setAttribute("aria-label", CATEGORY_LABELS[type] || type);
-      chip.title = `${CATEGORY_LABELS[type] || type} (${CHIP_KEY[type]})`;
+      chip.title = `${CATEGORY_LABELS[type] || type} (${(letterKeys ? CHIP_KEY : CHIP_NUM)[type]})`;
       chip.tabIndex = type === draft.type ? 0 : -1;
       chip.dataset.type = type;
       const mark = document.createElement("span");
       mark.textContent = CHIP_MARK[type] || type;
       const key = document.createElement("span");
       key.className = "type-chip-key";
-      key.textContent = CHIP_KEY[type] || "";
+      key.textContent = (letterKeys ? CHIP_KEY : CHIP_NUM)[type] || "";
       chip.append(mark, key);
       chip.addEventListener("click", () => { pickType(type); saveCard(); });
       chip.addEventListener("mouseenter", () => showCaption(type));
@@ -2071,7 +2098,7 @@ const StudyPage = (() => {
   }
 
   function showCaption(type) {
-    $("drop-card-caption").textContent = `${CATEGORY_LABELS[type] || type} · Enter saves · 1–7, 0 = type`;
+    $("drop-card-caption").textContent = `${CATEGORY_LABELS[type] || type} · Enter saves · ${letterKeys ? "or press a chip's letter" : "1–7, 0 = type"}`;
   }
 
   function pickType(type, { focus = false } = {}) {
@@ -2139,9 +2166,10 @@ const StudyPage = (() => {
       savePageOnly();
       return;
     }
-    // A number picks that type and saves (not while typing an annotation).
-    if (/^[0-7]$/.test(e.key) && e.target !== cardAnnotation && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      const type = Object.keys(CHIP_KEY).find((t) => CHIP_KEY[t] === e.key);
+    // A chip's letter (or its old number) picks that type and saves (not while typing).
+    if (/^[0-7a-z]$/i.test(e.key) && e.target !== cardAnnotation && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && !e.target.isContentEditable && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const k = e.key.toUpperCase();
+      const type = Object.keys(CHIP_KEY).find((t) => CHIP_KEY[t] === k || CHIP_NUM[t] === k);
       if (type && TYPES.includes(type)) {
         e.preventDefault();
         pickType(type);

@@ -55,7 +55,7 @@ const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls)
 /**
  * openReader({ root, data, title, id, course, topic, api, onBack, onOther, onFile, placeOf, onSave })
  *   onSave  (writing on: the PC app) ({ text, page, type, course, topic }) → message: selected words
- *           → "＋ Note"; Enter saves them as a Plain note, a number (1-8) as that type
+ *           → "＋ Note"; Enter saves them as a Plain note, a type's letter (H Header, S Sub topic, D Definition, F Formula, L List point, I Important, U Summary, E List head, N Plain) or its old number (1-8) as that type
  *   onFile  (a PDF from this phone) ⋯ menu › File under a course…; placeOf() names where it is
  *   data   ArrayBuffer of the PDF
  *   api    { aiPost(body), offlineAnswer(task, text, extra, why), models(), store: {get,set}, notesText(topic), topicObj }
@@ -74,7 +74,7 @@ export async function openReader({ root, data, title, id, course = "", topic = "
     </div>
     <div class="rd-scroll"><div class="rd-pages"></div></div>
     <div class="rd-msg"><span class="rd-spin" aria-hidden="true"></span><span class="rd-msg-t">Opening…</span></div>
-    <div class="rd-sel" hidden><button type="button" data-sel="save" class="rd-save" hidden title="Save as a note (Enter · a number picks the type: 1 Header … 8 List head)">＋ Note <kbd>Enter</kbd></button><button type="button" data-sel="explain">✨ Explain</button><button type="button" data-sel="ask">Ask…</button></div>
+    <div class="rd-sel" hidden><button type="button" data-sel="save" class="rd-save" hidden title="Save as a note (Enter · a number or letter picks the type: 1 H Header, 2 S Sub topic, 3 D Definition, 4 F Formula, 5 L List point, 6 I Important, 7 U Summary, 8 E List head)">＋ Note <kbd>Enter</kbd></button><button type="button" data-sel="explain">✨ Explain</button><button type="button" data-sel="ask">Ask…</button></div>
     <button type="button" class="ai-fab rd-ai-fab" hidden><span aria-hidden="true">✨</span> Ask AI</button>
     <section class="rd-sheet min" aria-label="Ask AI">
       <div class="rd-handle" role="button" tabindex="0" aria-label="Show more of the AI chat"><span></span></div>
@@ -370,6 +370,7 @@ export async function openReader({ root, data, title, id, course = "", topic = "
   more.addEventListener("click", twoLabel);
   twoBtn.addEventListener("click", () => { menu.hidden = true; setTwo(!two); });
   const twoKey = (e) => {
+    if (onSave && !selBar.hidden) return;   // words picked: D saves them as a Definition
     if (!wideEnough() || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.target.matches?.("input, textarea, [contenteditable]")) return;
     if (e.key === "d" || e.key === "D") { e.preventDefault(); setTwo(!two); }
   };
@@ -587,7 +588,8 @@ export async function openReader({ root, data, title, id, course = "", topic = "
   document.addEventListener("selectionchange", onSel);
   cleanups.push(() => document.removeEventListener("selectionchange", onSel));
   const quote = () => `“${picked.length > 400 ? picked.slice(0, 397) + "…" : picked}”`;
-  const TYPES = { "1": "header", "2": "sub topic", "3": "definition", "4": "formula", "5": "list point", "6": "note", "7": "summary", "8": "list head", "0": "generic" };
+  const TYPES = { "1": "header", "2": "sub topic", "3": "definition", "4": "formula", "5": "list point", "6": "note", "7": "summary", "8": "list head", "0": "generic",
+    "h": "header", "s": "sub topic", "d": "definition", "f": "formula", "l": "list point", "i": "note", "u": "summary", "e": "list head", "n": "generic" };
   const saveSel = (type) => {
     const said = onSave({ text: picked, page: pickedPage, type, course, topic });
     getSelection()?.removeAllRanges();
@@ -607,7 +609,7 @@ export async function openReader({ root, data, title, id, course = "", topic = "
   const onKey = (e) => {
     if (!onSave || selBar.hidden || e.ctrlKey || e.metaKey || e.altKey || e.target.matches?.("input, textarea, [contenteditable]")) return;
     if (e.key === "Enter") { e.preventDefault(); saveSel("generic"); }
-    else if (e.key in TYPES) { e.preventDefault(); saveSel(TYPES[e.key]); }
+    else if (e.key.toLowerCase() in TYPES) { e.preventDefault(); saveSel(TYPES[e.key.toLowerCase()]); }
   };
   document.addEventListener("keydown", onKey);
   cleanups.push(() => document.removeEventListener("keydown", onKey));
