@@ -135,6 +135,18 @@ whoever gave you Q-notes"):
 
 New Google accounts are only made from the extension; on the phone Google only logs in to an existing account. A Google sign-in logs in to the account with that email (its email, or an old account named by it).
 
+### Google Drive folders (optional, needs Sign in with Google above)
+
+Home › Google Drive › Connect Drive / + Add a folder: the files in a Drive folder are **listed** in the extension (marked "Drive"); a file only downloads when you press Open. Code: `server/drive.py`, `background/bg_drive.js`, `sidepanel/drive-home.js`.
+
+1. Google Cloud Console (same project as the sign-in client) › APIs & Services › Library › **Google Drive API** › Enable.
+2. OAuth consent screen › Data access › add the scope `.../auth/drive.readonly` (a "restricted" scope: fine unverified for a private app).
+3. Nothing to add on Render: it reuses `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` and the same return address.
+
+While the consent screen is in **Testing**, Google ends each Drive connection after 7 days (the panel shows "Reconnect"). Publishing it ("In production", unverified) stops that; people then see Google's "unverified app" screen once.
+Refresh tokens are kept sealed with `DRIVE_SECRET` (or `LAZYNOTES_KEY` when unset; changing it means everyone reconnects).
+Routes: `GET /api/drive`, `POST /api/drive/connect`, `POST /api/drive/disconnect`, `GET /api/drive/browse?parent=`, `POST /api/drive/folders`, `DELETE /api/drive/folders/<id>`, `GET /api/drive/files`, `GET /api/drive/file/<id>`. Test without Google: `tools/fake-google-drive.py`.
+
 ## Many free AI services at once (auto-routing)
 
 Put one key per service on Render › lazy-notes › Environment. A service without

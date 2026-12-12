@@ -1070,6 +1070,8 @@ def google_start():
 
 @app.get("/auth/google/callback")
 def google_callback():
+    if _drive_owns_state(request.args.get("state", "")):
+        return _drive_callback()   # a Google Drive connection (server/drive.py), same return address
     st = _google_states.pop(request.args.get("state", ""), None)
     if not st or st[1] < datetime.now(timezone.utc).timestamp():
         return _done({"error": "That sign-in took too long or was already used. Try again."})
@@ -1111,6 +1113,22 @@ def google_callback():
     token = secrets.token_urlsafe(32)
     store.add_token(token_hash(token), user_id)
     return _done({"token": token, "user": store.username(user_id), "from": src})
+
+
+# Google Drive folders (server/drive.py): same Google client and return address.
+import drive as _drive  # noqa: E402
+
+
+class _DriveCtx:
+    store = staticmethod(lambda: store)
+    who = staticmethod(lambda: who())
+    user_key_of = staticmethod(lambda w: user_key_of(w))
+    google = staticmethod(lambda: (GOOGLE_ID, GOOGLE_SECRET, GOOGLE_AUTH, GOOGLE_TOKEN))
+    secret = staticmethod(lambda: KEY)
+    done = staticmethod(lambda f: _done(f))
+
+
+_drive_owns_state, _drive_callback = _drive.register(app, _DriveCtx)
 
 
 @app.get("/auth/done")

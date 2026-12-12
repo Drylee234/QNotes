@@ -105,6 +105,29 @@
       <div id="continue-list"></div>
     </div>
 
+    <!-- Google Drive folders: their files listed (marked Drive), opened
+         only when you press Open (sidepanel/drive-home.js, bg_drive.js). -->
+    <div id="drive" hidden>
+      <div class="list-head">
+        <span class="field-label">Google Drive</span>
+        <button id="drive-add-btn" class="open-doc-link" type="button">+ Add a folder</button>
+      </div>
+      <div id="drive-msg" hidden></div>
+      <div id="drive-add" hidden>
+        <label class="field-label" for="drive-link">Folder</label>
+        <input id="drive-link" type="text" placeholder="Paste a Drive folder link" autocomplete="off" spellcheck="false">
+        <div class="drive-hint">Yours or one shared with you, or <button id="drive-browse" class="drive-link" type="button">browse my Drive…</button></div>
+        <div id="drive-browser" hidden></div>
+        <label class="field-label" for="drive-course">File its documents under</label>
+        <select id="drive-course" class="select"></select>
+        <label class="drive-check"><input id="drive-sub" type="checkbox" checked> Include sub-folders</label>
+        <label class="drive-check"><input id="drive-notify" type="checkbox" checked> Tell me when new files arrive</label>
+        <div id="drive-form-msg"></div>
+        <div class="drive-actions"><button id="drive-save" class="drive-btn" type="button">Add folder</button><button id="drive-cancel" class="drive-link" type="button">Cancel</button></div>
+      </div>
+      <div id="drive-list"></div>
+    </div>
+
     <!-- The old Course / Topics block: gone from Home (the bar above and the
          Study tab do its job); kept hidden so the code that fills it still runs. -->
     <div id="course-pick" hidden>
@@ -308,5 +331,6 @@
 <script src="shared/open-doc.js"></script>
 <script src="shared/settings.js"></script>
 <script src="sidepanel/sidepanel.js"></script>
+<script src="sidepanel/drive-home.js"></script>
 </body>
 </html>

@@ -1152,7 +1152,10 @@ async function updateReading() {
       ? `${unitName(doc)} ${doc.page || 1}${doc.pages ? ` of ${doc.pages}` : ""}` : "";
   }
 
-  const all = { ...Object.fromEntries((await storedFiles()).map((d) => [d.key, d])), ...lnDocs };
+  // A stored file already in lnDocs (opened with &course=…, e.g. from Drive) isn't listed twice.
+  const localOf = (k) => new URLSearchParams(String(k).split("?")[1] || "").get("local");
+  const tracked = new Set(Object.keys(lnDocs).map(localOf).filter(Boolean));
+  const all = { ...Object.fromEntries((await storedFiles()).filter((d) => !tracked.has(localOf(d.key))).map((d) => [d.key, d])), ...lnDocs };
   if (key) delete all[key];   // the one open now is in the card above
   const docs = Object.values(all).sort((a, b) => (b.openedAt || 0) - (a.openedAt || 0)).slice(0, 3);
   if (!docs.length) {

@@ -14,7 +14,13 @@
   // tab; the phone site keeps the token here (same site) and goes home.
   const q = new URLSearchParams(location.hash.slice(1));
   const t = document.getElementById("t"), m = document.getElementById("m");
-  if (q.get("error")) { t.textContent = "Not signed in"; m.textContent = q.get("error"); }
+  if (q.get("drive")) {
+    // Google Drive connected (server/drive.py): the extension closes this tab.
+    document.title = "Q-notes · Google Drive";
+    if (q.get("error")) { t.textContent = "Drive not connected"; m.textContent = q.get("error"); }
+    else { t.textContent = "Google Drive connected"; m.textContent = `${q.get("email") ? "as " + q.get("email") + ". " : ""}Back in Q-notes, add a folder. You can close this tab.`; }
+  }
+  else if (q.get("error")) { t.textContent = "Not signed in"; m.textContent = q.get("error"); }
   else if (q.get("from") === "phone") {
     try { localStorage.setItem("ln-key", q.get("token")); localStorage.setItem("ln-user", q.get("user")); } catch (_) {}
     history.replaceState(null, "", "/auth/done");

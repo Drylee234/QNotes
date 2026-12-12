@@ -566,3 +566,47 @@ body.ln-win #brand .brand-name { display: none; }
 #update-note.ready .update-reload { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 #update-note .update-get[hidden], #update-note .update-reload[hidden] { display: none; }
 #update-note .update-x { margin-left: auto; border: 0; background: none; color: var(--dim); cursor: pointer; font: inherit; }
+
+/* ── Home › Google Drive (drive-home.js) ── */
+#drive { margin-bottom: 16px; }
+#drive[hidden], #drive-add[hidden], #drive-browser[hidden], #drive-msg[hidden] { display: none; }
+#drive .list-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#drive .open-doc-link { margin: 0; padding: 3px 6px; font-size: 13px; white-space: nowrap; }
+#drive .open-doc-link[hidden] { display: none; }
+#drive-msg { font-size: 12px; color: var(--sec); margin: 2px 2px 8px; }
+.drive-link { border: 0; background: none; padding: 0 2px; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+.drive-link:hover { text-decoration: underline; }
+.drive-folder { margin-bottom: 8px; }
+.drive-fhead { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: var(--radius-sm); background: var(--surface); cursor: pointer; min-width: 0; }
+.drive-fhead:hover { background: var(--hover); }
+.drive-fold { border: 0; background: none; color: var(--sec); padding: 0; width: 14px; font-size: 11px; cursor: pointer; }
+.drive-fname { font-weight: 650; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drive-fmeta { margin-left: auto; flex: none; font-size: 11.5px; color: var(--dim); white-space: nowrap; }
+.drive-rm { flex: none; border: 0; background: none; color: var(--dim); font: inherit; font-size: 14px; padding: 0 4px; cursor: pointer; border-radius: 4px; visibility: hidden; }
+.drive-fhead:hover .drive-rm, .drive-rm.sure { visibility: visible; }
+.drive-rm.sure { color: var(--danger); font-size: 11.5px; font-weight: 600; }
+.drive-ferr { font-size: 12px; color: var(--danger); padding: 4px 8px; }
+.drive-file { display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 22px; border-radius: var(--radius-sm); min-width: 0; }
+.drive-file:hover { background: var(--hover); }
+.drive-file .doc-icon { width: 24px; height: 30px; font-size: 8px; }
+.drive-tag { display: inline-block; font-size: 10px; font-weight: 700; color: #1a73e8; border: 1px solid currentColor; border-radius: 3px; padding: 0 4px; line-height: 14px; }
+.drive-new { flex: none; background: var(--accent); color: var(--on-accent); font-size: 10px; font-weight: 700; border-radius: 8px; padding: 1px 6px; }
+.drive-open { flex: none; border: 1px solid var(--border); background: var(--bg); color: var(--accent); font: inherit; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 5px; cursor: pointer; }
+.drive-open:hover { background: var(--accent-soft); border-color: var(--accent); }
+.drive-more { font-size: 12px; margin: 2px 0 0 22px; }
+#drive-add { padding: 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); margin-bottom: 10px; }
+#drive-add .field-label { display: block; margin: 8px 0 4px; }
+#drive-add .field-label:first-child { margin-top: 0; }
+#drive-link { width: 100%; box-sizing: border-box; padding: 7px 8px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--bg); color: var(--pri); font: inherit; font-size: 13px; }
+.drive-hint { font-size: 11.5px; color: var(--dim); margin-top: 4px; }
+#drive-browser { margin-top: 6px; max-height: 220px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); padding: 6px; font-size: 12.5px; }
+.drive-crumbs { font-size: 12px; color: var(--dim); margin-bottom: 4px; }
+.drive-brow { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 2px 4px; border-radius: 4px; }
+.drive-brow:hover { background: var(--hover); }
+.drive-bname { border: 0; background: none; color: var(--pri); font: inherit; text-align: left; cursor: pointer; padding: 3px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drive-check { display: flex; align-items: center; gap: 6px; font-size: 12.5px; margin-top: 6px; }
+#drive-form-msg { font-size: 12px; color: var(--danger); margin-top: 6px; min-height: 0; }
+#drive-form-msg:empty { display: none; }
+.drive-actions { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.drive-btn { border: 0; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; font-size: 13px; padding: 6px 12px; border-radius: 6px; cursor: pointer; }
+.drive-btn:hover { background: var(--accent-hover); }
