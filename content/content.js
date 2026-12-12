@@ -29,17 +29,19 @@
     "generic"      // Plain: just the words
   ];
   // Compact chips: a short mark, the full name on hover and in the caption.
+  // Keys: the letter from the name (shown on the chip; nothing to remember),
+  // and the old numbers still work (num).
   const CHIP = {
-    "header":     { mark: "H",   name: "Header",     key: "1" },
-    "sub topic":  { mark: "H2",  name: "Sub topic",  key: "2" },
-    "definition": { mark: "Def", name: "Definition", key: "3" },
-    "formula":    { mark: "ƒx",  name: "Formula",    key: "4" },
-    "list point": { mark: "•",   name: "List point", key: "5" },
-    "note":       { mark: "!",   name: "Important",  key: "6" },
-    "summary":    { mark: "Σ",   name: "Summary",    key: "7" },
-    "list head":  { mark: "≡",   name: "List head",  key: "8" },
-    "table":      { mark: "▦",   name: "Table",      key: "t" },
-    "generic":    { mark: "¶",   name: "Plain",      key: "0" }
+    "header":     { mark: "H",   name: "Header",     key: "h", num: "1" },
+    "sub topic":  { mark: "H2",  name: "Sub topic",  key: "s", num: "2" },
+    "definition": { mark: "Def", name: "Definition", key: "d", num: "3" },
+    "formula":    { mark: "ƒx",  name: "Formula",    key: "f", num: "4" },
+    "list point": { mark: "•",   name: "List point", key: "l", num: "5" },
+    "note":       { mark: "!",   name: "Important",  key: "i", num: "6" },
+    "summary":    { mark: "Σ",   name: "Summary",    key: "u", num: "7" },
+    "list head":  { mark: "≡",   name: "List head",  key: "e", num: "8" },
+    "table":      { mark: "▦",   name: "Table",      key: "t", num: "t" },
+    "generic":    { mark: "¶",   name: "Plain",      key: "n", num: "0" }
   };
   // The extension can be reloaded or updated while a page is open. The page
   // keeps a dead copy of this script: `chrome` is still there but
@@ -811,11 +813,11 @@
       b.type = "button";
       b.className = "lazy-notes-chip";
       b.setAttribute("role", "radio");
-      b.title = `${c.name} (${c.key})`;
+      b.title = `${c.name} (${c.key.toUpperCase()})`;
       b.setAttribute("aria-label", c.name);
       b.innerHTML = `<span class="lazy-notes-chip-mark"></span><span class="lazy-notes-chip-key"></span>`;
       b.firstChild.textContent = c.mark;
-      b.lastChild.textContent = c.key;
+      b.lastChild.textContent = c.key.toUpperCase();
       b.addEventListener("mousedown", (e) => e.preventDefault());
       b.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -1191,7 +1193,7 @@
   function showChipCaption(cat) {
     if (!chipCaptionEl) return;
     const c = CHIP[cat] || CHIP.generic;
-    chipCaptionEl.textContent = `${c.name} · Enter saves · ${listHeadOn ? "1–8" : "1–7"}, T, 0 = type`;
+    chipCaptionEl.textContent = `${c.name} · Enter saves · or press a chip's letter`;
   }
 
   // Where the chip row goes: right after the hidden category row.
@@ -1357,12 +1359,13 @@
       return;
     }
 
-    // ── TYPE CHIPS ── a number saves as that type (not while typing in a
+    // ── TYPE CHIPS ── a chip's letter (or its old number) saves as that type (not while typing in a
     // box: Tab out first); ←/→ move the lit chip; Tab from the text box
     // jumps to the chips.
     const typing = active && (active.tagName === "TEXTAREA" || active.tagName === "INPUT");
-    if (!typing && inPopup(active) && /^[0-8t]$/i.test(event.key) && !event.ctrlKey && !event.metaKey && !event.altKey) {
-      const cat = typesOffered().find((c) => CHIP[c].key === event.key.toLowerCase());
+    if (!typing && inPopup(active) && /^[0-8hsdfliuetn]$/i.test(event.key) && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      const k = event.key.toLowerCase();
+      const cat = typesOffered().find((c) => CHIP[c].key === k || CHIP[c].num === k);
       if (cat) {
         event.preventDefault();
         selectCategoryOption(cat);
