@@ -447,6 +447,9 @@ Today a topic reads like a pile of highlights. The parts that already feel like 
   - 💡 Phone site: list the same Drive folders (server routes are ready). **Why:** the server route was picked partly so the phone gets Drive too.
   - 📘 Testing-mode consent screen = reconnect every 7 days; publishing (unverified) removes it.
 
+- 💡 **Drive + Google sign-in on the main page** (owner, 2026-12-12: "it doesnt ncessary have to be on the side panel… the main page is still there… google login… make it more graphic"). Mockups: Image 1 (signed out: a "Your notes, everywhere" card with Continue with Google + phone/AI/Drive perks) and Image 2 (signed in: account chip in the top bar, Google Drive folders as cards above Recent notes). **Why:** the side panel is narrow; the main page has room, and sign-in is buried in Settings › Account & sync.
+- 💡 **Pick the page you land on** (owner, 2026-12-12: "remember to let a user pick what page he wishes to land"). A setting for where Q-notes opens first (e.g. main page, side panel Home, Study). **Why:** different users start from different places; to confirm with the owner which "landing" he means before building.
+
 ## 7. Learning / onboarding
 - ✅ How to use page, ? key, tour.
 - ✅ **Test bench** (2026-11-27): `node tools/make-test-bench.js <dir>` builds the real extension pages + a stand-in for Chrome's APIs (`tools/test-bench/`) as one web page: lecture page with the highlighter on the left, side panel on the right, All notes, pretend AI. For trying changes without reloading the extension. No PDF/slides/Word readers.
