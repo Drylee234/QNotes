@@ -38,9 +38,10 @@
 //     threadByDoc?: true (open the newest chat about the open document) }
 // mount() returns { focus(), refresh(), ask(question), prefill(text), snip({ dataUrl, page }) }.
 //
-// A snip (the PDF reader's Shift+S or the snip pop-up's ✨ Ask AI) starts a
-// new chat in tutor mode: the AI gives "Hint 1 of N" only, and under its
-// answer Next hint · Check my working · Full answer carry on. The snip is kept
+// A snip (the PDF reader's Shift+S or the snip pop-up's ✨ Ask AI) waits in the
+// box: nothing is sent until you pick what goes with it (page text, document,
+// notes) and ask. "Solve it" is tutor mode: the AI gives "Hint 1 of N" only, and
+// under its answer Next hint · Check my working · Full answer carry on. The snip is kept
 // with the chat (thread.snip) and goes with each of its messages.
 
 globalThis.LazyAIChat = (() => {
@@ -75,10 +76,12 @@ globalThis.LazyAIChat = (() => {
     full: "Now show the full worked solution, step by step, with the final answer(s)."
   };
   // The quick asks under a waiting snip: [label, what the AI is told, tutor mode?]
+  // Owner 2026-12-13: hints are for problems you want solved, not for every snip.
+  // So Solve it = tutor mode (Hint 1 of N, then Next hint · Check my working · Full
+  // answer); Explain it and anything you type go as asked.
   const SNIP_ASKS = [
     ["Explain it", "Explain what's in the picture: what it means and where it comes from."],
-    ["Solve it", "Solve the problem in the picture step by step, with the final answer."],
-    ["Hints, one at a time", (page) => TUTOR.hint(page), "hint"]
+    ["Solve it", (page) => TUTOR.hint(page), "hint"]
   ];
   // "Hint 2 of 4" (bold or not) on the answer's first line → { k, n, rest }
   const hintOf = (text) => {
@@ -145,7 +148,6 @@ globalThis.LazyAIChat = (() => {
     let tutorNext = null;   // "check": the next thing typed is your working for the snipped problem
     let running = null;     // the question waiting for its answer: { t, reply, stopped } (Stop gives up on it)
     let snipWait = null;    // a snip waiting in the box for your question: { dataUrl, page, thumb } (nothing sent yet)
-    let snipHints = false; // lnAiSnipHints (Settings › AI help): a snip goes straight into Hint 1 (the v4.x tutor way) instead of waiting for your question
     container.classList.add("ln-ai-chat");
     container.innerHTML = `
       <div class="aic-head">
@@ -289,7 +291,7 @@ globalThis.LazyAIChat = (() => {
         row.append(el("span", "aic-snip-l", "Ask"));
         SNIP_ASKS.forEach(([label, prompt, tutor]) => {
           const b = el("button", "aic-snip-ask", label); b.type = "button";
-          b.title = tutor ? "Tutor mode: one hint at a time, then Next hint · Check my working · Full answer" : `Sends “${prompt}” with the snip`;
+          b.title = tutor ? "One hint at a time; Full answer whenever you want it" : `Sends “${prompt}” with the snip`;
           b.addEventListener("click", () => sendSnip(label, { prompt: typeof prompt === "function" ? prompt(snipWait?.page) : prompt, tutor }));
           row.append(b);
         });
@@ -792,12 +794,8 @@ globalThis.LazyAIChat = (() => {
       let thumb = dataUrl;
       try { thumb = await fitImage(await (await fetch(dataUrl)).blob(), 480, 0.75); } catch (_) {}
       // Owner 2026-12-13 ("who said i want hint for an eqn"): the snip waits in the box;
-      // you pick what goes with it and what to ask. Settings › AI help brings back
-      // straight-to-hints (lnAiSnipHints, the v4.x way).
-      if (!snipHints) { snipWait = { dataUrl, page, thumb }; drawThread(); await refresh(); input.focus(); return; }
-      const name = `Snip${page ? ` · p. ${page}` : ""}${now?.doc?.title ? ` · ${now.doc.title}` : ""}`;
-      await ask("Hint only", "ask", { prompt: TUTOR.hint(page), tutor: "hint", title: name, snip: dataUrl, page, thumb });
-      refresh();
+      // you pick what goes with it and what to ask (Solve it = hints first).
+      snipWait = { dataUrl, page, thumb }; drawThread(); await refresh(); input.focus();
     }
     $(".aic-new").addEventListener("click", newChat);
     $(".aic-new-row").addEventListener("click", newChat);
@@ -807,9 +805,8 @@ globalThis.LazyAIChat = (() => {
     drawer.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); showList(false); input.focus(); } });
     $(".aic-group").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { group = b.dataset.g; H.set({ lnAiGroup: group }); drawList(); }));
 
-    H.get([KEY, "lnAiGroup", "lnAiAskScope", "lnAiShowModel", "lnAiPicker", "lnAiPrefer", "lnAiFigHint", "lnAiSnipHints"]).then((r) => {
+    H.get([KEY, "lnAiGroup", "lnAiAskScope", "lnAiShowModel", "lnAiPicker", "lnAiPrefer", "lnAiFigHint"]).then((r) => {
       figHint = r?.lnAiFigHint !== false;
-      snipHints = r?.lnAiSnipHints === true;
       threads = r?.[KEY] || {};
       showModel = r?.lnAiShowModel !== false;
       picker = r?.lnAiPicker !== false;
@@ -832,7 +829,6 @@ globalThis.LazyAIChat = (() => {
     H.onChanged?.((c, area) => {
       if (area === "session" && c.lnDocPages) refresh();
       if (area === "local" && (c.lnAiPicker || c.lnSyncKey || c.lnAiProvider)) { if (c.lnAiPicker) picker = c.lnAiPicker.newValue !== false; loadModels(); }
-      if (area === "local" && c.lnAiSnipHints) snipHints = c.lnAiSnipHints.newValue === true;
       if (area === "local" && c.lnAiFigHint) { figHint = c.lnAiFigHint.newValue !== false; refresh(); }
       if (area === "local" && c.lnAiShowModel) { showModel = c.lnAiShowModel.newValue !== false; drawThread(); }
       if (area === "local" && (c.activeCourse || c.activeTopic || c.lnDocs)) refresh();
