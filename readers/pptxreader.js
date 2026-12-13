@@ -71,10 +71,11 @@ const listLocalFiles = async () =>
 
 async function saveLocalFile(file) {
   // Same name + size = same file: reuse its id so old notes keep working.
-  const existing = (await listLocalFiles()).find((f) => f.name === file.name && f.size === file.size);
+  const existing = (await listLocalFiles()).find((f) => (f.origName || f.name) === file.name && f.size === file.size);
   const record = {
+    ...(existing?.origName ? { origName: existing.origName } : {}),
     id:       existing?.id ?? crypto.randomUUID(),
-    name:     file.name,
+    name:     existing?.origName ? existing.name : file.name,   // keeps a name you gave it
     size:     file.size,
     data:     file,
     openedAt: Date.now()

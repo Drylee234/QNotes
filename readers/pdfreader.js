@@ -113,12 +113,15 @@ const listLocalFiles = async () =>
 
 async function saveLocalFile(file) {
   // Same name + size = same file: reuse its id so old notes keep working.
+  // A renamed file keeps its first name in origName, so picking it again
+  // from disk still finds it (and keeps the name you gave it).
   const existing = (await listLocalFiles()).find(
-    (f) => f.name === file.name && f.size === file.size
+    (f) => (f.origName || f.name) === file.name && f.size === file.size
   );
   const record = {
+    ...(existing?.origName ? { origName: existing.origName } : {}),
     id:       existing?.id ?? crypto.randomUUID(),
-    name:     file.name,
+    name:     existing?.origName ? existing.name : file.name,
     size:     file.size,
     data:     file,
     openedAt: Date.now()
@@ -197,7 +200,7 @@ async function openFromUrl(url) {
 }
 
 async function openLocalRecord(record) {
-  globalThis.LazyNotesReader.source = { kind: "local", id: record.id, name: record.name };
+  globalThis.LazyNotesReader.source = { kind: "local", id: record.id, name: record.name, renamed: !!record.origName };
   await touchLocalFile(record);
   await loadDocument(await record.data.arrayBuffer(), record.name);
 }
@@ -220,10 +223,11 @@ async function openInSlidesReader(file, kind = "pptx") {
   });
   const store = db.transaction("files").objectStore("files");
   const all = await new Promise((r) => { const q = store.getAll(); q.onsuccess = () => r(q.result || []); });
-  const id = all.find((f) => f.name === file.name && f.size === file.size)?.id ?? crypto.randomUUID();
+  const old = all.find((f) => (f.origName || f.name) === file.name && f.size === file.size);
+  const id = old?.id ?? crypto.randomUUID();
   await new Promise((resolve, reject) => {
     const tx = db.transaction("files", "readwrite");
-    tx.objectStore("files").put({ id, name: file.name, size: file.size, data: file, openedAt: Date.now() });
+    tx.objectStore("files").put({ ...(old?.origName ? { origName: old.origName } : {}), id, name: old?.origName ? old.name : file.name, size: file.size, data: file, openedAt: Date.now() });
     tx.oncomplete = resolve;
     tx.onerror = () => reject(tx.error);
   });
@@ -269,7 +273,8 @@ async function loadDocument(data, name) {
     const t = meta?.info?.Title?.trim();
     // Many PDFs carry junk titles like "Microsoft Word - lec3.docx"; only
     // prefer the metadata title when it looks like a real one.
-    if (t && !/\.(docx?|pptx?|tex|dvi)$/i.test(t) && !/^untitled/i.test(t)) title = t;
+    // A name you gave the file yourself always wins.
+    if (!R.source?.renamed && t && !/\.(docx?|pptx?|tex|dvi)$/i.test(t) && !/^untitled/i.test(t)) title = t;
   } catch (_) { /* no metadata */ }
 
   document.title = `${title} — Q-notes`;
@@ -1850,7 +1855,13 @@ async function renderRecent() {
       renderRecent();
     });
 
-    row.append(tag, name, meta, remove);
+    const rename = document.createElement("button");
+    rename.className = "recent-rename";
+    rename.textContent = "✎";
+    rename.title = "Rename (only in Q-notes: your notes stay with it)";
+    rename.addEventListener("click", (e) => { e.stopPropagation(); startRename(f, name); });
+
+    row.append(tag, name, meta, rename, remove);
     row.addEventListener("click", () => {
       if (OTHER_READERS[f.kind]) { location.href = `${OTHER_READERS[f.kind].page}?local=${encodeURIComponent(f.id)}`; return; }
       history.replaceState(null, "", `?local=${encodeURIComponent(f.id)}`);
@@ -1858,6 +1869,56 @@ async function renderRecent() {
     });
     list.appendChild(row);
   });
+}
+
+// ── Rename a stored file ──────────────────────────────────────────────────────
+// Only the name Q-notes shows changes: the file keeps its id, so its notes,
+// page and course stay with it. Saved notes keep the title they were saved
+// with. The extension stays as it was.
+function startRename(f, nameEl) {
+  const ext = (f.name.match(/\.(pdf|pptx|docx)$/i) || [""])[0];
+  const input = document.createElement("input");
+  input.className = "recent-name-edit";
+  input.value = ext ? f.name.slice(0, -ext.length) : f.name;
+  input.setAttribute("aria-label", "New name");
+  nameEl.replaceWith(input);
+  input.focus();
+  input.select();
+  let done = false;
+  const finish = async (save) => {
+    if (done) return;
+    done = true;
+    const typed = input.value.replace(/\s+/g, " ").trim();
+    const next = typed ? typed + (ext && !typed.toLowerCase().endsWith(ext.toLowerCase()) ? ext : "") : "";
+    if (save && next && next !== f.name) await renameStoredFile(f, next).catch(() => {});
+    renderRecent();
+  };
+  input.addEventListener("click", (e) => e.stopPropagation());
+  input.addEventListener("keydown", (e) => {
+    e.stopPropagation();
+    if (e.key === "Enter") { e.preventDefault(); finish(true); }
+    else if (e.key === "Escape") { e.preventDefault(); finish(false); }
+  });
+  input.addEventListener("blur", () => finish(true));
+}
+
+async function renameStoredFile(f, newName) {
+  const kind = OTHER_READERS[f.kind] ? f.kind : "pdf";
+  const put = (s) => s.get(f.id).onsuccess = (ev) => {
+    const rec = ev.target.result;
+    if (rec) s.put({ ...rec, origName: rec.origName || rec.name, name: newName });
+  };
+  if (kind === "pdf") await dbRun("readwrite", put);
+  else await slidesStore((s) => { put(s); return s.count(); }, OTHER_READERS[kind].db);
+  // Continue reading / course documents show the name kept in lnDocs.
+  const page = kind === "pdf" ? "/pdfreader.html" : `/${OTHER_READERS[kind].page}`;
+  const { lnDocs = {} } = await chrome.storage.local.get("lnDocs");
+  let changed = false;
+  for (const [k, d] of Object.entries(lnDocs)) {
+    const [path, q = ""] = k.split("?");
+    if (path === page && new URLSearchParams(q).get("local") === f.id) { d.name = newName; changed = true; }
+  }
+  if (changed) await chrome.storage.local.set({ lnDocs });
 }
 
 $("open-btn").addEventListener("click", () => fileInput.click());

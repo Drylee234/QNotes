@@ -248,6 +248,27 @@ body {
   padding: 0 4px;
 }
 .recent-row:hover .recent-remove { opacity: 1; }
+.recent-rename {
+  border: none;
+  background: none;
+  color: var(--dim);
+  font-size: 14px;
+  cursor: pointer;
+  opacity: 0;
+  padding: 0 4px;
+}
+.recent-row:hover .recent-rename, .recent-rename:focus-visible { opacity: 1; }
+.recent-rename:hover { color: var(--pri); }
+.recent-name-edit {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 6px;
+  border: 1px solid var(--accent, #4f46e5);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--pri);
+  font: inherit;
+}
 .recent-remove:hover { color: var(--danger); }
 
 .start-foot {
