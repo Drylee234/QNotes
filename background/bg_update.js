@@ -7,7 +7,7 @@
 // Result in lnUpdate = { available, ready, version, running, latest, updater,
 // stuck, checkedAt }. Off: Settings (lnUpdateAlert = false).
 
-export const DOWNLOAD_PAGE = "https://drylee234.github.io/Lazy-Notes/";
+export const DOWNLOAD_PAGE = "https://drylee234.github.io/QNotes/";
 const ALARM = "ln-update-check";
 
 async function own() {

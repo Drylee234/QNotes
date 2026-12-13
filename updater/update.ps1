@@ -50,6 +50,19 @@ function Write-Status($ok, $message) {
   $o = [ordered]@{ ok = [bool]$ok; message = [string]$message; time = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') }
   try { [IO.File]::WriteAllText((Join-Path $Root 'update-status.json'), ($o | ConvertTo-Json -Compress) + "`n") } catch {}
 }
+# Runs git and returns its output as text; the exit code is in $script:GitCode.
+# Windows PowerShell 5.1 turns anything a program writes to stderr into an
+# error, and with ErrorActionPreference 'Stop' that error ends the script, even
+# for git's harmless "From https://github.com/..." progress line (this is what
+# stopped auto-update on 2026-12-12). So git runs with 'Continue' here and only
+# its exit code decides.
+function RunGit {
+  $old = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try { $out = & git -C $Root @args 2>&1 | ForEach-Object { "$_" } }
+  finally { $script:GitCode = $LASTEXITCODE; $ErrorActionPreference = $old }
+  return $out
+}
 function Write-Build($sha, $time) {
   # UTF-8 without a BOM (Windows PowerShell's Set-Content would add one).
   $json = '{"sha":"' + $sha + '","time":"' + $time + '"}'
@@ -77,29 +90,36 @@ try {
   # A git copy: pull.
   if ((Test-Path (Join-Path $Root '.git')) -and (Get-Command git -ErrorAction SilentlyContinue)) {
     $env:GIT_TERMINAL_PROMPT = '0'   # never wait for a password nobody will type
+    # The repo was renamed Lazy-Notes -> QNotes: point old copies at the new name
+    # (GitHub redirects for now, but a redirect can stop working).
+    $url = (RunGit remote get-url origin) -join ''
+    if ($script:GitCode -eq 0 -and $url -match 'Lazy-Notes') {
+      RunGit remote set-url origin "https://github.com/$Repo.git" | Out-Null
+      Say ('Remote moved to https://github.com/' + $Repo + '.git')
+    }
     # Files that differ only in line endings (Windows CRLF vs the repo's LF)
     # look "changed" to git and make the pull refuse. They hold nothing of
     # yours, so put them back as they are on GitHub. Real edits are kept.
-    git -C $Root diff HEAD --quiet 2>$null
-    if ($LASTEXITCODE -ne 0) {
-      git -C $Root diff HEAD --ignore-cr-at-eol --quiet 2>$null
-      if ($LASTEXITCODE -eq 0) {
-        $eol = @(git -C $Root diff HEAD --name-only)
-        git -C $Root checkout HEAD -- . 2>&1 | Out-Null
+    RunGit diff HEAD --quiet | Out-Null
+    if ($script:GitCode -ne 0) {
+      RunGit diff HEAD --ignore-cr-at-eol --quiet | Out-Null
+      if ($script:GitCode -eq 0) {
+        $eol = @(RunGit diff HEAD --name-only)
+        RunGit checkout HEAD -- . | Out-Null
         Say ('Line endings only, put back: ' + $eol.Count + ' file(s).')
       }
     }
-    $before = (git -C $Root rev-parse HEAD).Trim()
-    $out = git -C $Root pull --ff-only 2>&1
-    if ($LASTEXITCODE -ne 0) {
-      $mine = @(git -C $Root diff HEAD --ignore-cr-at-eol --name-only)
+    $before = ((RunGit rev-parse HEAD) -join '').Trim()
+    $out = RunGit pull --ff-only
+    if ($script:GitCode -ne 0) {
+      $mine = @(RunGit diff HEAD --ignore-cr-at-eol --name-only)
       if ($mine.Count) { throw ('files changed in the Q-notes folder (' + (($mine | Select-Object -First 3) -join ', ') + '). Keep a copy of them and undo the changes, then run Update now.') }
       throw ('git pull failed: ' + ($out -join ' '))
     }
-    $after = (git -C $Root rev-parse HEAD).Trim()
+    $after = ((RunGit rev-parse HEAD) -join '').Trim()
     $bj = Join-Path $Root 'build.json'
     if ($before -eq $after -and -not $Force -and (Test-Path $bj)) { Say 'Up to date (git).'; Write-Status $true 'Up to date.'; Trim-Log; exit 0 }
-    Write-Build $after ((git -C $Root log -1 --format=%cI).Trim())
+    Write-Build $after (((RunGit log -1 --format=%cI) -join '').Trim())
     if ($before -eq $after) { Say 'Up to date (git); build.json written.' } else { Say ('Updated (git) ' + $before.Substring(0, 7) + ' -> ' + $after.Substring(0, 7) + '.') }
     Write-Status $true 'Updated.'
     Trim-Log; exit 0

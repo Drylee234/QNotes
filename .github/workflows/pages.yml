@@ -1,4 +1,4 @@
-# Q-notes site (landing + download): https://drylee234.github.io/Lazy-Notes/
+# Q-notes site (landing + download): https://drylee234.github.io/QNotes/
 # On every push to main: zip the extension (without the server, docs and
 # tools) next to the site/ pages and publish them with GitHub Pages.
 # One-time setup on GitHub: Settings › Pages › Source: "GitHub Actions".
