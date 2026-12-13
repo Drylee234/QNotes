@@ -1780,6 +1780,22 @@ addEventListener("wheel", (e) => {
   const to = notch ? stepFrom(from, e.deltaY < 0 ? 1 : -1) : from * Math.exp(-e.deltaY * 0.01);
   zoomGesture(to, e.clientX, e.clientY);
 }, { passive: false });
+// Touch-screen pinch (two fingers): Chrome's own pinch is switched off by
+// touch-action in pdfreader.css, so the pages zoom here, the same way a
+// trackpad pinch does, around the point between the fingers.
+let touchPinch = null;
+const fingerGap = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+const fingerMid = (t) => ({ x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2 });
+addEventListener("touchstart", (e) => {
+  if (e.touches.length === 2 && pdfDoc) touchPinch = { d: fingerGap(e.touches) || 1, from: gesture?.to ?? scale };
+}, { passive: true });
+addEventListener("touchmove", (e) => {
+  if (!touchPinch || e.touches.length !== 2) return;
+  const m = fingerMid(e.touches);
+  zoomGesture(touchPinch.from * fingerGap(e.touches) / touchPinch.d, m.x, m.y);
+}, { passive: true });
+addEventListener("touchend", (e) => { if (e.touches.length < 2) touchPinch = null; }, { passive: true });
+addEventListener("touchcancel", () => { touchPinch = null; }, { passive: true });
 function stepFrom(s, dir) {
   if (dir > 0) return ZOOM_STEPS.find((z) => z > s * 1.01) ?? MAX_SCALE;
   return [...ZOOM_STEPS].reverse().find((z) => z < s / 1.01) ?? MIN_SCALE;

@@ -1,5 +1,5 @@
 // Q-notes — zoom in the slides and Word readers: trackpad pinch (Chrome
-// sends it as Ctrl+wheel), Ctrl/⌘ + / − / 0. Only the pages zoom; the
+// sends it as Ctrl+wheel), touch-screen pinch, Ctrl/⌘ + / − / 0. Only the pages zoom; the
 // toolbar, the Notes panel and pop-ups stay their normal size (Chrome's own
 // page zoom would blow those up too). Remembered per reader.
 // The pages use it through the --ln-z CSS variable (see pptxreader.css,
@@ -44,6 +44,20 @@
     e.preventDefault();
     set(z * Math.exp(-e.deltaY * 0.01), { y: e.clientY });
   }, { passive: false });
+
+  // Touch-screen pinch (two fingers): Chrome's own pinch is off here
+  // (touch-action in pdfreader.css), so it zooms the pages like a trackpad.
+  let touch = null;
+  const gap = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  addEventListener("touchstart", (e) => {
+    if (e.touches.length === 2) touch = { d: gap(e.touches) || 1, from: z };
+  }, { passive: true });
+  addEventListener("touchmove", (e) => {
+    if (!touch || e.touches.length !== 2) return;
+    set(touch.from * gap(e.touches) / touch.d, { y: (e.touches[0].clientY + e.touches[1].clientY) / 2 });
+  }, { passive: true });
+  addEventListener("touchend", (e) => { if (e.touches.length < 2) touch = null; }, { passive: true });
+  addEventListener("touchcancel", () => { touch = null; }, { passive: true });
 
   addEventListener("keydown", (e) => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;

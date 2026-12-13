@@ -456,6 +456,10 @@ body.ln-embed-open #read-status { right: var(--ln-embed-w, 360px); }
    still. A sticky one had to be nudged back on every scroll and lagged behind
    a trackpad, so it jerked about (owner, 2026-12-09). --toolbar-h: its height. */
 body.pdf-page { padding-top: var(--toolbar-h, 49px); }
+/* A touch-screen pinch zooms the pages only (pdfreader.js / pinch-zoom.js),
+   never Chrome's own zoom, which magnified the whole window and left the
+   page edges out of reach (owner, 2026-12-13). One-finger scrolling stays. */
+html { touch-action: pan-x pan-y; }
 html.zoom-clip { overflow-x: hidden; }   /* mid-pinch: no scroll bar flashing in (pdfreader.js) */
 body.pdf-page #toolbar { position: fixed; left: 0; right: 0; top: 0; }
 body.pdf-page.ln-embed-open #toolbar { right: var(--ln-embed-w, 360px); }
