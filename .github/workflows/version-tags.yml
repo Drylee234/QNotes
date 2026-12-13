@@ -1,0 +1,87 @@
+# Version tags: every time manifest.json's "version" goes up on main, tag the
+# commit where the new number first appeared (v4.8, v4.9, ...) and publish a
+# GitHub Release listing the commits since the previous version.
+# The first run also tags the versions that came before this workflow.
+name: Version tags
+
+on:
+  push:
+    branches: [main]
+    paths: [manifest.json]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: version-tags
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Tag versions and publish releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898231+github-actions[bot]@users.noreply.github.com"
+
+          # Versions from before this workflow, checked by hand.
+          # (4.2 is the letter-keys commit: the Drive branch also said 4.2
+          # but was renumbered 4.3 before it reached main.)
+          known="2.0 e991f95a29d0bcde0002aec9767065bbb17d4cdc
+          4.0 6ad8f48b238017c33ffbbc50454aa703277af5cf
+          4.1 40a68fae00ad7b6b4a6bc6bdb517e90593c691cb
+          4.2 d05e693
+          4.3 938988aa2878b8911bf96ba739f4746270f26e03
+          4.4 bddfa25f4a43a2cf94325d49fbe4bb5a517d6c5e
+          4.5 7305670639bcc0de7690997b04d8030a59d0cd19
+          4.6 ef5d62c01ab3f0e4608b9e77826852911000a51f
+          4.7 5b1d2ae6536eaf083c127721e8de379d02638580"
+
+          version_at() { git show "$1:manifest.json" 2>/dev/null | jq -r '.version // empty' 2>/dev/null || true; }
+
+          # Newer versions: walk main oldest-first, note where the number changes.
+          pairs="$known"
+          prev=""
+          for c in $(git rev-list --reverse --first-parent HEAD); do
+            v=$(version_at "$c")
+            if [ -n "$v" ] && [ "$v" != "$prev" ] && ! grep -q "^ *$v " <<<"$known"; then
+              pairs="$pairs
+          $v $c"
+            fi
+            [ -n "$v" ] && prev="$v"
+          done
+
+          new=0
+          while read -r v c; do
+            [ -z "$v" ] && continue
+            t="v$v"
+            if ! git rev-parse -q --verify "refs/tags/$t" >/dev/null; then
+              git tag -a "$t" "$c" -m "Q-notes $v"
+              git push origin "refs/tags/$t"
+              new=1
+              echo "Tagged $t -> $c"
+            fi
+          done <<<"$pairs"
+
+          # A Release for every version tag that doesn't have one yet.
+          tags=$(git tag -l 'v*' --sort=v:refname)
+          last=""
+          for t in $tags; do
+            if ! gh release view "$t" >/dev/null 2>&1; then
+              range="$t"; [ -n "$last" ] && range="$last..$t"
+              notes=$(git log --no-merges --format='- %s' "$range" | head -40)
+              gh release create "$t" --title "Q-notes ${t#v}" --notes "$notes" --verify-tag \
+                $( [ "$t" = "$(tail -n1 <<<"$tags")" ] && echo --latest || echo --latest=false )
+              echo "Released $t"
+            fi
+            last="$t"
+          done
