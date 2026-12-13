@@ -30,8 +30,10 @@
 .aic-group-name { margin: 10px 8px 2px; font-size: 11px; font-weight: 600; color: var(--dim); }
 .aic-thread { display: flex; align-items: center; border-radius: 8px; }
 .aic-thread.on, .aic-thread:hover { background: var(--hover); }
-.aic-thread-open { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 6px 8px; border: 0; background: none; color: var(--pri); font: inherit; text-align: left; cursor: pointer; }
+.aic-thread-open { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; padding: 7px 8px; border: 0; background: none; color: var(--pri); font: inherit; text-align: left; cursor: pointer; }
 .aic-thread-title { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aic-thread-title { flex: 1; min-width: 0; }
+.aic-thread-when { flex: none; font-size: 11px; color: var(--dim); }
 .aic-thread-meta { font-size: 11px; color: var(--dim); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .aic-thread-del { border: 0; background: none; color: var(--dim); cursor: pointer; font: inherit; padding: 2px 8px; border-radius: 6px; opacity: 0; }
 .aic-thread:hover .aic-thread-del, .aic-thread-del:focus-visible, .aic-thread-del[data-armed="1"] { opacity: 1; }
@@ -201,3 +203,22 @@
 /* Retry: on a failed answer it's a clear button, not a faint link. */
 .aic-acts.aic-acts-failed { opacity: 1; }
 .aic-acts-failed .aic-retry { border: 1px solid var(--border); color: var(--pri); padding: 3px 10px; }
+
+/* Stop (■) while an answer is on its way */
+.aic-box .aic-send.aic-stop, .aic-box:has(.aic-input:placeholder-shown) .aic-send.aic-stop { opacity: 1; }
+.aic-ai.aic-stopped { color: var(--dim); font-style: italic; }
+
+/* A snip waiting for your question: what goes with it, and quick asks */
+.aic-snipchip img { width: 44px; height: 26px; object-fit: cover; border-radius: 4px; background: #fff; }
+.aic-snip-row { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 2px 0 0 4px; }
+.aic-snip-l { font-size: 11px; color: var(--dim); min-width: 52px; }
+.aic-snip-opt, .aic-snip-ask { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 12px; border: 1px dashed var(--border-strong, var(--border)); background: transparent;
+  color: var(--sec); font: inherit; font-size: 12px; cursor: pointer; }
+.aic-snip-opt .aic-mi { width: auto; }
+.aic-snip-opt:hover, .aic-snip-ask:hover { color: var(--pri); background: var(--hover); }
+.aic-snip-opt.on { border-style: solid; border-color: var(--accent); color: var(--pri); background: var(--surface); }
+.aic-snip-opt.on::before { content: "✓"; color: var(--accent); font-size: 11px; }
+.aic-snip-ask { border-style: solid; border-color: var(--border); }
+.aic-snipwait { margin: auto 0 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding: 0 12px; }
+.aic-snipwait img { max-width: 100%; max-height: 220px; border-radius: 10px; background: #fff; border: 1px solid var(--border); }
+.aic-stopped .aic-retry { font-style: normal; }

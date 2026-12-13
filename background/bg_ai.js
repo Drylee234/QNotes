@@ -82,7 +82,10 @@ async function setState(patch) {
 
 // ─── the one call ────────────────────────────────────────────────────────────
 
-async function ask(cfg, { system, prompt, maxTokens, images = [] }) {
+// The chat's Stop button (AI_STOP): the chat questions still waiting, so they can be given up on.
+const chatWaits = new Set();
+
+async function ask(cfg, { system, prompt, maxTokens, images = [], stoppable = false }) {
   const viaServer = AI.get(cfg.provider).needsServer;
   if (!cfg.base) return { ok: false, reason: viaServer
     ? "Log in first (Settings › Account & sync): the AI comes with your account."
@@ -103,6 +106,7 @@ async function ask(cfg, { system, prompt, maxTokens, images = [] }) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
   const started = Date.now();
+  if (stoppable) chatWaits.add(ctl);
 
   try {
     const res = await fetch(req.url, {
@@ -135,6 +139,7 @@ async function ask(cfg, { system, prompt, maxTokens, images = [] }) {
     return { ok: true, text, ms: Date.now() - started, model: cfg.model, usedModel, usedService,
       ...(data?.wanted_why ? { wanted: String(data.wanted || ""), wantedWhy: String(data.wanted_why) } : {}) };
   } catch (err) {
+    if (ctl.stopped) return { ok: false, reason: "Stopped.", stopped: true };   // you pressed Stop: not an error
     // Say which address couldn't be reached and why, as far as the browser tells us.
     let host = "";
     try { host = new URL(req.url).host; } catch (_) {}
@@ -147,7 +152,16 @@ async function ask(cfg, { system, prompt, maxTokens, images = [] }) {
     return { ok: false, reason };
   } finally {
     clearTimeout(timer);
+    chatWaits.delete(ctl);
   }
+}
+
+// AI_STOP → { ok }: the chat's Stop button. Stops waiting for the chat's
+// questions (the service may still finish its side, but nothing comes back).
+export async function handleAiStop() {
+  chatWaits.forEach((ctl) => { ctl.stopped = true; ctl.abort(); });
+  chatWaits.clear();
+  return { ok: true };
 }
 
 // ─── what the pages ask for ──────────────────────────────────────────────────
@@ -325,7 +339,8 @@ export async function handleAiChat(m) {
   if (!cfg.on) return { ok: false, reason: "The AI is switched off. Turn it on in Settings › AI." };
 
   const asked = LnChatPrompt.build({ question, ctx, plain, title: m.title || "", history: m.history, images: images.length, raw });
-  const out = await ask(cfg, { system: asked.system, prompt: asked.prompt, maxTokens: asked.maxTokens, images });
+  const out = await ask(cfg, { system: asked.system, prompt: asked.prompt, maxTokens: asked.maxTokens, images, stoppable: true });
+  if (out.stopped) return out;
   if (!out.ok && !images.length && offlineOn && /\[(UNREACHABLE|OFFLINE|TIMEOUT|SERVER_WAKING)/.test(out.reason || "")) {
     return offline(task, ctx, question, note, "Couldn't reach the AI, so this is the offline helper (no AI).");
   }
