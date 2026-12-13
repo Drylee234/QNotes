@@ -66,8 +66,8 @@ const listLocalFiles = async () =>
   ((await dbRun("readonly", (s) => s.getAll())) || []).sort((a, b) => b.openedAt - a.openedAt);
 
 async function saveLocalFile(file) {
-  const existing = (await listLocalFiles()).find((f) => f.name === file.name && f.size === file.size);
-  const record = { id: existing?.id ?? crypto.randomUUID(), name: file.name, size: file.size, data: file, openedAt: Date.now() };
+  const existing = (await listLocalFiles()).find((f) => (f.origName || f.name) === file.name && f.size === file.size);
+  const record = { ...(existing?.origName ? { origName: existing.origName } : {}), id: existing?.id ?? crypto.randomUUID(), name: existing?.origName ? existing.name : file.name, size: file.size, data: file, openedAt: Date.now() };
   await dbRun("readwrite", (s) => s.put(record));
   const all = await listLocalFiles();
   if (all.length > MAX_FILES) await dbRun("readwrite", (s) => all.slice(MAX_FILES).forEach((f) => s.delete(f.id)));
