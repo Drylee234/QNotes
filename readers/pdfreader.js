@@ -1844,24 +1844,31 @@ async function renderRecent() {
     meta.className = "recent-meta";
     meta.textContent = new Date(f.openedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 
-    const remove = document.createElement("button");
-    remove.className = "recent-remove";
-    remove.textContent = "×";
-    remove.title = "Remove from recent files (your notes stay)";
-    remove.addEventListener("click", async (e) => {
-      e.stopPropagation();
+    const remove = async () => {
       if (OTHER_READERS[f.kind]) await slidesStore((s) => s.delete(f.id), OTHER_READERS[f.kind].db).catch(() => {});
       else await deleteLocalFile(f.id);
       renderRecent();
+    };
+
+    // One quiet "⋯" per row (shown on hover, like Drive / Notion / Dropbox)
+    // holds Rename and Remove. Right-click the row opens the same menu; F2
+    // renames the row under the pointer or with focus.
+    const more = document.createElement("button");
+    more.className = "recent-more";
+    more.textContent = "⋯";
+    more.title = "More: rename, remove";
+    more.setAttribute("aria-haspopup", "menu");
+    more.addEventListener("click", (e) => { e.stopPropagation(); openRowMenu(row, more, { rename: () => startRename(f, name), remove }); });
+    row.addEventListener("contextmenu", (e) => { e.preventDefault(); openRowMenu(row, more, { rename: () => startRename(f, name), remove }); });
+    row.tabIndex = 0;
+    row.addEventListener("keydown", (e) => {
+      if (e.target !== row) return;
+      if (e.key === "F2") { e.preventDefault(); startRename(f, name); }
+      else if (e.key === "Enter") { e.preventDefault(); row.click(); }
     });
+    row._rename = () => startRename(f, name);
 
-    const rename = document.createElement("button");
-    rename.className = "recent-rename";
-    rename.textContent = "✎";
-    rename.title = "Rename (only in Q-notes: your notes stay with it)";
-    rename.addEventListener("click", (e) => { e.stopPropagation(); startRename(f, name); });
-
-    row.append(tag, name, meta, rename, remove);
+    row.append(tag, name, meta, more);
     row.addEventListener("click", () => {
       if (OTHER_READERS[f.kind]) { location.href = `${OTHER_READERS[f.kind].page}?local=${encodeURIComponent(f.id)}`; return; }
       history.replaceState(null, "", `?local=${encodeURIComponent(f.id)}`);
@@ -1870,6 +1877,41 @@ async function renderRecent() {
     list.appendChild(row);
   });
 }
+
+// Small menu under a row's "⋯": Rename, Remove from recent files.
+function openRowMenu(row, anchor, { rename, remove }) {
+  document.querySelector(".recent-menu")?.remove();
+  const menu = document.createElement("div");
+  menu.className = "recent-menu";
+  menu.setAttribute("role", "menu");
+  const item = (label, hint, fn, cls = "") => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = `recent-menu-item ${cls}`;
+    b.setAttribute("role", "menuitem");
+    b.innerHTML = `<span></span><kbd></kbd>`;
+    b.firstChild.textContent = label;
+    b.lastChild.textContent = hint;
+    b.addEventListener("click", (e) => { e.stopPropagation(); close(); fn(); });
+    return b;
+  };
+  menu.append(item("Rename", "F2", rename), item("Remove from recent", "", remove, "danger"));
+  const close = () => { menu.remove(); row.classList.remove("menu-open"); document.removeEventListener("pointerdown", away, true); document.removeEventListener("keydown", esc, true); };
+  const away = (e) => { if (!menu.contains(e.target)) close(); };
+  const esc = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); anchor.focus(); } };
+  row.classList.add("menu-open");
+  row.appendChild(menu);
+  menu.addEventListener("click", (e) => e.stopPropagation());
+  setTimeout(() => { document.addEventListener("pointerdown", away, true); document.addEventListener("keydown", esc, true); });
+  menu.querySelector("button").focus();
+}
+
+// F2 over a row (the one under the pointer) renames it, as in Explorer / VS Code.
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "F2" || /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName)) return;
+  const row = document.querySelector(".recent-row:hover");
+  if (row?._rename) { e.preventDefault(); row._rename(); }
+});
 
 // ── Rename a stored file ──────────────────────────────────────────────────────
 // Only the name Q-notes shows changes: the file keeps its id, so its notes,
