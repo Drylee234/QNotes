@@ -34,6 +34,26 @@ next request (up to a minute). The extension checks `/api/health` and retries,
 so syncs still arrive. Render's free Postgres expires after a while (see
 their current limits), so keep downloading backups from the extension too.
 
+## Move the database (e.g. Render Postgres → Supabase)
+
+The server only reads `DATABASE_URL`. To move without losing accounts or notes:
+
+1. Make the new Postgres (Supabase: **Connect** › **Session pooler** string,
+   `postgresql://postgres.<ref>:<password>@aws-…pooler.supabase.com:5432/postgres`;
+   the "Direct connection" host is IPv6-only and Render can't reach it).
+2. On Render › lazy-notes › Environment, set `OLD_DATABASE_URL` to the old
+   database's **Internal Database URL** and `DATABASE_URL` to the new string,
+   in one save (one deploy).
+3. On start the server sees an empty new database and copies every table
+   over in one go (all or nothing; logs say `Copied: users N, …`). If the copy
+   fails, the deploy fails and Render keeps the old one running.
+4. Check the logs and log in, then delete `OLD_DATABASE_URL`. A database that
+   already has data is never copied into again.
+
+On Postgres the server turns on row level security for its tables (no
+policies), so Supabase's public web API can't read them; the server itself
+connects as the tables' owner and isn't affected.
+
 ## API
 
 All `/api` calls except health need `Authorization: Bearer <LAZYNOTES_KEY>`.
