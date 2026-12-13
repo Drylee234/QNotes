@@ -57,7 +57,12 @@ INVITE_CODE = os.environ.get("INVITE_CODE", "").strip()
 SIGNUPS = (os.environ.get("SIGNUPS", "").strip().lower() or ("invite" if INVITE_CODE else "open"))
 # Accounts can also be made in the web app (/login › Create an account), not only in the extension.
 WEB_SIGNUPS = os.environ.get("WEB_SIGNUPS", "on").strip().lower() not in ("off", "0", "no", "false")
-DATABASE_URL = os.environ.get("DATABASE_URL", "")
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+# Moving to another Postgres (e.g. Render → Supabase): set OLD_DATABASE_URL to
+# the old database (Render's *internal* URL) and DATABASE_URL to the new one.
+# On start, if the new database is still empty, everything is copied over
+# once (see Store._copy_from_old). Remove OLD_DATABASE_URL afterwards.
+OLD_DATABASE_URL = os.environ.get("OLD_DATABASE_URL", "").strip()
 
 # AI help: the extension asks this server, and this server adds the AI key —
 # so the key lives here (a Render environment variable) and never in Chrome.
@@ -112,9 +117,22 @@ class Store:
             self.path = os.environ.get("LAZYNOTES_DB", os.path.join(HERE, "lazynotes.db"))
         self._init()
 
+    @staticmethod
+    def _pg_url(url):
+        # Supabase (and most hosted Postgres) wants TLS; Render's internal URL
+        # doesn't, so only add it for hosts outside Render.
+        if "sslmode=" not in url and ".supabase." in url:
+            url += ("&" if "?" in url else "?") + "sslmode=require"
+        return url
+
+    def _pg_connect(self, url, autocommit=True):
+        # prepare_threshold=None: no server-side prepared statements, so a
+        # pooler (Supabase's port 6543 transaction pooler) works too.
+        return self._psycopg.connect(self._pg_url(url), autocommit=autocommit, prepare_threshold=None)
+
     def _conn(self):
         if self.pg:
-            return self._psycopg.connect(DATABASE_URL, autocommit=True)
+            return self._pg_connect(DATABASE_URL)
         conn = sqlite3.connect(self.path)
         conn.isolation_level = None
         return conn
@@ -160,7 +178,63 @@ class Store:
             # Changes made on the phone (for now: a new topic), waiting for the
             # extension to apply them on its next sync; then deleted.
             c.execute(f"CREATE TABLE IF NOT EXISTS phone_changes (id {serial}, user_key TEXT NOT NULL, at TEXT NOT NULL, body {js} NOT NULL)")
+            # Google Drive links (drive.py makes it too, on first use; made
+            # here so a database move copies it).
+            c.execute(f"CREATE TABLE IF NOT EXISTS drive_links (user_key TEXT PRIMARY KEY, email TEXT, token TEXT, "
+                      f"folders {js}, at TEXT NOT NULL)")
+            if self.pg:
+                # Supabase publishes every table in "public" through its web API
+                # (with the public anon key). Row level security with no
+                # policies shuts that door; this server connects as the tables'
+                # owner, which RLS doesn't apply to. Harmless on Render.
+                for t in self.TABLES:
+                    c.execute(f"ALTER TABLE {t} ENABLE ROW LEVEL SECURITY")
+        if self.pg and OLD_DATABASE_URL and OLD_DATABASE_URL != DATABASE_URL:
+            self._copy_from_old()
         self._backfill_emails()
+
+    TABLES = ("users", "tokens", "snapshots", "shares", "docs", "doc_marks", "reports",
+              "resets", "phone_changes", "drive_links")
+    SERIALS = ("users", "snapshots", "reports", "phone_changes")
+
+    def _copy_from_old(self):
+        """One-time copy of every table from OLD_DATABASE_URL into the (empty)
+        new database, in one transaction: all of it or nothing. If the new
+        database already has anything in it, nothing is copied (so restarts
+        never copy twice or overwrite). A failed copy stops the server from
+        starting, so Render keeps the old, working deploy running."""
+        with self._conn() as c:
+            used = [t for t in self.TABLES if c.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone()]
+        if used:
+            print(f"  OLD_DATABASE_URL is set but the new database already has data ({', '.join(used)}): "
+                  "nothing copied. Remove OLD_DATABASE_URL.", flush=True)
+            return
+        print("  Copying the old database into the new one…", flush=True)
+        with self._pg_connect(OLD_DATABASE_URL) as old, self._pg_connect(DATABASE_URL, autocommit=False) as new:
+            old_tables = {r[0] for r in old.execute(
+                "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'").fetchall()}
+            counts = {}
+            with new.transaction():
+                for t in self.TABLES:
+                    if t not in old_tables:
+                        continue
+                    cols = [r[0] for r in old.execute(
+                        "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' "
+                        "AND table_name = %s ORDER BY ordinal_position", (t,)).fetchall()]
+                    collist = ", ".join(cols)
+                    with old.cursor().copy(f"COPY {t} ({collist}) TO STDOUT") as src, \
+                            new.cursor().copy(f"COPY {t} ({collist}) FROM STDIN") as dst:
+                        for chunk in src:
+                            dst.write(chunk)
+                    counts[t] = new.execute(f"SELECT count(*) FROM {t}").fetchone()[0]
+                    old_n = old.execute(f"SELECT count(*) FROM {t}").fetchone()[0]
+                    if counts[t] != old_n:
+                        raise RuntimeError(f"copy of {t}: {counts[t]} rows, old database has {old_n}")
+                for t in self.SERIALS:
+                    new.execute(f"SELECT setval(pg_get_serial_sequence('{t}', 'id'), "
+                                f"COALESCE(MAX(id), 1), MAX(id) IS NOT NULL) FROM {t}")
+        print("  Copied: " + ", ".join(f"{t} {n}" for t, n in counts.items())
+              + ". Now remove OLD_DATABASE_URL on Render.", flush=True)
 
     def _backfill_emails(self):
         """Old accounts whose username is an email get it as their email too

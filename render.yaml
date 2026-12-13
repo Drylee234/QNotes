@@ -13,6 +13,8 @@ services:
     envVars:
       - key: LAZYNOTES_KEY
         generateValue: true
+      # After a move to Supabase, DATABASE_URL is set by hand on Render
+      # (this file isn't synced as a Blueprint). See server/README.md.
       - key: DATABASE_URL
         fromDatabase:
           name: lazy-notes-db
