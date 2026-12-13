@@ -279,8 +279,8 @@
         if (chrome.runtime.lastError || !r?.ok || !joinBtnEl) return;
         joinTarget = r;
         const tail = r.text.replace(/\s+/g, " ").trim();
-        joinBtnEl.textContent = `⤴ Join to “…${tail.length > 28 ? tail.slice(-28) : tail}”`;
-        joinBtnEl.title = "Add these words to the end of your last highlight (J)";
+        joinBtnEl.textContent = "⤴ Join";
+        joinBtnEl.title = `Add these words to the end of your last highlight (J): “…${tail.length > 60 ? tail.slice(-60) : tail}”`;
         joinBtnEl.insertAdjacentHTML("beforeend", ' <span class="lazy-notes-join-key">J</span>');
         joinBtnEl.style.display = "";
         if (popupAnchor) positionPopup();
@@ -460,13 +460,14 @@
         background: #3a3a44; color: #c4c4cc; font-size: 8.5px; line-height: 11px; text-align: center;
       }
       .lazy-notes-chip.on .lazy-notes-chip-key { background: #fff; color: #4f46e5; }
+      /* Join: a small button in the "what to do with these words" row
+         (was a full-width row of its own; owner 2026-12-13). */
       .lazy-notes-join {
-        display: flex; align-items: center; gap: 6px; width: 100%; margin: -4px 0 8px; padding: 4px 6px;
-        border: 1px dashed #3a3a44; border-radius: 6px; background: transparent; color: #a1a1aa;
-        font: 11.5px inherit; font-family: inherit; text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden;
+        display: inline-flex; align-items: center; gap: 5px; padding: 5px 6px; border: 0; border-radius: 4px;
+        background: transparent; color: #c7c3ff; font-family: inherit; font-size: 11.5px; font-weight: 500; cursor: pointer; white-space: nowrap;
       }
-      .lazy-notes-join:hover { color: #f0f0f0; border-color: #6d65f0; }
-      .lazy-notes-join-key { margin-left: auto; padding: 0 4px; border-radius: 3px; background: #3a3a44; color: #c4c4cc; font-size: 9.5px; }
+      .lazy-notes-join:hover { background: #2c2c33; color: #fff; }
+      .lazy-notes-join-key { padding: 0 4px; border-radius: 3px; background: #3a3a44; color: #c4c4cc; font-size: 9.5px; line-height: 14px; }
       .lazy-notes-split { display: flex; align-items: center; gap: 6px; margin: -2px 0 8px; font-size: 11.5px; color: #d4d4d8; cursor: pointer; }
       .lazy-notes-split input { accent-color: #6366f1; margin: 0; }
       .lazy-notes-explains { display: flex; align-items: center; gap: 6px; margin: -2px 0 8px; font-size: 12px; color: #c4c4cc; }
@@ -625,12 +626,12 @@
       }
       /* "What to do with these words" keeps a line of its own, so a longer
          label (↩ Undo) never pushes Save onto its own row. */
-      .lazy-notes-popup-tools { display: flex; gap: 6px; width: 100%; }
+      .lazy-notes-popup-tools { display: flex; gap: 2px; width: 100%; }
 
       /* Plain text buttons: no boxes, no symbols (owner, 2026-11-28). */
       .lazy-notes-handoff {
         padding: 5px 6px; border-radius: 4px; font-size: 11.5px;
-        font-weight: 500; cursor: pointer; border: 0;
+        font-weight: 500; cursor: pointer; border: 0; white-space: nowrap;
         background: transparent; color: #c9c9d4;
       }
       .lazy-notes-tidy { white-space: nowrap; }
@@ -1012,6 +1013,7 @@
     tidyBtn.addEventListener("click", (e) => { e.stopPropagation(); runTidy(); });
     tools.appendChild(tidyBtn);
     tidyBtnEl = tidyBtn;
+    if (joinBtnEl) tools.appendChild(joinBtnEl); // Join sits in this row too
     toolsRowEl = tools;
     row5.appendChild(dismissBtn);
     row5.appendChild(saveBtn);

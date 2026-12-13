@@ -65,6 +65,7 @@ globalThis.LazySettings = (() => {
     <div class="set-item"><div class="set-label">Notes panel in the readers</div>
     <div class="seg" data-key="lnPanelMode" data-default="float" role="radiogroup" aria-label="Notes panel in the readers">
       <button type="button" data-value="float" role="radio" title="A box over the page: drag it anywhere, fold it to its title bar">Floating</button>
+      <button type="button" data-value="auto" role="radio" title="Edge tab or Docked by how you open it: rest the mouse on the right edge to peek over the page; click Notes (or Ctrl+/) to dock it beside the document">Hover or click</button>
       <button type="button" data-value="tab" role="radio" title="Hidden behind a tab on the right edge; slides out over the page">Edge tab</button>
       <button type="button" data-value="docked" role="radio" title="Always beside the document">Docked</button>
       <button type="button" data-value="bottom" role="radio" title="A wide tab at the foot of the page; the panel slides up from the bottom">Bottom</button>

@@ -13,6 +13,12 @@
 //            its full width. Ctrl+. opens the pop-up note box (quick-note.js).
 //   "docked" — always beside the document, which makes room for it.
 //            Ctrl+. jumps into its note box and back.
+//   "auto"   — Edge tab or Docked, by how you open it (owner, 2026-12-13:
+//            "let it depend on whether i click or hover"): resting the mouse
+//            on the right edge slides it out over the page (moving away puts
+//            it back); a click on the Notes pill, Ctrl+/ or the toolbar
+//            button docks it beside the document until you close it. A click
+//            while it's slid out pins it docked.
 //   "bottom" — like the edge tab, but along the bottom: a wide "Notes" tab
 //            at the foot of the page; hovering/clicking it slides a wide
 //            panel up over the page (drag its top edge to make it taller).
@@ -31,8 +37,17 @@
   try { Object.assign(state, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (_) {}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (_) {} };
 
-  let mode = "float";          // lnPanelMode: "float" | "tab" | "docked" | "bottom"
+  let mode = "float";          // lnPanelMode: "float" | "tab" | "docked" | "bottom" | "auto"
   const modeOf = (v) => (v === "docked" || v === "tab" || v === "bottom" ? v : "float");
+  let auto = false;            // lnPanelMode "auto": mode is "tab" (hover) or "docked" (click), by how it was opened
+  let dockNext = false;        // the bar's Auto button: open docked once it applies
+  function setMode(v) {
+    auto = v === "auto";
+    if (!auto) { mode = modeOf(v); return; }
+    mode = dockNext || state.autoDocked ? "docked" : "tab";
+    if (dockNext) { state.open = true; dockNext = false; }
+  }
+  globalThis.LazyNotesPanelSlides = () => slides();   // quick-note.js: Ctrl+. opens the pop-up box only while the panel slides
   const slides = () => mode === "tab" || mode === "bottom";   // hidden behind a tab, slides out over the page
   let slidOut = false;         // tab mode: panel showing over the page
   let edgeTabOn = false;
@@ -91,7 +106,7 @@
   // Home / Study / AI open the panel on that view, the lit one closes it.
   // "tab" = the old slim "Notes" tab half-way down the right edge.
   let edgeStyle = "tab", currentView = "study";   // Home/Study/AI now live in the panel's own bar
-  const iconsOn = () => mode === "tab" && edgeStyle !== "tab";
+  const iconsOn = () => mode === "tab" && !auto && edgeStyle !== "tab";
   chrome.storage.local.get("lnEdgeStyle", (r) => { edgeStyle = r?.lnEdgeStyle || "tab"; apply({ refit: false }); });
   chrome.storage.onChanged.addListener((c, a) => { if (a === "local" && c.lnEdgeStyle) { edgeStyle = c.lnEdgeStyle.newValue || "tab"; apply({ refit: false }); } });
 
@@ -204,7 +219,10 @@
     const LABEL = { float: ['<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3.5" width="11" height="9" rx="1.5"/><path d="M2.5 6h11"/></svg>', "Float: a box you can drag anywhere"], tab: ['<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M10 6.5 8.5 8l1.5 1.5"/><path d="M12 2.5v11"/></svg>', "Edge tab: hide it behind a tab on the edge"],
                     docked: ['<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M10 2.5v11"/></svg>', "Dock: keep it beside the document"], bottom: ['<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M2.5 10h11"/></svg>', "Bottom: a wide panel that slides up from the bottom"] };
     // No Bottom button (owner: no bottom bar; it stays in Settings only).
-    const others = ["float", "tab", "docked"].filter((m) => m !== mode);
+    LABEL.auto = ['<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M10 2.5v11" stroke-dasharray="2 1.6"/></svg>', "Edge or docked, by how you open it: rest on the right edge to peek, click Notes to dock"];
+    // Edge tab and Dock are one button now: Auto picks by hover or click (owner, 2026-12-13).
+    // A plain Edge tab / Docked is still in Settings › Notes panel in the readers.
+    const others = ["float", "auto"].filter((m) => m !== (auto ? "auto" : mode));
     [bar.querySelector(".ln-bar-mode"), bar.querySelector(".ln-bar-mode2"), bar.querySelector(".ln-bar-mode3")].forEach((b, i) => {
       b.hidden = !others[i];
       if (!others[i]) return;
@@ -218,6 +236,16 @@
   }
 
   function togglePanel() {
+    if (auto && !hoverAuto) {   // a click or a key, not the hover: dock it, or close it
+      if (shown() && mode === "docked") { state.open = false; forced = false; mode = "tab"; }
+      else { mode = "docked"; state.open = true; if (chromePanelOpen) forced = true; }
+      slidOut = false;
+      state.autoDocked = mode === "docked";
+      save();
+      apply();
+      if (!shown()) { frame.blur(); window.focus(); }
+      return;
+    }
     if (mode === "float") state.floatOpen = !shown();
     else if (slides()) slidOut = !slidOut;
     else if (chromePanelOpen && !forced) { forced = true; state.open = true; }
@@ -253,6 +281,7 @@
     state.open = true;
     state.floatOpen = true;
     slidOut = b.dataset.to === "tab" || b.dataset.to === "bottom";
+    dockNext = b.dataset.to === "auto";   // you clicked: it opens docked
     save();
     chrome.storage.local.set({ lnPanelMode: b.dataset.to });   // the listener below applies it
   }));
@@ -638,14 +667,14 @@
   // ── Settings ──
   chrome.storage.local.get(["lnPanelMode", "lnQuickFloat", "lnPanelFade", "lnEdgeTab"], (r) => {
     aside.classList.toggle("ln-fade", r.lnPanelFade !== false);
-    mode = modeOf(r.lnPanelMode);
+    setMode(r.lnPanelMode);
     floatBtnOn = r.lnQuickFloat === true;
     edgeTabOn = r.lnEdgeTab === true;
     apply();
   });
   chrome.storage.onChanged.addListener((c, area) => {
     if (area !== "local") return;
-    if ("lnPanelMode" in c) { const next = modeOf(c.lnPanelMode.newValue); if (next !== "tab") slidOut = false; mode = next; apply(); }
+    if ("lnPanelMode" in c) { setMode(c.lnPanelMode.newValue); if (mode !== "tab") slidOut = false; apply(); }
     if ("lnPanelFade" in c) aside.classList.toggle("ln-fade", c.lnPanelFade.newValue !== false);
     if ("lnEdgeTab" in c) { edgeTabOn = c.lnEdgeTab.newValue === true; apply({ refit: false }); }
     if ("lnQuickFloat" in c) { floatBtnOn = c.lnQuickFloat.newValue === true; apply({ refit: false }); }

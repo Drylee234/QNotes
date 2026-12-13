@@ -50,11 +50,14 @@
           <option value="date">Newest first</option>
         </select>
       </label>
-      <div class="btn-group" role="group" aria-label="Export">
-        <span class="btn-group-label">Export</span>
-        <button class="export-btn" data-format="md">Markdown</button>
-        <button class="export-btn" data-format="html">HTML</button>
-      </div>
+      <!-- One Export menu (was two buttons, Markdown | HTML; owner 2026-12-13). -->
+      <details class="btn-group export-menu">
+        <summary class="export-btn export-summary">Export</summary>
+        <div class="export-list" role="menu">
+          <button class="export-btn export-item" data-format="md" role="menuitem">Markdown (.md)</button>
+          <button class="export-btn export-item" data-format="html" role="menuitem">Web page (.html)</button>
+        </div>
+      </details>
     </div>
     <p class="hint">Click a note to edit it. Hover a note's left edge (or focus it and press Alt + arrows) to move or indent it.</p>
   </div>

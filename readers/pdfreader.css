@@ -156,10 +156,14 @@ body {
 
 .hl-toggle {
   position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   padding-left: 24px;
   font-size: 12px;
   white-space: nowrap;
 }
+.hl-toggle svg { flex: none; }
 .hl-toggle[hidden] { display: none; }
 .hl-toggle::before {
   content: "";

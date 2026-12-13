@@ -23,6 +23,8 @@ const pageControls = $("page-controls");
 const pageInput    = $("page-input");
 const pageCountEl  = $("page-count");
 const hlToggle     = $("hl-toggle");
+const HL_EYE = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/></svg>';
+const HL_EYE_OFF = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/><path d="M2 2l12 12"/></svg>';
 const hlStatus     = $("hl-status");
 
 const D = globalThis.LazyDocx;
@@ -387,10 +389,13 @@ function paintHighlights() {
 
 function updateHighlightToggle() {
   hlToggle.hidden = docNotes.length === 0;
-  hlToggle.textContent = `${docNotes.length} highlight${docNotes.length === 1 ? "" : "s"}`;
+  // An eye (it shows / hides them) and the count; the words say what a click does.
+  const n = docNotes.length, many = `${n} saved highlight${n === 1 ? "" : "s"}`;
+  hlToggle.innerHTML = (showHighlights ? HL_EYE : HL_EYE_OFF) + `<span class="hl-count">${n}</span>`;
+  hlToggle.setAttribute("aria-label", (showHighlights ? "Hide " : "Show ") + many);
   hlToggle.setAttribute("aria-pressed", String(showHighlights));
   hlToggle.classList.toggle("off", !showHighlights);
-  hlToggle.title = showHighlights ? "Hide saved highlights" : "Show saved highlights";
+  hlToggle.title = (showHighlights ? "Hide your " : "Show your ") + many + "";
 }
 
 hlToggle.addEventListener("click", () => {

@@ -455,8 +455,9 @@ function appendWithMarks(el, text, query) {
 }
 
 function wireExportButtons(getTarget) {
-  document.querySelectorAll(".export-btn").forEach((btn) => {
+  document.querySelectorAll(".export-btn[data-format]").forEach((btn) => {
     btn.addEventListener("click", async () => {
+      btn.closest("details")?.removeAttribute("open");
       const target = await getTarget();
       if (target) exportNotes({ format: btn.dataset.format, ...target });
     });
@@ -524,7 +525,8 @@ async function renderTopics() {
   });
 
   function draw() {
-    document.querySelectorAll(".export-btn").forEach((b) => { b.disabled = !course; });
+    document.querySelectorAll(".export-btn[data-format]").forEach((b) => { b.disabled = !course; });
+    document.querySelectorAll(".export-menu").forEach((m) => { m.classList.toggle("disabled", !course); if (!course) m.removeAttribute("open"); });
     document.getElementById("course-meta").textContent = course
       ? [course.level, course.semester, course.details].filter(Boolean).join(" · ")
       : "";
@@ -938,3 +940,12 @@ const page = document.body.dataset.page;
 if (page === "courses") renderCourses();
 if (page === "topics")  renderTopics();
 if (page === "display") renderDisplay();
+
+// Export menu: closes on a click elsewhere or Esc.
+document.addEventListener("click", (e) => {
+  document.querySelectorAll(".export-menu[open]").forEach((m) => { if (!m.contains(e.target)) m.removeAttribute("open"); });
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  document.querySelectorAll(".export-menu[open]").forEach((m) => { m.removeAttribute("open"); m.querySelector("summary")?.focus(); });
+});
