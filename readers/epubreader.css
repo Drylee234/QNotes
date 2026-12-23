@@ -1,6 +1,8 @@
 /* Q-notes — ebook reader. Toolbar, outline, status bar and messages come from
-   pdfreader.css; this file is the book: one long white sheet, whatever the theme. */
+   pdfreader.css; this file is the book: one long sheet, its look set with Aa (book-look.js). */
 
+/* Jumps land below the toolbar. (Not scroll-padding: the page would jump each time a toolbar button got focus.) */
+#book, #book * { scroll-margin-top: calc(56px / var(--ln-z, 1)); }
 #viewer { padding-bottom: 60px; }
 #outline { box-sizing: border-box; }   /* its padding inside --outline-w, so the status bar isn't tucked under it */
 
@@ -8,7 +10,7 @@
   zoom: var(--ln-z, 1);   /* pinch / Ctrl+± zoom (readers/pinch-zoom.js) */
   --bg: #ffffff; --surface: #f7f7f8; --border: #e3e3e8; --border-strong: #c9c9d1;
   --pri: #16161a; --sec: #55555f; --dim: #8e8e99; --accent: #4f46e5;
-  width: min(760px, 100%);
+  width: min(calc(var(--bk-width, 632px) + 128px), 100%);
   box-sizing: border-box;
   padding: 24px 0;
   background: var(--bg);
@@ -16,18 +18,21 @@
   border: 1px solid var(--border);
   border-radius: 4px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
-  font: 17px/1.65 Georgia, "Times New Roman", serif;
+  font-family: var(--bk-font, Georgia, serif);
+  font-size: var(--bk-size, 17px);
+  line-height: var(--bk-line, 1.65);
+  -webkit-text-stroke: var(--bk-bold, 0) currentColor;   /* boldness, for fonts without in-between weights */
 }
 
 /* One of the book's files (usually a chapter). Off-screen ones aren't laid out,
    which keeps a long textbook quick; epubreader.js guesses their height. */
-.book-section { content-visibility: auto; padding: 28px 64px; scroll-margin-top: 49px; }
+.book-section { content-visibility: auto; padding: 28px 64px; }
 @media (max-width: 640px) { .book-section { padding: 20px 22px; } }
 
 .book-body { overflow-wrap: anywhere; }
 /* The page number, small, beside the paragraph that starts the page. Drawn,
    not text, so it's never part of a selection. */
-.book-body [data-page] { position: relative; scroll-margin-top: 72px; }
+.book-body [data-page] { position: relative; }
 .book-body [data-page]::before {
   content: attr(data-page);
   position: absolute;
@@ -48,7 +53,11 @@
 .book-body h2 { font-size: 1.4em; }
 .book-body h3 { font-size: 1.18em; }
 .book-body :is(h4, h5, h6) { font-size: 1.02em; }
-.book-body p { margin: 0 0 0.75em; }
+.book-body p { margin: 0 0 var(--bk-para, 0.75em); text-indent: var(--bk-indent, 0); }
+.book-body :is(li, td, th, figure, blockquote) p, .book-body p:has(> img:only-child) { text-indent: 0; }
+body[data-align="left"] .book-body :is(p, li, div, blockquote, dd) { text-align: left !important; }
+body[data-align="justify"] .book-body :is(p, li, dd) { text-align: justify !important; }
+.book-hyphens .book-body :is(p, li, dd, blockquote) { hyphens: auto; }
 .book-body :is(ul, ol) { margin: 0 0 0.75em; padding-left: 1.6em; }
 .book-body blockquote { margin: 0.8em 0; padding-left: 1em; border-left: 3px solid var(--border); }
 .book-body pre { padding: 10px 12px; background: var(--surface); border-radius: 4px; white-space: pre-wrap; }
@@ -74,7 +83,48 @@
 #book-back[hidden] { display: none; }
 #book-back:hover { background: var(--hover); }
 
-/* Saved highlights (CSS Custom Highlight API): paper is always white */
+/* ── Page colours (Aa › the ones ReadEra has) ── */
+body[data-paper="sepia"] { --canvas: #e6d9bd; }
+body[data-paper="sepia"] #book { --bg: #f6ecd6; --surface: #ede0c4; --border: #dccba6; --border-strong: #c4b083; --pri: #43341f; --sec: #6f5c3e; --dim: #937f5d; --accent: #8a4b14; }
+body[data-paper="twilight"] { --canvas: #2b2f38; }
+body[data-paper="twilight"] #book { --bg: #3a3f4b; --surface: #454b59; --border: #4d5464; --border-strong: #687086; --pri: #dadde4; --sec: #b4b9c6; --dim: #969dae; --accent: #a9b8ff; }
+body[data-paper="night"] { --canvas: #0b0b0d; }
+body[data-paper="night"] #book { --bg: #161618; --surface: #222226; --border: #2a2a30; --border-strong: #45454f; --pri: #c9c9cf; --sec: #a0a0aa; --dim: #7c7c88; --accent: #a5b4fc; }
+body[data-paper="console"] { --canvas: #000; }
+body[data-paper="console"] #book { --bg: #050805; --surface: #0f1a0f; --border: #173017; --border-strong: #2b5a2b; --pri: #4fd66a; --sec: #3cab52; --dim: #2f8a41; --accent: #a5f3b4; }
+/* Diagrams with see-through backgrounds are drawn for white paper. */
+body:is([data-paper="twilight"], [data-paper="night"], [data-paper="console"]) .book-body img { background: #fff; }
+
+/* The Aa panel (readers/book-look.js) */
+.book-look { position: fixed; z-index: 2000; width: 320px; max-height: calc(100vh - 80px); overflow-y: auto; box-sizing: border-box; padding: 14px;
+  background: var(--bg); color: var(--pri); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); font: 13px/1.3 var(--font); }
+.book-look[hidden] { display: none; }
+.book-look button, .book-look select { font: inherit; color: inherit; cursor: pointer; }
+.bl-papers { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 10px; }
+.bl-paper { display: grid; justify-items: center; gap: 4px; padding: 0; border: 0; background: none; font-size: 11px !important; color: var(--sec) !important; }
+.bl-swatch { width: 100%; padding: 9px 0; border-radius: 8px; border: 1px solid var(--border-strong); font: 16px Georgia, serif; text-align: center; background: #fff; color: #16161a; }
+[data-paper="sepia"] > .bl-swatch { background: #f6ecd6; color: #43341f; }
+[data-paper="twilight"] > .bl-swatch { background: #3a3f4b; color: #dadde4; }
+[data-paper="night"] > .bl-swatch { background: #161618; color: #c9c9cf; }
+[data-paper="console"] > .bl-swatch { background: #050805; color: #4fd66a; }
+.bl-paper[aria-pressed="true"] { color: var(--accent) !important; font-weight: 600 !important; }
+.bl-paper[aria-pressed="true"] .bl-swatch { box-shadow: 0 0 0 2px var(--accent); }
+.bl-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 36px; }
+.bl-font { max-width: 170px; padding: 5px 8px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--bg); }
+.bl-step { display: flex; align-items: center; }
+.bl-step button { width: 30px; height: 28px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); }
+.bl-step button:disabled { opacity: 0.4; cursor: default; }
+.bl-step output { width: 62px; text-align: center; font-variant-numeric: tabular-nums; }
+.bl-seg { display: flex; border: 1px solid var(--border-strong); border-radius: 6px; overflow: hidden; }
+.bl-seg button { padding: 5px 9px; border: 0; background: none; }
+.bl-seg button + button { border-left: 1px solid var(--border); }
+.bl-seg button[aria-checked="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.bl-reset { margin-top: 6px; padding: 5px 0; border: 0; background: none; color: var(--accent) !important; }
+
+/* Saved highlights (CSS Custom Highlight API) */
 ::highlight(lazy-notes-saved) { background-color: rgba(253, 224, 71, 0.6); }
 /* Page-only marks (shared/page-marks.js): on the material, not in the notes. */
 ::highlight(lazy-notes-page) { background-color: rgba(147, 197, 253, 0.55); }
+/* Dark pages: a darker wash, so light words stay readable on it. */
+body:is([data-paper="twilight"], [data-paper="night"], [data-paper="console"]) ::highlight(lazy-notes-saved) { background-color: rgba(250, 204, 21, 0.3); }
+body:is([data-paper="twilight"], [data-paper="night"], [data-paper="console"]) ::highlight(lazy-notes-page) { background-color: rgba(96, 165, 250, 0.38); }

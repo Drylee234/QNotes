@@ -243,7 +243,7 @@ function cleanPage(doc, path, anchors) {
     const dir = body.getAttribute("dir") || doc.documentElement.getAttribute("dir");
     if (dir) root.setAttribute("dir", dir);
     const lang = doc.documentElement.getAttribute("lang") || doc.documentElement.getAttribute("xml:lang");
-    if (lang) root.setAttribute("lang", lang);
+    root.setAttribute("lang", lang || "en");                    // hyphenation needs one
     body.childNodes.forEach((c) => copy(c, root));
   }
   waiting.forEach((w) => mark(w, root));

@@ -302,6 +302,7 @@ async function loadDocument(data, name) {
 // Read quietly after opening, up to 400 pages.
 async function collectDocWords(doc, title) {
   if (!globalThis.LazyDocWords && !globalThis.LazyDocText) return;
+  pageLetters = [];
   const parts = [];   // one entry per page, kept so the text can be published too
   const share = () => {
     globalThis.LazyDocWords?.publish(parts.join("\n"), title);
@@ -315,9 +316,10 @@ async function collectDocWords(doc, title) {
       // be joined back together when the text is published.
       parts.push(tc.items.map((it) => (it.hasEOL ? it.str + "\n" : it.str + " ")).join("").replace(/[ \t]+\n/g, "\n").trim());
     } catch (_) { parts.push(""); }
+    pageLetters[i - 1] = parts[i - 1].replace(/\s+/g, "").length;
     if (i === 20) share();   // big PDFs: a first batch early
   }
-  if (doc === pdfDoc) share();
+  if (doc === pdfDoc) { share(); markOutline(currentPage); }
 }
 
 // ---------------------------------------------------------------------------
@@ -361,6 +363,7 @@ async function buildOutline() {
       twisty.addEventListener("click", (e) => {
         e.stopPropagation();
         row.classList.toggle("open");
+        markOutline(currentPage);
       });
     } else twisty.classList.add("none");
     const link = document.createElement("button");
@@ -398,8 +401,9 @@ async function buildOutline() {
 
   if (outline?.length) {
     await addLevel(outline, outlineList, 0);
-    // Top level opens by default, like Chrome's viewer.
-    outlineList.querySelectorAll(":scope > .ol-item").forEach((r) => r.classList.add("open"));
+    // Chapters show with their sub-sections folded (owner, 2026-12-23); only a
+    // "Part I" that groups chapters starts open.
+    outlineList.querySelectorAll(".ol-item:has(> .ol-kids)").forEach((r) => r.classList.toggle("open", LnReadTime.isPart(r.querySelector(".ol-title").textContent)));
   }
   outlineItems.sort((a, b) => a.page - b.page);
   buildThumbs(!!outline?.length);
@@ -500,8 +504,10 @@ function buildThumbs(hasOutline = thumbsHasOutline) {
     thumbsEl.appendChild(b);
     observer.observe(b);
   }
-  let tab = "pages";
-  try { tab = localStorage.getItem("ln-pdf-sidetab") || "pages"; } catch (_) {}
+  // Chapter names first when the PDF has them (owner, 2026-12-23), unless you
+  // clicked Pages. (The old "ln-pdf-sidetab" was also written without a click.)
+  let tab = "outline";
+  try { tab = localStorage.getItem("ln-pdf-sidetab-pick") || "outline"; } catch (_) {}
   if (!hasOutline) tab = "pages";
   head.replaceChildren();
   const show = (t) => {
@@ -509,17 +515,31 @@ function buildThumbs(hasOutline = thumbsHasOutline) {
     thumbsEl.hidden = t !== "pages";
     outlineList.hidden = t !== "outline";
     head.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x.dataset.tab === t));
-    try { localStorage.setItem("ln-pdf-sidetab", t); } catch (_) {}
     markOutline(currentPage);
   };
   if (hasOutline) {
     head.innerHTML = `<button type="button" data-tab="pages">Pages</button><button type="button" data-tab="outline">Outline</button>`;
-    head.querySelectorAll("button").forEach((x) => x.addEventListener("click", () => show(x.dataset.tab)));
+    head.querySelectorAll("button").forEach((x) => x.addEventListener("click", () => {
+      try { localStorage.setItem("ln-pdf-sidetab-pick", x.dataset.tab); } catch (_) {}
+      show(x.dataset.tab);
+    }));
   } else head.textContent = "Pages";
   show(tab);
 }
 
-// The last entry starting at or before this page; its parents open so it shows.
+// How soon you'll finish the chapter (read-time.js). A page's letters come from
+// its text once that's been read (collectDocWords); until then, and for scans, a guess.
+let pageLetters = [];
+const lettersOn = (n) => pageLetters[n - 1] || 1500;
+function chapterLeft(item, num) {
+  const last = LnReadTime.chapter(outlineItems, item, (e) => e.page, pdfDoc.numPages + 1).end - 1;
+  let count = lettersOn(num) / 2;                  // somewhere on this page
+  for (let n = num + 1; n <= last; n++) count += lettersOn(n);
+  return LnReadTime.left(last - num, count);
+}
+
+// The last entry starting at or before this page lights up; when it's folded
+// away, the chapter it's in does.
 function markOutline(num) {
   if (thumbsEl) {
     thumbsEl.querySelectorAll(".thumb.current").forEach((el) => el.classList.remove("current"));
@@ -532,15 +552,17 @@ function markOutline(num) {
       }
     }
   }
-  if (!outlineItems.length) return;
+  const say = statusEl.querySelector(".rs-left");
+  if (!outlineItems.length) { say.textContent = ""; return; }
   let hit = null;
   for (const it of outlineItems) { if (it.page <= num) hit = it; else break; }
-  outlineList.querySelectorAll(".ol-item.current").forEach((el) => el.classList.remove("current"));
+  const row = LnReadTime.mark(outlineList, hit?.el);
+  const left = hit ? chapterLeft(hit, num) : "";
+  LnReadTime.sayLeft(outlineList, hit && LnReadTime.chapter(outlineItems, hit, (e) => e.page, 0).row, left);
+  say.textContent = left && `Chapter: ${left}`;
   if (!hit) return;
-  hit.el.classList.add("current");
-  for (let p = hit.el.parentElement?.closest(".ol-item"); p; p = p.parentElement?.closest(".ol-item")) p.classList.add("open");
   if (!outlineEl.hidden) {
-    const line = hit.el.querySelector(".ol-line");
+    const line = row.querySelector(".ol-line");
     const r = line.getBoundingClientRect(), box = outlineEl.getBoundingClientRect();
     if (r.top < box.top + 30 || r.bottom > box.bottom - 10) line.scrollIntoView({ block: "nearest" });
   }
@@ -629,7 +651,7 @@ async function readSizes() {
 const statusEl = document.createElement("div");
 statusEl.id = "read-status";
 statusEl.hidden = true;
-statusEl.innerHTML = '<span class="rs-chap"></span><span class="rs-zoom" title="Zoom"></span><span class="rs-page"></span>';
+statusEl.innerHTML = '<span class="rs-chap"></span><span class="rs-left"></span><span class="rs-zoom" title="Zoom"></span><span class="rs-page"></span>';
 document.body.appendChild(statusEl);
 async function loadChapters() {
   const doc = pdfDoc;
@@ -661,6 +683,7 @@ function updateStatus() {
     }
     statusChap = at?.chapter || null;
   }
+  LnReadTime.at(currentPage, lettersOn(currentPage));
   const n = pdfDoc.numPages;
   statusEl.querySelector(".rs-page").textContent = `${currentPage} of ${n} · ${Math.round((currentPage / n) * 100)}%`;
   statusZoom();

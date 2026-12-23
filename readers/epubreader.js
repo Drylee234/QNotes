@@ -37,7 +37,7 @@ const B = globalThis.LazyBook;
 
 let book        = null;   // from readEpub
 let sectionEls  = [];     // <section class="book-section"> per file of the book
-let chapters    = [];     // the contents, flat, in reading order: [{ title, depth, top, at, page, target, el }]
+let chapters    = [];     // the contents, flat, in reading order: [{ title, depth, at, page, target, el }]
 let currentPage = 1;
 let imageUrls   = [];
 
@@ -245,10 +245,10 @@ function headingsToc() {
 function buildContents() {
   chapters = [];
   outlineList.replaceChildren();
-  const add = (items, parent, depth, top) => items.forEach((it) => {
+  const add = (items, parent, depth) => items.forEach((it) => {
     const target = it.el || book.anchors.get(it.target) || book.anchors.get(String(it.target).split("#")[0]);
     if (!target) return;
-    const entry = { title: it.title, depth, top: top || it.title, target, at: B.placeOf(target), page: B.pageOf(target) };
+    const entry = { title: it.title, depth, target, at: B.placeOf(target), page: B.pageOf(target) };
 
     const row = document.createElement("div");
     row.className = "ol-item";
@@ -257,7 +257,8 @@ function buildContents() {
       '<button type="button" class="ol-link"><span class="ol-title"></span><span class="ol-page"></span></button></div><div class="ol-kids"></div>';
     const twisty = row.querySelector(".ol-twisty"), link = row.querySelector(".ol-link");
     twisty.classList.toggle("none", !it.items.length);
-    twisty.addEventListener("click", () => row.classList.toggle("open"));
+    row.classList.toggle("open", !!it.items.length && LnReadTime.isPart(it.title));   // sub-sections start folded
+    twisty.addEventListener("click", () => { row.classList.toggle("open"); markChapter(); });
     link.title = it.title;
     link.querySelector(".ol-title").textContent = it.title;
     link.querySelector(".ol-page").textContent = String(entry.page);
@@ -265,9 +266,9 @@ function buildContents() {
     entry.el = row;
     parent.appendChild(row);
     chapters.push(entry);
-    add(it.items, row.querySelector(".ol-kids"), depth + 1, entry.top);
+    add(it.items, row.querySelector(".ol-kids"), depth + 1);
   });
-  add(book.toc.length ? book.toc : headingsToc(), outlineList, 0, null);
+  add(book.toc.length ? book.toc : headingsToc(), outlineList, 0);
   chapters.sort((a, b) => a.at - b.at);
   B.sectionAt = (place) => {
     const c = chapterAt(place);
@@ -318,29 +319,30 @@ outlineBtn.addEventListener("click", () => keepPlace(() => setOutlineOpen(outlin
   grip.addEventListener("dblclick", () => { w = 240; setW(w); try { localStorage.removeItem("ln-pdf-outline-w"); } catch (_) {} });
 })();
 
-// Mark the chapter you're in, in the contents and the status bar.
-let shownChapter = null;
+// Mark the chapter you're in, in the contents and the status bar, and say how
+// soon you'll finish it (read-time.js).
+let shownChapter = null, shownRow = null;
 function markChapter() {
   // At the very end a short last chapter never reaches the top: the page says it.
-  const c = chapterAt(Math.max(placeOnScreen(), B.pages[currentPage - 1].at));
-  statusEl.querySelector(".rs-page").textContent =
-    `${currentPage} of ${B.pages.length} · ${Math.round((currentPage / B.pages.length) * 100)}%`;
-  const name = c ? (c.top !== c.title ? `${c.top} › ${c.title}` : c.title) : "";
-  const chapEl = statusEl.querySelector(".rs-chap");
-  chapEl.textContent = chapEl.title = name;
-  if (shownChapter && c && c.top !== shownChapter.top) {   // a new chapter: the bar says so for a moment
+  const place = Math.max(placeOnScreen(), B.pages[currentPage - 1].at);
+  const c = chapterAt(place);
+  const chap = c && LnReadTime.chapter(chapters, c, (e) => e.at, B.text.length);
+  const say = (cls, text) => { const el = statusEl.querySelector(cls); if (el.textContent !== text) el.textContent = el.title = text; };
+  say(".rs-page", `${currentPage} of ${B.pages.length} · ${Math.round((currentPage / B.pages.length) * 100)}%`);
+  say(".rs-chap", c ? (chap.title !== c.title ? `${chap.title} › ${c.title}` : c.title) : "");
+  const left = chap ? LnReadTime.left(B.pageAt(Math.max(place, chap.end - 1)) - currentPage, Math.max(0, chap.end - place)) : "";
+  say(".rs-left", left && `Chapter: ${left}`);
+  if (shownChapter && chap && chap.row !== shownChapter) {   // a new chapter: the bar says so for a moment
     statusEl.classList.remove("new-chap"); void statusEl.offsetWidth; statusEl.classList.add("new-chap");
   }
-  if (c !== shownChapter) {
-    shownChapter?.el.classList.remove("current");
-    c?.el.classList.add("current");
-    for (let p = c?.el.parentElement?.closest(".ol-item"); p; p = p.parentElement?.closest(".ol-item")) p.classList.add("open");
-    shownChapter = c;
+  shownChapter = chap?.row || null;
+  const row = LnReadTime.mark(outlineList, c?.el);
+  LnReadTime.sayLeft(outlineList, chap?.row, left);
+  if (row && row !== shownRow && !outlineEl.hidden) {
+    const line = row.firstElementChild, r = line.getBoundingClientRect(), box = outlineEl.getBoundingClientRect();
+    if (r.top < box.top + 30 || r.bottom > box.bottom - 10) line.scrollIntoView({ block: "nearest" });
   }
-  if (c && !outlineEl.hidden) {
-    const r = c.el.firstElementChild.getBoundingClientRect(), box = outlineEl.getBoundingClientRect();
-    if (r.top < box.top + 30 || r.bottom > box.bottom - 10) c.el.firstElementChild.scrollIntoView({ block: "nearest" });
-  }
+  shownRow = row;
 }
 
 // ---------------------------------------------------------------------------
@@ -461,25 +463,27 @@ let aim = 0;
 function scrollToEl(el, smooth) {
   const id = ++aim;
   el.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
-  if (smooth) return;
   let tries = 12;
   const again = () => {
     if (id !== aim || !tries--) return;
     el.scrollIntoView({ behavior: "auto", block: "start" });
     setTimeout(again, 50);
   };
-  requestAnimationFrame(again);
+  if (smooth) setTimeout(again, 700);   // once the glide is over
+  else requestAnimationFrame(again);
 }
 ["wheel", "touchstart", "pointerdown", "keydown"].forEach((t) => addEventListener(t, () => { aim++; }, { passive: true, capture: true }));
 
 // Do something that changes the text's width and stay at the same words.
 function keepPlace(change) {
+  if (!book) return change();
   const place = placeOnScreen();
   change();
   const { node } = B.pointAt(place);
   aim++;
-  node.parentElement.scrollIntoView({ block: "start" });
+  scrollToEl(node.parentElement, false);
 }
+LnBookLook.init({ keepPlace });
 
 // The page at the reading line. Only the section on screen is measured.
 function pageOnScreen() {
@@ -507,6 +511,7 @@ let hashT = null;
 function setCurrentPage(n) {
   currentPage = n;
   LazyDocs.page(n);
+  LnReadTime.at(n, (B.pages[n]?.at ?? B.text.length) - B.pages[n - 1].at);
   if (document.activeElement !== pageInput) pageInput.value = String(n);
   markChapter();
   // Chrome limits how often the address may change: once the scrolling settles.
@@ -532,17 +537,53 @@ pageInput.addEventListener("change", () => {
   else pageInput.value = String(currentPage);
 });
 pageInput.addEventListener("focus", () => pageInput.select());
+pageInput.addEventListener("blur", () => { pageInput.value = String(currentPage); });
 $("prev-page").addEventListener("click", () => goToPage(currentPage - 1));
 $("next-page").addEventListener("click", () => goToPage(currentPage + 1));
 
 // ← / → turn pages, as in the PDF reader; not while typing or selecting.
 addEventListener("keydown", (e) => {
-  if (!book || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
-  if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-  if (e.target.closest?.("input, textarea, select, [contenteditable]") || !getSelection().isCollapsed) return;
+  if (!book || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target.closest?.("input, textarea, select, button, [contenteditable], .book-look") || !getSelection().isCollapsed) return;
+  if (LnBookLook.byPage()) {
+    const dir = { ArrowRight: 1, ArrowDown: 1, PageDown: 1, " ": e.shiftKey ? -1 : 1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1 }[e.key];
+    if (dir) { e.preventDefault(); turnScreen(dir); }
+    return;
+  }
+  if (e.shiftKey || (e.key !== "ArrowRight" && e.key !== "ArrowLeft")) return;
   e.preventDefault();
   goToPage(currentPage + (e.key === "ArrowRight" ? 1 : -1));
 });
+
+// Aa › Page by page: a screenful at a time, never cutting a line in two. The
+// line at the edge of this screen is the first (or last) of the next.
+function turnScreen(dir) {
+  aim++;
+  const top = $("toolbar").getBoundingClientRect().bottom + 6, bottom = statusEl.getBoundingClientRect().top - 4;
+  const lineAt = (y) => {
+    const r = $("book").getBoundingClientRect();
+    const caret = document.caretRangeFromPoint(r.left + r.width / 2, y);
+    const el = caret && $("book").contains(caret.startContainer) ? caret.getBoundingClientRect() : null;
+    return el && el.height && el.top <= y && el.bottom >= y ? el : null;
+  };
+  let by = dir * (bottom - top);
+  if (dir > 0) { const line = lineAt(bottom); if (line && line.top - top > 100) by = line.top - top; }
+  else { const line = lineAt(top); if (line && bottom - line.bottom > 100) by = line.bottom - bottom; }
+  scrollBy({ top: by, behavior: "instant" });
+}
+let wheelSum = 0, wheelAt = 0, turnedAt = 0;
+viewerEl.addEventListener("wheel", (e) => {
+  if (!book || !LnBookLook.byPage() || e.ctrlKey || e.metaKey) return;
+  e.preventDefault();
+  const now = Date.now();
+  if (now - wheelAt > 200) wheelSum = 0;           // a new push of the wheel or trackpad
+  wheelAt = now;
+  wheelSum += e.deltaY;
+  if (Math.abs(wheelSum) < 40 || now - turnedAt < 350) return;   // one push, one page
+  turnedAt = now;
+  turnScreen(Math.sign(wheelSum));
+  wheelSum = 0;
+}, { passive: false });
 
 // Links inside the book (footnotes, "see chapter 4"): jump, with a way back.
 let backTo = [];

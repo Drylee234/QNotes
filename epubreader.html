@@ -33,6 +33,7 @@
   </div>
 
   <div class="tb-right">
+    <button id="look-btn" class="tb-btn" type="button" title="Reading settings: page colour, font, spacing, margins…" aria-label="Reading settings" aria-haspopup="dialog" aria-expanded="false">Aa</button>
     <button id="hl-toggle" class="tb-btn hl-toggle" type="button" aria-pressed="true" hidden></button>
     <button id="hl-status" class="hl-status" title="Open the Q-notes side panel"></button>
   </div>
@@ -47,7 +48,7 @@
 <main id="viewer"></main>
 
 <!-- Where you are: chapter on the left, page on the right (as in the PDF reader) -->
-<div id="read-status" hidden><span class="rs-chap"></span><span class="rs-page"></span></div>
+<div id="read-status" hidden><span class="rs-chap"></span><span class="rs-left"></span><span class="rs-page"></span></div>
 <button id="book-back" type="button" hidden>← Back to where you were</button>
 
 <!-- Opening a file from here goes through the document reader's start page
@@ -57,6 +58,8 @@
 <div id="message" hidden></div>
 
 <script src="readers/epubreader-host.js"></script>
+<script src="readers/read-time.js"></script>
+<script src="readers/book-look.js"></script>
 <script src="readers/docs-recent.js"></script>
 <script src="readers/figure-save.js"></script>
 <script src="shared/page-marks.js"></script>

@@ -417,7 +417,9 @@ body.outline-resizing { cursor: col-resize; user-select: none; }
   color: var(--pri); font: inherit; text-align: left; cursor: pointer;
 }
 .ol-link:hover { background: var(--hover); }
-.ol-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ol-title { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+/* Under the chapter you're in: how soon you'll finish it (read-time.js) */
+.ol-left { padding: 0 6px 5px calc(var(--depth, 0) * 14px + 24px); font-size: 11.5px; color: var(--sec); }
 .ol-page { margin-left: auto; flex: none; color: var(--dim); font-size: 11.5px; font-variant-numeric: tabular-nums; }
 .ol-item.current > .ol-line .ol-link { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 @media (max-width: 700px) { body.outline-open #viewer { margin-left: 0; } #outline { box-shadow: var(--shadow); } }
@@ -481,6 +483,7 @@ body.snipping .textLayer { pointer-events: none; user-select: none; }
   border-top: 1px solid var(--border); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); pointer-events: none; }
 #read-status[hidden] { display: none; }
 #read-status .rs-chap { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; color: var(--pri); }
+#read-status .rs-left { flex: none; margin-left: auto; }
 #read-status .rs-page { flex: none; font-variant-numeric: tabular-nums; }
 #read-status.new-chap .rs-chap { animation: rs-new 1.6s ease-out; }
 @keyframes rs-new { 0%, 40% { color: var(--accent); } 100% { color: var(--pri); } }
