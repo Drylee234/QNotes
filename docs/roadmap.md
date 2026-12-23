@@ -327,6 +327,9 @@ Today a topic reads like a pile of highlights. The parts that already feel like 
 - 💡 **Give All notes more love**: make it a first-class place to study, not just a browser of notes. Investigate with image options first.
 
 ## 6. V3: online (anything that needs the internet)
+
+- ✅ **Logging in brings your notes down, v4.11** (owner, 2026-12-23: moved the extension's folder, logged in, "the backup to the cloud not showing"). First sync with an account: read its notes, add what's missing here, then send. **Why:** an empty copy stayed empty after login, and its first course replaced the account's newest backup.
+- 💡 **Backups that can't be pushed out quickly**: the server keeps only the newest 6 copies, whatever is in them. Idea: also keep one copy a day for a week, and never drop the fullest one. **Why:** six syncs from a bad copy still wipe every good backup.
 *(This heading is older than the owner's version names: v1 basic, v2 usable, v3 AI, **v4 mobile** (now). Here "V3" just means online.)*
 - ✅ Sync server + phone site (PWA) on Render.
 - ✅ AI help (Groq etc.).

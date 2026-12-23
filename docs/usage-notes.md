@@ -11,6 +11,12 @@ seen → cause → what changed (commit) or what's still open.
 
 ---
 
+## 2026-12-23 · Moved the folder, logged in, notes didn't come back
+- Owner moved the extension's folder on the PC: Chrome gives an unpacked extension its ID from the folder's path, so the moved copy started empty. Logging in didn't help → **the extension's slip**: sync only ever sent notes, never brought them down, and the first course made in the empty copy would have replaced the account's newest copy.
+- Changed (v4.11, `background/bg_pull.js`): the first sync after logging in adds the account's notes that aren't here (never changes one that is), and nothing is sent until that worked. Don't add a `key` to `manifest.json` to fix the ID: it would change everyone's ID once and empty every installed copy.
+
+---
+
 ## 2026-11-27 (day) · AI connection
 - Both routes failed with no clear reason → server and extension now name every failure with a code (`server/README.md`). Then **[AI_EMPTY]**: Groq's default model gpt-oss-120b "thinks" first and the test allowed only 16 tokens → room given (≥ 400 + reasoning_effort low). Owner confirmed **AI works** through the Render server.
 - Chrome error "windows.create … width: expected integer" on the panel pop-out → sizes rounded.

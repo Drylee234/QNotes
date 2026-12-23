@@ -1,6 +1,7 @@
 import { buildReport } from './bg_diag.js';
 import { sendWantedDocs } from './bg_docs.js';
 import { applyPhoneChanges } from './bg_phone.js';
+import { needsPull, pullNotes } from './bg_pull.js';
 // Q-notes — sync your notes to your own server, so the phone site can
 // read them. The server is often asleep (free hosts) or off, so this is
 // patient and quiet: changes are marked pending, pushed after a short pause,
@@ -10,8 +11,8 @@ import { applyPhoneChanges } from './bg_phone.js';
 // Settings (shared/settings.js): lnSyncUrl, lnSyncKey.
 // State, for the settings' status line:
 //   lnSyncState = { lastOkAt, lastTryAt, lastError, pending, nextTryAt,
-//                   failures, stopped, waking }
-// Server API: GET /api/health, PUT /api/snapshot (Bearer key).
+//                   failures, stopped, waking, broughtBack (notes the login brought down) }
+// Server API: GET /api/health, GET (bg_pull.js) and PUT /api/snapshot (Bearer key).
 
 const ALARM_RETRY = "ln-sync-retry";
 const ALARM_SOON  = "ln-sync-soon";      // the ~20s pause after a change
@@ -87,7 +88,26 @@ async function push({ manual = false } = {}) {
       return await scheduleRetry((st.failures || 0) + 1, "Server not reachable");
     }
 
+    // First sync with this account: its notes come down before any go up.
+    let broughtBack = null;
+    if (await needsPull(cfg)) {
+      const r = await pullNotes(cfg, fetchWithTimeout);
+      if (r.status === 401 || r.status === 403) {
+        await chrome.alarms.clear(ALARM_RETRY);
+        return await setState({ pending: true, stopped: true, nextTryAt: null, lastError: "Wrong sync key" });
+      }
+      if (!r.ok) return await scheduleRetry((st.failures || 0) + 1, r.status ? `Server error (${r.status})` : "Server not reachable");
+      if (r.added?.notes) broughtBack = r.added.notes;
+    }
+    const done = (patch = {}) => setState({ pending: false, stopped: false, failures: 0, nextTryAt: null, lastError: null, lastOkAt: Date.now(),
+      ...(broughtBack ? { broughtBack } : {}), ...patch });
+
     const { lazynotes = null, lnDocs = {}, lnSendReports } = await chrome.storage.local.get(["lazynotes", "lnDocs", "lnSendReports"]);
+    if (!lazynotes) {   // no notes here or on the account: nothing to send yet
+      await chrome.alarms.clear(ALARM_RETRY);
+      applyPhoneChanges(cfg.url, cfg.key).catch(() => {});
+      return await done();
+    }
     // Usage + error report (no note text, no key) rides along unless it's switched off.
     const lnReport = lnSendReports === false ? null : await buildReport().catch(() => null);
     const body = JSON.stringify({ app: "lazy-notes", version: 1, sentAt: new Date().toISOString(), data: { lazynotes, lnDocs, lnReport } });
@@ -115,7 +135,7 @@ async function push({ manual = false } = {}) {
     await chrome.alarms.clear(ALARM_RETRY);
     sendWantedDocs(cfg.url, cfg.key).catch(() => {});   // documents a phone asked for again
     applyPhoneChanges(cfg.url, cfg.key).catch(() => {}); // topics made on the phone (bg_phone.js)
-    return await setState({ pending: false, stopped: false, failures: 0, nextTryAt: null, lastError: null, lastOkAt: Date.now() });
+    return await done();
   } finally {
     running = false;
     setState({ waking: false });

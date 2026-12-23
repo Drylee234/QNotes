@@ -524,7 +524,7 @@ globalThis.LazySettings = (() => {
         else if (st.lastError && /key|too big/i.test(st.lastError)) { text = st.lastError; tone = "bad"; }
         else if (st.lastError && st.pending) { text = `Waiting for the server… ${st.lastError.replace(/^.*— /, "")}`; tone = "wait"; }
         else if (st.pending) { text = "Changes waiting to sync…"; tone = "wait"; }
-        else if (st.lastOkAt) { text = `Synced ${ago(st.lastOkAt)}`; tone = "ok"; }
+        else if (st.lastOkAt) { text = `Synced ${ago(st.lastOkAt)}${st.broughtBack ? ` · ${st.broughtBack} notes brought here from your account` : ""}`; tone = "ok"; }
         else { text = "Not synced yet."; tone = "wait"; }
         syncStatus.textContent = text;
         syncStatus.dataset.tone = tone;
