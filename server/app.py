@@ -702,8 +702,27 @@ def preflight(_any):
     return Response(status=204)
 
 
+# A free Supabase project pauses after about a week without use. The uptime check
+# (UptimeRobot, every few minutes) asks for /api/health, so that also reads the
+# database now and then. In the background, and never failing the check: Render
+# uses the same address and would restart a server that's only missing its database.
+DB_TOUCH_S = 30 * 60
+_db_touch = {"next": 0.0}
+
+
+def _touch_db():
+    try:
+        store.count()
+    except Exception as e:
+        print(f"  Database check failed: {type(e).__name__}: {e}", flush=True)
+        _db_touch["next"] = time.monotonic() + 5 * 60   # look again sooner
+
+
 @app.get("/api/health")
 def health():
+    if store and store.pg and time.monotonic() >= _db_touch["next"]:
+        _db_touch["next"] = time.monotonic() + DB_TOUCH_S
+        threading.Thread(target=_touch_db, daemon=True).start()
     return jsonify(ok=True, app="lazy-notes")
 
 

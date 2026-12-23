@@ -55,6 +55,10 @@ kept in `early_<table>`. New accounts (and their notes) are added next to the
 old ones; an account that repeats an old name or email, and the owner's early
 snapshots, only stay in `early_<table>` (the old data wins).
 
+Supabase pauses free projects that go unused for about a week. `/api/health`
+reads the database at most every 30 minutes, so an uptime monitor on that
+address keeps the project in use.
+
 On Postgres the server turns on row level security for its tables (no
 policies), so Supabase's public web API can't read them; the server itself
 connects as the tables' owner and isn't affected.
