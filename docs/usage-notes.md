@@ -346,3 +346,7 @@ Owner's roadmap pick "AI background info for a new course / document" was built 
 - Owner wish ("greedy"): background on the whole extension + lit themes (PaperBunkr, WhatsApp wallpapers). Planned (roadmap §3), not built.
 - Owner's answers to the plan: Summarise and Mnemonics are used little (shrink, don't remove); novels need no AI, the page/status bar is enough, bookmarks like ReadEra next; backgrounds = nature photos (Pinterest, other apps), not doodles, and Night is fine for now; Hint only "sounds smart"; the ⌂ ≡ ✦ icons are small and far up, make them bigger. **"Plan only"**: owner hasn't used the last two builds yet (PC web app, two page view), so no new builds until asked.
 - Owner picked from the snip → AI mockups: straight into Hint only, Shift+S, Keep as note = the answer only, Copy / Keep as note as icons with a hover name (like Claude's). "It's not like I'll test everything": build without waiting for them to try the last builds. Built and tested the same day (roadmap §6).
+
+## 2026-12-23: logging out is hard to find
+- Owner: "make the login card somewhere better, you dont want users to go digging through settings cause they want to log out". Whose: ours (Log out was the last item of a long Settings list; after "Not now" there was no login button on the main page). Built as the user menu, v4.12 (roadmap §6).
+- Owner asked for numbers ("total number of pdfs read… that type of thing"): the examples weren't the full list. "Read" = 90% of the pages, 5 seconds each, not just opened.

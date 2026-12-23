@@ -128,7 +128,7 @@ globalThis.LazySettings = (() => {
       <div class="set-item"><label class="set-check"><input type="checkbox" data-key="lnPageOnly" /> “Page only” in the readers’ save pop-up (P): mark words blue on the PDF / slides / Word page without adding them to your notes</label></div>
       <div class="set-item"><label class="set-check"><input type="checkbox" data-key="lnUpdateAlert" /> Tell me when a new Q-notes version is out (checks GitHub every few hours; a panel notice and a Chrome notification)</label></div>
       <div class="set-item"><label class="set-check"><input type="checkbox" data-key="lnUpdateAutoReload" /> Auto-update (updater folder): when the new files are in, reload Q-notes by itself while you're away and no Q-notes page is open</label></div>
-      <div class="set-item"><label class="set-check"><input type="checkbox" data-key="lnOnlineStatus" /> Online status in the panel's header (Online · Syncing · Offline · Not syncing)</label></div>
+      <div class="set-item"><label class="set-check"><input type="checkbox" data-key="lnOnlineStatus" /> Sync dot on your initial, top right (green: synced · orange: syncing or waiting · red: needs you · grey: offline)</label></div>
       <div class="set-label set-sub">Typing</div>
       <div class="set-item"><label class="set-check"><input type="checkbox" data-key="lnDocWordsOn" /> Words from the document you're reading count as spelled right</label></div>
       <div class="set-item"><label class="set-check"><input type="checkbox" data-key="lnTypingHints" /> Typing hints: finish a word from the document or your notes (→ accepts)</label></div>
@@ -263,14 +263,7 @@ globalThis.LazySettings = (() => {
           <div class="set-acc-status"></div>
         </div>
       </div>
-      <div class="set-shared" hidden>
-        <div class="set-label set-sub">Shared with you</div>
-        <div class="set-shared-list"></div>
-      </div>
-      <label class="set-field set-shared-link-row"><span>Add shared notes</span>
-        <span class="set-key-row"><input type="url" class="set-shared-link" placeholder="paste a shared link (…/s/…)" spellcheck="false" />
-        <button type="button" class="set-btn set-shared-add">Add</button></span></label>
-      <div class="set-shared-status"></div>
+      <button type="button" class="set-link set-sharing">Sharing: send a topic, or add one someone sent you…</button>
       <label class="set-check"><input type="checkbox" data-key="lnDocBackup" /> Copy the documents I open to my account, so my phone can open them too (up to 25 MB each)</label>
       <div class="set-sync-status"></div>
       <div class="set-sync-phone" hidden>On your phone, open <span class="set-sync-link"></span> and log in.</div>
@@ -463,7 +456,7 @@ globalThis.LazySettings = (() => {
     // that's in both (same id) keeps your current version.
     root.querySelector(".set-merge").addEventListener("click", async () => {
       if (!pending) return;
-      const { lazynotes = { courses: {} }, lnDocs = {} } = await chrome.storage.local.get(["lazynotes", "lnDocs"]);
+      const { lazynotes = { courses: {} }, lnDocs = {}, lnReadLog = {} } = await chrome.storage.local.get(["lazynotes", "lnDocs", "lnReadLog"]);
       const mine = lazynotes.courses || (lazynotes.courses = {});
       let added = 0;
       Object.entries(pending.lazynotes.courses || {}).forEach(([cName, c]) => {
@@ -477,7 +470,7 @@ globalThis.LazySettings = (() => {
           }
         });
       });
-      await chrome.storage.local.set({ lazynotes, lnDocs: { ...(pending.lnDocs || {}), ...lnDocs } });
+      await chrome.storage.local.set({ lazynotes, lnDocs: { ...(pending.lnDocs || {}), ...lnDocs }, lnReadLog: { ...(pending.lnReadLog || {}), ...lnReadLog } });
       pending = null;
       restoreBox.hidden = true;
       say(`Restored: ${added} notes added.`);
@@ -547,8 +540,7 @@ globalThis.LazySettings = (() => {
       root.querySelector(".set-sync-hint").hidden = false;
     });
     // ── Account (server/app.py /api/login, /api/signup) ──
-    // A login gives a token that's used exactly like the server key, so sync
-    // and the AI work the same either way. lnSyncUser = who's logged in.
+    // The work itself is in shared/account.js, the same as the user menu's.
     const acc = (c) => root.querySelector(c);
     const accStatus = acc(".set-acc-status");
     const serverUrl = () => (syncUrl.value.trim() || syncUrl.dataset.saved || "").replace(/\/+$/, "");
@@ -561,7 +553,7 @@ globalThis.LazySettings = (() => {
         acc(".set-acc-name").textContent = lnSyncUser || "";
         acc(".set-acc-del").hidden = !lnSyncUser;
         if (!lnSyncUser) { acc(".set-acc-del").open = false; acc(".set-acc-del-status").textContent = ""; }
-        if (lnSyncUser) { loadInbox(); checkAccount(); }
+        if (lnSyncUser) checkAccount();
         else { acc(".set-acc-need-email").hidden = acc(".set-acc-need-user").hidden = true; fixStatus.textContent = ""; }
       });
     }
@@ -579,12 +571,12 @@ globalThis.LazySettings = (() => {
       del.dataset.google = me?.googleOnly ? "1" : "";
     }
     async function checkAccount() {
-      try { showFix(await api("/api/me", { headers: await authed() })); } catch (_) { showFix(null); }
+      try { showFix(await api("/api/me")); } catch (_) { showFix(null); }
     }
     async function fixSave(path, body, done) {
       fixStatus.textContent = "Saving…";
       try {
-        const j = await api(path, { method: "POST", headers: { ...(await authed()), "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        const j = await api(path, body);
         showFix(j);
         if (j.username) await chrome.storage.local.set({ lnSyncUser: j.username });
         fixStatus.textContent = done(j);
@@ -614,43 +606,22 @@ globalThis.LazySettings = (() => {
         if (u.value.includes("@") && !acc(".set-acc-email").value) { acc(".set-acc-email").value = u.value.trim(); u.value = ""; }
       }
     }
-    async function api(path, opts = {}) {
-      const url = serverUrl();
-      if (!url) throw new Error("Type your server's address first.");
-      const r = await fetch(url + path, opts);
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok || j.ok === false) throw new Error(`${j.reason || `The server answered ${r.status}.`}${j.code ? ` [${j.code}]` : ""}`);
-      return j;
-    }
-    const authed = async () => ({ Authorization: `Bearer ${(await chrome.storage.local.get("lnSyncKey")).lnSyncKey || ""}` });
+    const api = async (path, body) => LnAccount.api(path, { url: serverUrl(), body, key: (await chrome.storage.local.get("lnSyncKey")).lnSyncKey });
     async function enter(path) {
       const signup = path === "/api/signup";
       let username = acc(".set-acc-user").value.trim();
       const email = acc(".set-acc-email").value.trim(), password = acc(".set-acc-pass").value;
       if (!signup && !username) username = email;
-      if (signup) {
-        if (!/^[a-z0-9_.-]{3,32}$/i.test(username)) { accStatus.textContent = "Pick a username of 3–32 letters, numbers, dots, dashes or underscores (no @)."; return; }
-        if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(email)) { accStatus.textContent = "Type your email address (for password resets)."; return; }
-        if (password.length < 8) { accStatus.textContent = "Use a password of at least 8 characters."; return; }
-      } else if (!username || !password) { accStatus.textContent = "Type your email or username and your password."; return; }
+      if (!serverUrl()) { accStatus.textContent = "Type your server's address first."; return; }
+      const wrong = LnAccount.problem({ signup, username, email, password });
+      if (wrong) { accStatus.textContent = wrong; return; }
       accStatus.textContent = signup ? "Creating your account… (a sleeping server can take a minute)" : "Logging in… (a sleeping server can take a minute)";
       try {
-        const body = signup ? { username, email, password, invite: acc(".set-acc-invite").value.trim() } : { username, password };
-        const j = await api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        await LnAccount.enter({ url: serverUrl(), signup, username, email, password, invite: acc(".set-acc-invite").value.trim() });
         acc(".set-acc-pass").value = "";
         setSignupMode(false);
         acc(".set-acc-user").value = ""; acc(".set-acc-email").value = "";
-        await chrome.storage.local.set({ lnSyncUrl: serverUrl(), lnSyncKey: j.token, lnSyncUser: j.username, lnSyncState: {} });
         accStatus.textContent = "";
-        // The AI comes with the account: if the server has it and you haven't
-        // set up your own key, it's switched on through the server.
-        try {
-          const st = await api("/api/ai/status", { headers: { Authorization: `Bearer ${j.token}` } });
-          const { lnAiOn, lnAiProvider, lnAiKeys = {} } = await chrome.storage.local.get(["lnAiOn", "lnAiProvider", "lnAiKeys"]);
-          const ownKey = lnAiOn && lnAiProvider && lnAiProvider !== "server" && lnAiKeys[lnAiProvider];
-          if (st.ok && !ownKey) await chrome.storage.local.set({ lnAiProvider: "server", lnAiOn: true });
-        } catch (_) { /* no AI on that server: the offline helpers stay */ }
-        chrome.runtime.sendMessage({ type: "SYNC_NOW" }, () => { void chrome.runtime.lastError; });
       } catch (err) {
         accStatus.textContent = err.message;
         if (/INVITE_WRONG/.test(err.message)) acc(".set-acc-invite-row").hidden = false;
@@ -686,19 +657,15 @@ globalThis.LazySettings = (() => {
     });
     acc(".set-acc-google").addEventListener("click", () => {
       accStatus.textContent = "Finish signing in with Google in the new tab…";
-      chrome.tabs.create({ url: `${serverUrl()}/auth/google?from=ext` });
+      LnAccount.google(serverUrl());
     });
     // Forgot password: the server's /reset page (emails a link, or says to ask
     // whoever gave you Q-notes when the server has no email set up).
     acc(".set-acc-forgot").addEventListener("click", () => {
       if (!serverUrl()) { accStatus.textContent = "Type your server's address first."; return; }
-      chrome.tabs.create({ url: `${serverUrl()}/reset` });
+      LnAccount.forgot(serverUrl());
     });
-    acc(".set-acc-out").addEventListener("click", async () => {
-      api("/api/logout", { method: "POST", headers: await authed() }).catch(() => {});
-      // Your notes stay on this computer; only the link to the account goes.
-      await chrome.storage.local.set({ lnSyncKey: "", lnSyncUser: "", lnSyncState: {} });
-    });
+    acc(".set-acc-out").addEventListener("click", () => LnAccount.logout());
 
     // Delete my account (server: /api/account/delete). Only the server copy
     // goes; this computer's notes stay, and the extension logs out.
@@ -708,50 +675,19 @@ globalThis.LazySettings = (() => {
       if (!v) { st.textContent = box.dataset.google ? "Type DELETE to confirm." : "Type your password to confirm."; return; }
       st.textContent = "Deleting… (a sleeping server can take a minute)";
       try {
-        await api("/api/account/delete", { method: "POST", headers: { ...(await authed()), "Content-Type": "application/json" },
-          body: JSON.stringify(box.dataset.google ? { confirm: v } : { password: v }) });
+        await api("/api/account/delete", box.dataset.google ? { confirm: v } : { password: v });
         box.value = "";
         await chrome.storage.local.set({ lnSyncKey: "", lnSyncUser: "", lnSyncState: {} });
         accStatus.textContent = "Your account is deleted. Your notes are still on this computer.";
       } catch (err) { st.textContent = err.message; }
     });
 
-    // ── Shared with you ──
-    const sharedStatus = acc(".set-shared-status");
-    async function loadInbox() {
-      const list = acc(".set-shared-list");
-      try {
-        const j = await api("/api/inbox", { headers: await authed() });
-        acc(".set-shared").hidden = !j.items.length;
-        list.replaceChildren(...j.items.map((it) => {
-          const row = document.createElement("div");
-          row.className = "set-shared-item";
-          row.textContent = `${it.title || "Notes"} · from ${it.from} `;
-          const b = document.createElement("button");
-          b.type = "button"; b.className = "set-btn"; b.textContent = "Add to my notes";
-          b.addEventListener("click", () => addShared(it.id, b));
-          row.appendChild(b);
-          return row;
-        }));
-      } catch (_) { acc(".set-shared").hidden = true; }
-    }
-    async function addShared(id, btn) {
-      sharedStatus.textContent = "Adding…";
-      try {
-        const j = await api(`/api/share/${encodeURIComponent(id)}`);
-        const r = await new Promise((done) => chrome.runtime.sendMessage({ type: "IMPORT_TOPIC", course: j.course, topic: j.topic, from: j.from, notes: j.notes },
-          (x) => { void chrome.runtime.lastError; done(x); }));
-        if (!r?.ok) throw new Error(r?.reason || "Couldn't add them.");
-        sharedStatus.textContent = `Added as ${r.course} › ${r.topic}.`;
-        if (btn) { btn.disabled = true; btn.textContent = "Added"; }
-      } catch (err) { sharedStatus.textContent = err.message; }
-    }
-    acc(".set-shared-add").addEventListener("click", () => {
-      const v = acc(".set-shared-link").value.trim();
-      const m = v.match(/\/s\/([\w-]+)/) || v.match(/^([\w-]{6,})$/);
-      if (!m) { sharedStatus.textContent = "That doesn't look like a shared link (it has /s/ in it)."; return; }
-      try { const u = new URL(v); if (!serverUrl()) syncUrl.value = u.origin; } catch (_) {}
-      addShared(m[1]);
+    // Sharing has its own window (shared/user-menu.js).
+    acc(".set-sharing").addEventListener("click", () => {
+      root.closest("dialog")?.close();
+      const panel = root.closest("details#settings");
+      if (panel) panel.open = false;
+      LnUserMenu.openSharing();
     });
     chrome.storage.onChanged.addListener((c, area) => { if (area === "local" && (c.lnSyncUser || c.lnSyncKey)) showAccount(); });
     showAccount();

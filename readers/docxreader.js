@@ -163,7 +163,7 @@ async function loadDoc(data, name) {
   globalThis.LazyDocText?.publish([viewerEl.innerText], name);
   await loadDocNotes();
   goToPage(pageFromHash(), false);
-  LazyDocs.opened({ kind: "docx", name, pages: doc.pages.length, page: currentPage });
+  LazyDocs.opened({ kind: "docx", name, pages: doc.pages.length, page: currentPage, pageEl: (n) => pageEls[n - 1] });
 }
 
 // ---------------------------------------------------------------------------
