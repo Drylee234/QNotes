@@ -6,7 +6,7 @@
 // sync we look for those and send them again from this computer: a file you
 // opened from disk is in the reader's IndexedDB, a web PDF is fetched again.
 
-const READER_DB = { pdf: "lazynotes-pdfs", pptx: "lazynotes-slides", docx: "lazynotes-docs" };
+const READER_DB = { pdf: "lazynotes-pdfs", pptx: "lazynotes-slides", docx: "lazynotes-docs", epub: "lazynotes-books" };
 
 async function bytesFor(doc) {
   const q = new URLSearchParams(String(doc.key || "").split("?")[1] || "");

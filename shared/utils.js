@@ -137,7 +137,7 @@ function typedNoteHtml(text, { keepEdges = false } = {}) {
   return out.join("");
 }
 
-// The documents (PDF, slides, Word) a course's notes came from, newest
+// The documents (PDF, slides, Word, ebooks) a course's notes came from, newest
 // first: [{ key, name, kind, open, notes, lastAt, topics: Set }].
 // From each note's link (reader pages and .pdf/.pptx/.docx links), plus
 // recently opened documents that were set to this course (lnDocs).
@@ -146,7 +146,7 @@ function typedNoteHtml(text, { keepEdges = false } = {}) {
 function courseDocuments(courseName, course, lnDocs = {}, hidden = []) {
   const docs = new Map();
   const readerUrl = (p, q) => (globalThis.chrome?.runtime?.getURL ? chrome.runtime.getURL(`${p}?${q}`) : `${p}?${q}`);
-  const kindOf = (u) => /pptxreader|\.pptx(\?|#|$)/i.test(u) ? "pptx" : /docxreader|\.docx(\?|#|$)/i.test(u) ? "docx"
+  const kindOf = (u) => /pptxreader|\.pptx(\?|#|$)/i.test(u) ? "pptx" : /docxreader|\.docx(\?|#|$)/i.test(u) ? "docx" : /epubreader|\.epub(\?|#|$)/i.test(u) ? "epub"
     : /pdfreader|\.pdf(\?|#|$)/i.test(u) ? "pdf" : null;
   const add = (url, title, when, topic, notes = 1) => {
     if (!url) return;

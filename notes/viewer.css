@@ -369,6 +369,7 @@ body[data-page="courses"] #app { max-width: 900px; }
   #recent-docs-grid, #recent-notes-grid { grid-template-columns: 1fr; }
 }
 .rd-icon.docx { color: #2b579a; }
+.rd-icon.epub { color: #15803d; }
 
 /* Three cards, then "See more" */
 .rd-card[hidden], .rnote-card[hidden] { display: none !important; }
@@ -392,6 +393,7 @@ body[data-page="courses"] #app { max-width: 900px; }
 .course-doc-card .course-doc-kind { grid-row: 1 / 3; width: 34px; padding: 6px 0; border-radius: 5px; font-size: 10px; font-weight: 700; text-align: center; color: #fff; background: #dc2626; }
 .course-doc-card .course-doc-kind[data-kind="pptx"] { background: #ea580c; }
 .course-doc-card .course-doc-kind[data-kind="docx"] { background: #2563eb; }
+.course-doc-card .course-doc-kind[data-kind="epub"] { background: #15803d; }
 .course-doc-card .course-doc-name { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .course-doc-card .course-doc-meta { font-size: 11.5px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

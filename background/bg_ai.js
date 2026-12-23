@@ -215,7 +215,8 @@ async function documentText({ scope = "all", page = 1, list = [] } = {}) {
       url: [
         chrome.runtime.getURL("pdfreader.html") + "*",
         chrome.runtime.getURL("pptxreader.html") + "*",
-        chrome.runtime.getURL("docxreader.html") + "*"
+        chrome.runtime.getURL("docxreader.html") + "*",
+        chrome.runtime.getURL("epubreader.html") + "*"
       ]
     });
     if (!open.length) {

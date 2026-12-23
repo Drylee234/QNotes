@@ -53,10 +53,11 @@ KINDS = {   # Drive mimeType → (kind, export mimeType or None)
     "application/pdf": ("pdf", None),
     "application/vnd.openxmlformats-officedocument.presentationml.presentation": ("pptx", None),
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ("docx", None),
+    "application/epub+zip": ("epub", None),
     "application/vnd.google-apps.presentation": ("pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"),
     "application/vnd.google-apps.document": ("docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
 }
-EXT = {"pdf": ".pdf", "pptx": ".pptx", "docx": ".docx"}
+EXT = {"pdf": ".pdf", "pptx": ".pptx", "docx": ".docx", "epub": ".epub"}
 
 _states = {}          # "d.<random>" → (user_key, expires); one worker, so memory is fine
 _access = {}          # user_key → (access_token, expires)
@@ -441,7 +442,7 @@ def register(app, ctx):
                 n = meta.get("name", "").lower()
                 kind = next((k2 for k2, e in EXT.items() if n.endswith(e)), None)
             if not kind:
-                return jsonify(ok=False, code="DRIVE_NOT_READABLE", reason="Q-notes reads PDF, .pptx, .docx, Google Slides and Google Docs."), 415
+                return jsonify(ok=False, code="DRIVE_NOT_READABLE", reason="Q-notes reads PDF, .pptx, .docx, .epub, Google Slides and Google Docs."), 415
             if int(meta.get("size") or 0) > FILE_MAX:
                 return jsonify(ok=False, code="DRIVE_TOO_BIG", reason="That file is over 80 MB."), 413
             path = f"files/{fid}/export?" + urllib.parse.urlencode({"mimeType": export}) if export \

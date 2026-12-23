@@ -87,6 +87,15 @@ export function createStaticMenuItems(highlighterActive) {
     targetUrlPatterns: ["*://*/*.pptx", "*://*/*.PPTX", "*://*/*.pptx?*", "*://*/*.pptx#*"]
   });
 
+  // Only on links that point at an ebook (.epub).
+  createMenuItem({
+    id:       "lazy-notes-open-epub-link",
+    parentId: "lazy-notes-root",
+    title:    "Open ebook in Q-notes reader",
+    contexts: ["link"],
+    targetUrlPatterns: ["*://*/*.epub", "*://*/*.EPUB", "*://*/*.epub?*", "*://*/*.epub#*"]
+  });
+
   createMenuItem({
     id:       "lazy-notes-create-course",
     parentId: "lazy-notes-root",
@@ -175,7 +184,7 @@ async function rebuildMenus() {
 
 // Our readers only: "Quick note here" opens the pop-up note box at the
 // right-click (readers/quick-note.js). Off with lnQuickMenu = false.
-const READER_PAGES = ["pdfreader.html", "pptxreader.html", "docxreader.html"]
+const READER_PAGES = ["pdfreader.html", "pptxreader.html", "docxreader.html", "epubreader.html"]
   .map((p) => `${chrome.runtime.getURL(p)}*`);
 
 async function createQuickNoteMenuItem() {
@@ -220,6 +229,15 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (id === "lazy-notes-open-pdf-link" && info.linkUrl) {
     chrome.tabs.create({
       url: chrome.runtime.getURL(`pdfreader.html?url=${encodeURIComponent(info.linkUrl)}`),
+      index: tab ? tab.index + 1 : undefined,
+      openerTabId: tab?.id
+    });
+    return;
+  }
+
+  if (id === "lazy-notes-open-epub-link" && info.linkUrl) {
+    chrome.tabs.create({
+      url: chrome.runtime.getURL(`epubreader.html?url=${encodeURIComponent(info.linkUrl)}`),
       index: tab ? tab.index + 1 : undefined,
       openerTabId: tab?.id
     });

@@ -446,6 +446,7 @@ button:focus-visible, select:focus-visible, a:focus-visible, input:focus-visible
 #settings-menu { width: 250px; }
 
 .doc-icon.docx { color: #2b579a; }
+.doc-icon.epub { color: #15803d; }
 #settings-menu { max-height: calc(100vh - 60px); overflow-y: auto; }
 
 /* Sync not working (sidepanel.js syncWarning) */
@@ -467,6 +468,7 @@ button:focus-visible, select:focus-visible, a:focus-visible, input:focus-visible
 .course-doc-kind { flex: none; width: 30px; padding: 2px 0; border-radius: 4px; font-size: 9.5px; font-weight: 700; text-align: center; color: #fff; background: #dc2626; }
 .course-doc-kind[data-kind="pptx"] { background: #ea580c; }
 .course-doc-kind[data-kind="docx"] { background: #2563eb; }
+.course-doc-kind[data-kind="epub"] { background: #15803d; }
 .course-doc-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .course-doc-meta { flex: none; font-size: 11px; color: var(--dim); }
 

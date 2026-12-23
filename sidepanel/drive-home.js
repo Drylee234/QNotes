@@ -16,7 +16,7 @@
 
   const send = (m) => chrome.runtime.sendMessage(m).catch((e) => ({ ok: false, reason: String(e?.message || e) }));
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-  const KIND = { pptx: "PPT", docx: "DOC", pdf: "PDF" };
+  const KIND = { pptx: "PPT", docx: "DOC", epub: "EPUB", pdf: "PDF" };
 
   function when(iso) {
     if (!iso) return "";
@@ -98,7 +98,7 @@
       if (!fold[folder.id]) {
         const sorted = [...files].sort((a, b) => (fresh[b.id] ? 1 : 0) - (fresh[a.id] ? 1 : 0));
         const shown = showAll[folder.id] ? sorted : sorted.slice(0, SHOW);
-        if (!files.length && !folder.error) box.append(el("div", "cr-empty", "No PDFs, slides or Word files in this folder yet."));
+        if (!files.length && !folder.error) box.append(el("div", "cr-empty", "No PDFs, slides, Word files or ebooks in this folder yet."));
         shown.forEach((f) => box.append(fileRow(f, !!fresh[f.id])));
         if (files.length > shown.length) {
           const more = el("button", "drive-link drive-more", `Show all ${files.length}`);

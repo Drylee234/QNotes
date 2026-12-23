@@ -29,7 +29,7 @@ function seeMore(grid, cards, what) {
     const out = [];
     let names = [];
     try { names = (await indexedDB.databases()).map((d) => d.name); } catch (_) { return out; }
-    for (const [db, page, kind] of [["lazynotes-pdfs", "/pdfreader.html", "pdf"], ["lazynotes-slides", "/pptxreader.html", "pptx"], ["lazynotes-docs", "/docxreader.html", "docx"]]) {
+    for (const [db, page, kind] of [["lazynotes-pdfs", "/pdfreader.html", "pdf"], ["lazynotes-slides", "/pptxreader.html", "pptx"], ["lazynotes-docs", "/docxreader.html", "docx"], ["lazynotes-books", "/epubreader.html", "epub"]]) {
       if (!names.includes(db)) continue;
       try {
         const records = await new Promise((resolve, reject) => {
@@ -61,7 +61,7 @@ function seeMore(grid, cards, what) {
     const cards = docs.map((d) => {
       const a = el("a", "rd-card");
       a.href = link(d);
-      const icon = el("span", `rd-icon ${d.kind}`, d.kind === "pptx" ? "PPT" : d.kind === "docx" ? "DOC" : "PDF");
+      const icon = el("span", `rd-icon ${d.kind}`, d.kind === "pptx" ? "PPT" : d.kind === "docx" ? "DOC" : d.kind === "epub" ? "EPUB" : "PDF");
       const text = el("span", "rd-text");
       text.append(
         el("span", "rd-name", d.name),

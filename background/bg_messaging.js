@@ -105,7 +105,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     countUsage(message.type === "AI_RUN"
       ? `ai:${message.task || "?"}`
       : message.type === "NEW_HIGHLIGHT"
-      ? `save:${message.category || "?"}${message.sourceUrl ? "" : ":typed"}${/pdfreader|pptxreader|docxreader/.test(sender?.url || "") ? ":reader" : ""}`
+      ? `save:${message.category || "?"}${message.sourceUrl ? "" : ":typed"}${/pdfreader|pptxreader|docxreader|epubreader/.test(sender?.url || "") ? ":reader" : ""}`
       : message.type);
   }
   const replyHandler = REPLY_HANDLERS[message.type];

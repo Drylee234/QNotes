@@ -9,16 +9,17 @@ globalThis.LazyOpenDoc = (() => {
   const READERS = {
     pdf:  { db: "lazynotes-pdfs",   page: "pdfreader.html" },
     pptx: { db: "lazynotes-slides", page: "pptxreader.html" },
-    docx: { db: "lazynotes-docs",   page: "docxreader.html" }
+    docx: { db: "lazynotes-docs",   page: "docxreader.html" },
+    epub: { db: "lazynotes-books",  page: "epubreader.html" }
   };
 
   async function open(file, { course } = {}) {
-    const kind = /\.pptx$/i.test(file.name) ? "pptx" : /\.docx$/i.test(file.name) ? "docx"
+    const kind = /\.pptx$/i.test(file.name) ? "pptx" : /\.docx$/i.test(file.name) ? "docx" : /\.epub$/i.test(file.name) ? "epub"
       : (/\.pdf$/i.test(file.name) || file.type === "application/pdf") ? "pdf" : null;
     if (!kind) {
       throw new Error(/\.(doc|ppt)$/i.test(file.name)
         ? "Old .doc / .ppt files can't be read: save it as .docx / .pptx or PDF first."
-        : "Pick a PDF, .pptx or .docx file.");
+        : "Pick a PDF, .pptx, .docx or .epub file.");
     }
     const { db: dbName, page } = READERS[kind];
     const db = await new Promise((resolve, reject) => {
@@ -43,7 +44,7 @@ globalThis.LazyOpenDoc = (() => {
   function pick({ course = null, onMessage = () => {} } = {}) {
     const input = document.createElement("input");
     input.type = "file";
-    input.accept = ".pdf,.pptx,.docx,application/pdf";
+    input.accept = ".pdf,.pptx,.docx,.epub,application/pdf";
     input.hidden = true;
     document.body.appendChild(input);
     input.addEventListener("change", async () => {

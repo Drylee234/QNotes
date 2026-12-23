@@ -13,7 +13,7 @@ globalThis.LN_TOUR_SLIDES = [
       "Every shortcut is also on the <b>How to use</b> page (the <b>?</b> in the Notes panel, or press <b>?</b> in a reader).",
     ] },
   { id: "reader", title: "The document reader", shot: "reader",
-    lead: "PDFs, slides (.pptx) and Word (.docx) open here. The toolbar:",
+    lead: "PDFs, slides (.pptx) Word (.docx) and ebooks (.epub) open here. The toolbar:",
     spots: [
       { sel: "#open-btn", text: "<b>Open</b> another document (or drop a file on the page)." },
       { sel: "#page-input", text: "Page number: type one and press Enter. <b>← →</b> turn pages." },

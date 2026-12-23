@@ -27,6 +27,7 @@ const READERS = {
   pdf:  { db: "lazynotes-pdfs",   page: "pdfreader.html" },
   pptx: { db: "lazynotes-slides", page: "pptxreader.html" },
   docx: { db: "lazynotes-docs",   page: "docxreader.html" },
+  epub: { db: "lazynotes-books",  page: "epubreader.html" },
 };
 
 async function server() {

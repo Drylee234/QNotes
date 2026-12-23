@@ -27,7 +27,7 @@ import { restoreBadge } from './bg_highlights.js';
 // opens Chrome's side panel as before.
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false });
 
-const READER_RE = new RegExp("^" + chrome.runtime.getURL("").replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(pdf|pptx|docx)reader\\.html");
+const READER_RE = new RegExp("^" + chrome.runtime.getURL("").replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(pdf|pptx|docx|epub)reader\\.html");
 const isReader = (url) => READER_RE.test(url || "");
 
 // New tab pages: Chrome's own side panel (the full panel with Home, to pick

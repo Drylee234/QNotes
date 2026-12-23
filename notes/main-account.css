@@ -94,6 +94,7 @@
 .drive-file .doc-icon { flex: none; width: 28px; height: 34px; display: grid; place-items: center; border-radius: 4px; border: 1px solid var(--border); background: #fff; color: #c0392b; font-size: 8.5px; font-weight: 700; }
 .drive-file .doc-icon.pptx { color: #d4570f; }
 .drive-file .doc-icon.docx { color: #2b579a; }
+.drive-file .doc-icon.epub { color: #15803d; }
 .drive-file .cr-text { flex: 1; min-width: 0; }
 .drive-file .cr-name { font-weight: 600; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .drive-file .cr-meta { font-size: 12px; color: var(--sec); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

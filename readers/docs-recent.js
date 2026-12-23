@@ -1,5 +1,5 @@
 // Q-notes — recent documents and where each one saves its notes.
-// Loaded by every reader (pdfreader.html, pptxreader.html, docxreader.html).
+// Loaded by every reader (pdfreader.html, pptxreader.html, docxreader.html, epubreader.html).
 //
 // chrome.storage.local.lnDocs = { [key]: { key, name, kind, page, pages,
 //   openedAt, course, topic } }, key = reader page + ?url=/?local= (no #),
@@ -33,7 +33,7 @@ globalThis.LazyDocs = (() => {
     await chrome.storage.local.set({ lnDocs });
   }
 
-  // A document finished loading: { kind: "pdf" | "pptx" | "docx", name, pages, page }
+  // A document finished loading: { kind: "pdf" | "pptx" | "docx" | "epub", name, pages, page }
   async function opened({ kind, name, pages, page }) {
     key = keyNow();
     const { lnDocs = {}, lnDocAutoSelect, activeCourse, activeTopic, lazynotes } =
@@ -73,7 +73,7 @@ globalThis.LazyDocs = (() => {
   // Logged in (Settings › Account & sync) and lnDocBackup isn't off: the file
   // you opened is copied to your account once (by its sha-256), so the phone
   // site can open it under its course. lnDocs[key].sha links the two.
-  const READER_DB = { pdf: "lazynotes-pdfs", pptx: "lazynotes-slides", docx: "lazynotes-docs" };
+  const READER_DB = { pdf: "lazynotes-pdfs", pptx: "lazynotes-slides", docx: "lazynotes-docs", epub: "lazynotes-books" };
   async function fileBytes(kind) {
     const q = new URLSearchParams(location.search);
     if (q.get("local")) {

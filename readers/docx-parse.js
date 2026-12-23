@@ -24,10 +24,11 @@ import { drawingSvg, themeColours } from "./ooxml-drawing.js";
 const NS_R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
 // ---------------------------------------------------------------------------
-// ZIP (no encryption or ZIP64 — .docx files don't use them)
+// ZIP (no encryption or ZIP64 — .docx files don't use them). Also used by
+// epub-parse.js.
 // ---------------------------------------------------------------------------
 
-function openZip(buffer) {
+export function openZip(buffer, kind = ".docx") {
   const bytes = new Uint8Array(buffer);
   const view  = new DataView(buffer);
   const utf8  = new TextDecoder();
@@ -36,7 +37,7 @@ function openZip(buffer) {
   for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65557); i--) {
     if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
   }
-  if (eocd < 0) throw new Error("this isn't a .docx file");
+  if (eocd < 0) throw new Error(`this isn't a ${kind} file`);
 
   const entries = new Map();
   let p = view.getUint32(eocd + 16, true);

@@ -205,12 +205,13 @@ async function openLocalRecord(record) {
   await loadDocument(await record.data.arrayBuffer(), record.name);
 }
 
-// Slides and Word documents go to their own readers: the file is handed
+// Slides, Word documents and ebooks go to their own readers: the file is handed
 // over through that reader's IndexedDB store (same extension origin), then
 // opened there by id.
 const OTHER_READERS = {
   pptx: { db: "lazynotes-slides", page: "pptxreader.html", tag: "PPT" },
-  docx: { db: "lazynotes-docs",   page: "docxreader.html", tag: "DOC" }
+  docx: { db: "lazynotes-docs",   page: "docxreader.html", tag: "DOC" },
+  epub: { db: "lazynotes-books",  page: "epubreader.html", tag: "EPUB" }
 };
 
 async function openInSlidesReader(file, kind = "pptx") {
@@ -238,6 +239,7 @@ async function openPickedFile(file) {
   if (!file) return;
   if (/\.pptx$/i.test(file.name)) return openInSlidesReader(file, "pptx");
   if (/\.docx$/i.test(file.name)) return openInSlidesReader(file, "docx");
+  if (/\.epub$/i.test(file.name)) return openInSlidesReader(file, "epub");
   if (/\.doc$/i.test(file.name)) {
     showMessage("Old .doc files can't be read: open it in Word or Google Docs and save as .docx or PDF.", true);
     return;
@@ -1845,7 +1847,8 @@ async function renderRecent() {
   const pdfs   = (await listLocalFiles().catch(() => [])).map((f) => ({ ...f, kind: "pdf" }));
   const slides = ((await slidesStore((s) => s.getAll()).catch(() => null)) || []).map((f) => ({ ...f, kind: "pptx" }));
   const words  = ((await slidesStore((s) => s.getAll(), "lazynotes-docs").catch(() => null)) || []).map((f) => ({ ...f, kind: "docx" }));
-  const files  = [...pdfs, ...slides, ...words].sort((a, b) => (b.openedAt || 0) - (a.openedAt || 0));
+  const books  = ((await slidesStore((s) => s.getAll(), "lazynotes-books").catch(() => null)) || []).map((f) => ({ ...f, kind: "epub" }));
+  const files  = [...pdfs, ...slides, ...words, ...books].sort((a, b) => (b.openedAt || 0) - (a.openedAt || 0));
   $("recent").hidden = files.length === 0;
   list.innerHTML = "";
 
@@ -1939,7 +1942,7 @@ document.addEventListener("keydown", (e) => {
 // page and course stay with it. Saved notes keep the title they were saved
 // with. The extension stays as it was.
 function startRename(f, nameEl) {
-  const ext = (f.name.match(/\.(pdf|pptx|docx)$/i) || [""])[0];
+  const ext = (f.name.match(/\.(pdf|pptx|docx|epub)$/i) || [""])[0];
   const input = document.createElement("input");
   input.className = "recent-name-edit";
   input.value = ext ? f.name.slice(0, -ext.length) : f.name;
@@ -1997,6 +2000,7 @@ urlForm.addEventListener("submit", (e) => {
   const path = url.split(/[?#]/)[0];
   if (/\.pptx$/i.test(path)) { location.href = `pptxreader.html?url=${encodeURIComponent(url)}`; return; }
   if (/\.docx$/i.test(path)) { location.href = `docxreader.html?url=${encodeURIComponent(url)}`; return; }
+  if (/\.epub$/i.test(path)) { location.href = `epubreader.html?url=${encodeURIComponent(url)}`; return; }
   if (/\.doc$/i.test(path)) {
     showMessage("Old .doc files can't be read: open it in Word or Google Docs and save as .docx or PDF.", true);
     return;

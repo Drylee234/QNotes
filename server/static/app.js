@@ -934,7 +934,7 @@
       const b = document.createElement("button");
       b.type = "button"; b.className = "row doc-row";
       b.innerHTML = `<span class="doc-kind"></span><span class="row-main"><div class="row-name"></div><div class="row-meta"></div></span>`;
-      b.querySelector(".doc-kind").textContent = { pdf: "PDF", pptx: "PPT", docx: "DOC" }[d.kind] || "DOC";
+      b.querySelector(".doc-kind").textContent = { pdf: "PDF", pptx: "PPT", docx: "DOC", epub: "EPUB" }[d.kind] || "DOC";
       b.querySelector(".row-name").textContent = d.name;
       const meta = b.querySelector(".row-meta");
       meta.textContent = d.topic || "";

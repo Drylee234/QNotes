@@ -494,7 +494,7 @@ async function renderTopics() {
       a.className = "course-doc-card";
       a.href = d.open;
       a.innerHTML = `<span class="course-doc-kind"></span><span class="course-doc-name"></span><span class="course-doc-meta"></span>`;
-      a.children[0].textContent = { pdf: "PDF", pptx: "PPT", docx: "DOC" }[d.kind] || "DOC";
+      a.children[0].textContent = { pdf: "PDF", pptx: "PPT", docx: "DOC", epub: "EPUB" }[d.kind] || "DOC";
       a.children[0].dataset.kind = d.kind;
       a.children[1].textContent = d.name;
       a.children[2].textContent = [d.notes ? `${d.notes} note${d.notes === 1 ? "" : "s"}` : "opened", [...d.topics].join(", ")].filter(Boolean).join(" · ");

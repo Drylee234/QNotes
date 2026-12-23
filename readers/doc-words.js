@@ -4,7 +4,7 @@
 // (gone when Chrome closes). The reader you used last wins: it publishes
 // again whenever its tab gets focus.
 //
-// The PDF reader hands over its text (pdfreader.js: LazyDocWords.publish);
+// The PDF and ebook readers hand over their text (LazyDocWords.publish);
 // the slides and Word readers are read from the page once it's drawn.
 
 (() => {
@@ -44,7 +44,7 @@
   addEventListener("focus", () => { if (last) chrome.storage.session?.set({ lnDocWords: last }).catch?.(() => {}); });
 
   // Slides and Word: read the pages once they're drawn (and if they change).
-  if (!/pdfreader\.html$/.test(location.pathname)) {
+  if (!/(pdf|epub)reader\.html$/.test(location.pathname)) {
     const viewer = document.getElementById("viewer");
     let t = null;
     if (viewer) new MutationObserver(() => {
@@ -81,6 +81,7 @@
     if (/pdfreader\.html$/.test(p)) return "pdf";
     if (/pptxreader\.html$/.test(p)) return "pptx";
     if (/docxreader\.html$/.test(p)) return "docx";
+    if (/epubreader\.html$/.test(p)) return "epub";
     return "doc";
   }
 
@@ -189,7 +190,7 @@
   // Slides and Word: read the pages once they're drawn (and if they change).
   // Slides split per slide so "this page" works; Word has no real pages, so
   // it publishes one entry and "this page" falls back to the whole document.
-  if (!/pdfreader\.html$/.test(location.pathname)) {
+  if (!/(pdf|epub)reader\.html$/.test(location.pathname)) {
     const viewer = document.getElementById("viewer");
     const perSlide = /pptxreader\.html$/.test(location.pathname);
     let t = null;

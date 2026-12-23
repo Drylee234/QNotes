@@ -1203,7 +1203,8 @@ DOC_MAX = 25 * 1024 * 1024
 DOC_TOTAL = 400 * 1024 * 1024
 DOC_TYPES = {"pdf": "application/pdf",
              "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-             "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
+             "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+             "epub": "application/epub+zip"}
 
 
 def user_key_of(w):

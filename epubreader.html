@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Q-notes — Ebook</title>
+<link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png" />
+<!-- Toolbar and message styles are the PDF reader's, so all the readers look
+     and work the same. epubreader.css adds the book. -->
+<link rel="stylesheet" href="readers/pdfreader.css" />
+<link rel="stylesheet" href="readers/epubreader.css" />
+<link rel="stylesheet" href="readers/embedded-panel.css" />
+<link rel="stylesheet" href="readers/quick-note.css" />
+<script src="shared/diag.js"></script>
+<script src="shared/theme.js"></script>
+<script src="shared/brand.js"></script>
+</head>
+<body>
+
+<header id="toolbar">
+  <div class="tb-left">
+    <button id="outline-btn" class="tb-btn icon" type="button" title="Contents" aria-label="Show the book's contents" aria-pressed="false" hidden>☰</button>
+    <a class="tb-logo" href="courses.html" title="All notes"><img src="icons/logo.svg" alt="Q-notes" width="22" height="22" /></a>
+    <button id="open-btn" class="tb-btn" title="Open a PDF, slides, Word document or ebook">Open</button>
+    <span id="doc-title" class="doc-title">Ebook</span>
+  </div>
+
+  <div class="tb-center" id="page-controls" hidden>
+    <button id="prev-page" class="tb-btn icon" title="Previous page" aria-label="Previous page">‹</button>
+    <input id="page-input" type="text" inputmode="numeric" aria-label="Page number" />
+    <span id="page-count" class="tb-dim"></span>
+    <button id="next-page" class="tb-btn icon" title="Next page" aria-label="Next page">›</button>
+  </div>
+
+  <div class="tb-right">
+    <button id="hl-toggle" class="tb-btn hl-toggle" type="button" aria-pressed="true" hidden></button>
+    <button id="hl-status" class="hl-status" title="Open the Q-notes side panel"></button>
+  </div>
+</header>
+
+<!-- The book's own table of contents -->
+<aside id="outline" hidden>
+  <div class="outline-head">Contents</div>
+  <nav id="outline-list"></nav>
+</aside>
+
+<main id="viewer"></main>
+
+<!-- Where you are: chapter on the left, page on the right (as in the PDF reader) -->
+<div id="read-status" hidden><span class="rs-chap"></span><span class="rs-page"></span></div>
+<button id="book-back" type="button" hidden>← Back to where you were</button>
+
+<!-- Opening a file from here goes through the document reader's start page
+     (pdfreader.html), which sends each kind of file to its reader. -->
+<input id="file-input" type="file" accept=".pdf,application/pdf,.pptx,.docx,.doc,.epub" hidden />
+
+<div id="message" hidden></div>
+
+<script src="readers/epubreader-host.js"></script>
+<script src="readers/docs-recent.js"></script>
+<script src="readers/figure-save.js"></script>
+<script src="shared/page-marks.js"></script>
+<script src="content/content.js"></script>
+<script src="lib/nspell.js"></script>
+<script src="shared/spell.js"></script>
+<script src="readers/doc-words.js"></script>
+<script src="readers/quick-note.js"></script>
+<script src="readers/pinch-zoom.js"></script>
+<script src="shared/howto.js"></script>
+<script src="shared/view-switch.js"></script>
+<script src="readers/embedded-panel.js"></script>
+<script type="module" src="readers/epubreader.js"></script>
+</body>
+</html>

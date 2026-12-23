@@ -102,7 +102,7 @@
       return;
     }
     const page = url.slice(hub.base.length);
-    if (/^(pdfreader|pptxreader|docxreader)\.html/.test(page)) { hub.notify("The PDF / slides / Word readers aren't in the test bench."); return; }
+    if (/^(pdfreader|pptxreader|docxreader|epubreader)\.html/.test(page)) { hub.notify("The PDF / slides / Word readers aren't in the test bench."); return; }
     $("left").src = page;
     $("where").textContent = page.replace(/\?.*$/, "");
     $("back").hidden = false;

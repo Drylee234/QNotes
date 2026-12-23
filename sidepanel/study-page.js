@@ -2024,7 +2024,7 @@ const StudyPage = (() => {
   chrome.storage.onChanged.addListener((c, area) => { if (area === "local" && c.lnPageOnly) pageOnlyOn = c.lnPageOnly.newValue !== false; });
   // Only the readers give a page anchor (LazyNotesHost.anchorFor); a PDF opened
   // from the web keeps its own link, so the anchor is the sure sign.
-  const fromReader = (s) => !!s?.anchor || /\/(pdf|pptx|docx)reader\.html/.test(String(s?.sourceUrl || ""));
+  const fromReader = (s) => !!s?.anchor || /\/(pdf|pptx|docx|epub)reader\.html/.test(String(s?.sourceUrl || ""));
   const pageOnlyBtn = $("drop-card-page");
   function canPageOnly(source) { return pageOnlyOn && !!globalThis.LnPageMarks && fromReader(source); }
   function pageMarkOf(text, s) { return { text, sourceUrl: s?.sourceUrl ?? null, sourceTitle: s?.sourceTitle ?? null, anchor: s?.anchor ?? null }; }

@@ -7,7 +7,7 @@ yourself with AI, and read your notes on your phone.
 
 **Website and download: <https://drylee234.github.io/QNotes/>**
 
-- PDF highlighter and slide reader for lectures (.pdf, .pptx, .docx)
+- PDF highlighter and slide reader for lectures (.pdf, .pptx, .docx) and ebook reader (.epub)
 - Notes sorted by course › topic › type (definition, list, quote…)
 - AI help: tidy a highlight, explain it, define a term, quiz yourself
 - Read your notes on your phone, installable as an app
@@ -26,7 +26,7 @@ For developers: how the code is laid out.
 | *(top level)* | `manifest.json` and the extension's pages: `sidepanel.html`, `pdfreader.html`, `pptxreader.html`, `courses.html`, `topics.html`, `display.html`. They stay here so links saved in notes keep working. |
 | `background/` | The service worker (`background.js`) and its parts (`bg_*.js`): storage, highlights, courses, menus, messages, PDF/.pptx opening. |
 | `content/` | Scripts that run on web pages: the highlighter and save pop-up (`content.js`), the "Highlight this PDF" prompt (`pdf-prompt.js`). |
-| `readers/` | The PDF, slides and Word readers, recent-documents tracking (`docs-recent.js`), the Notes panel inside them (`embedded-panel.*`: edge tab, docked, pop-out window), the pop-up note box (`quick-note.*`), zoom for slides/Word (`pinch-zoom.js`) and the open document's words for spell check (`doc-words.js`). |
+| `readers/` | The PDF, slides, Word and ebook (`epub*`) readers, recent-documents tracking (`docs-recent.js`), the Notes panel inside them (`embedded-panel.*`: edge tab, docked, pop-out window), the pop-up note box (`quick-note.*`), zoom for slides/Word (`pinch-zoom.js`) and the open document's words for spell check (`doc-words.js`). |
 | `sidepanel/` | The side panel: Home and Study tabs, dropdowns, the formatted note box (`rich-box.js`). |
 | `notes/` | All notes pages, note rendering, the highlight editor and export. |
 | `shared/` | Used everywhere: colours and Light/Dark (`theme.*`), helpers (`utils.js`), spell check (`spell.js`), the AI services table (`ai-providers.js`). |

@@ -20,7 +20,7 @@ const BENCH = path.join(__dirname, "test-bench");
 // Left out: the server, docs, tools, and the readers (pdf.js alone is 4 MB,
 // and the readers need real files / IndexedDB).
 const SKIP = [/^server\//, /^docs\//, /^tools\//, /^lib\/pdfjs\//, /^tour\//, /^tour\.html$/, /\.md$/, /^render\.yaml$/,
-  /^(pdfreader|pptxreader|docxreader)\.html$/, /^readers\/(pdf|pptx|docx)reader/, /^readers\/(pptx|docx)-parse\.js$/, /^readers\/ooxml-drawing\.js$/];
+  /^(pdfreader|pptxreader|docxreader|epubreader)\.html$/, /^readers\/(pdf|pptx|docx|epub)reader/, /^readers\/(pptx|docx|epub)-parse\.js$/, /^readers\/ooxml-drawing\.js$/];
 
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });

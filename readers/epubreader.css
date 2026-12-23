@@ -1,0 +1,80 @@
+/* Q-notes — ebook reader. Toolbar, outline, status bar and messages come from
+   pdfreader.css; this file is the book: one long white sheet, whatever the theme. */
+
+#viewer { padding-bottom: 60px; }
+#outline { box-sizing: border-box; }   /* its padding inside --outline-w, so the status bar isn't tucked under it */
+
+#book {
+  zoom: var(--ln-z, 1);   /* pinch / Ctrl+± zoom (readers/pinch-zoom.js) */
+  --bg: #ffffff; --surface: #f7f7f8; --border: #e3e3e8; --border-strong: #c9c9d1;
+  --pri: #16161a; --sec: #55555f; --dim: #8e8e99; --accent: #4f46e5;
+  width: min(760px, 100%);
+  box-sizing: border-box;
+  padding: 24px 0;
+  background: var(--bg);
+  color: var(--pri);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+  font: 17px/1.65 Georgia, "Times New Roman", serif;
+}
+
+/* One of the book's files (usually a chapter). Off-screen ones aren't laid out,
+   which keeps a long textbook quick; epubreader.js guesses their height. */
+.book-section { content-visibility: auto; padding: 28px 64px; scroll-margin-top: 49px; }
+@media (max-width: 640px) { .book-section { padding: 20px 22px; } }
+
+.book-body { overflow-wrap: anywhere; }
+/* The page number, small, beside the paragraph that starts the page. Drawn,
+   not text, so it's never part of a selection. */
+.book-body [data-page] { position: relative; scroll-margin-top: 72px; }
+.book-body [data-page]::before {
+  content: attr(data-page);
+  position: absolute;
+  right: 100%;
+  top: 0.5em;
+  margin-right: 14px;
+  white-space: nowrap;
+  font: 11px/1 var(--font);
+  text-indent: 0;
+  color: var(--dim);
+}
+
+.book-body li[data-page]::before { margin-right: 3.4em; }   /* clear of the bullet */
+
+/* The book's text (its own bold, italics, alignment… come on top) */
+.book-body :is(h1, h2, h3, h4, h5, h6) { font-family: var(--font); line-height: 1.25; margin: 1.3em 0 0.5em; }
+.book-body h1 { font-size: 1.7em; }
+.book-body h2 { font-size: 1.4em; }
+.book-body h3 { font-size: 1.18em; }
+.book-body :is(h4, h5, h6) { font-size: 1.02em; }
+.book-body p { margin: 0 0 0.75em; }
+.book-body :is(ul, ol) { margin: 0 0 0.75em; padding-left: 1.6em; }
+.book-body blockquote { margin: 0.8em 0; padding-left: 1em; border-left: 3px solid var(--border); }
+.book-body pre { padding: 10px 12px; background: var(--surface); border-radius: 4px; white-space: pre-wrap; }
+.book-body :is(pre, code, kbd, samp, tt) { font-family: ui-monospace, Consolas, monospace; font-size: 0.9em; }
+.book-body a[href] { color: var(--accent); text-decoration: none; }
+.book-body a[href]:hover { text-decoration: underline; }
+.book-body hr { border: 0; border-top: 1px solid var(--border-strong); margin: 1.6em 20%; }
+.book-body figure { margin: 0.8em 0 1em; text-align: center; }
+.book-body figcaption { font-size: 0.88em; color: var(--sec); }
+.book-body img { max-width: 100%; max-height: 90vh; height: auto; object-fit: contain; }
+.book-body img[data-src]:not([src]) { min-height: 1.2em; }
+.book-body table { max-width: 100%; margin: 0.6em 0 1em; border-collapse: collapse; font-size: 0.93em; }
+.book-body :is(td, th) { padding: 6px 10px; border: 1px solid var(--border-strong); vertical-align: top; }
+.book-body th { background: var(--surface); }
+.book-body math[display="block"] { margin: 0.8em 0; }
+
+/* After following a link in the book (a footnote, "see chapter 4") */
+#book-back {
+  position: fixed; left: 50%; bottom: 40px; z-index: 45; transform: translateX(-50%);
+  padding: 7px 14px; border: 1px solid var(--border-strong); border-radius: 999px;
+  background: var(--bg); color: var(--pri); font: 13px var(--font); cursor: pointer; box-shadow: var(--shadow);
+}
+#book-back[hidden] { display: none; }
+#book-back:hover { background: var(--hover); }
+
+/* Saved highlights (CSS Custom Highlight API): paper is always white */
+::highlight(lazy-notes-saved) { background-color: rgba(253, 224, 71, 0.6); }
+/* Page-only marks (shared/page-marks.js): on the material, not in the notes. */
+::highlight(lazy-notes-page) { background-color: rgba(147, 197, 253, 0.55); }

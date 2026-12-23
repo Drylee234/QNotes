@@ -205,7 +205,7 @@ function updateFooterCount() {
 
 // The documents this course's notes came from (shared/utils.js
 // courseDocuments); a click opens one in its reader.
-const DOC_ICON = { pdf: "PDF", pptx: "PPT", docx: "DOC" };
+const DOC_ICON = { pdf: "PDF", pptx: "PPT", docx: "DOC", epub: "EPUB" };
 async function loadCourseDocs() {
   const box = document.getElementById("course-docs");
   const list = document.getElementById("course-docs-list");
@@ -486,7 +486,7 @@ async function onAStudyPage(topic) {
   let tab = null;
   try { [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true }); } catch (_) {}
   const url = String(tab?.url || "");
-  if (!url || /\/(pdfreader|pptxreader|docxreader)\.html/.test(url)) return true;
+  if (!url || /\/(pdfreader|pptxreader|docxreader|epubreader)\.html/.test(url)) return true;
   if (/^chrome(-extension)?:/.test(url)) return true;   // new tab, our own pages
   const base = (u) => String(u || "").split("#")[0];
   return Object.values(topic.highlights || {}).some((h) => h.sourceUrl && base(h.sourceUrl) === base(url));
@@ -1083,7 +1083,7 @@ pdfBannerOpen.addEventListener("click", () => {
 const readingNowEl = document.getElementById("reading-now");
 const continueEl   = document.getElementById("continue");
 const continueList = document.getElementById("continue-list");
-const READER_PAGES = ["/pdfreader.html", "/pptxreader.html", "/docxreader.html"];
+const READER_PAGES = ["/pdfreader.html", "/pptxreader.html", "/docxreader.html", "/epubreader.html"];
 
 function docKeyOf(url) {
   try {
@@ -1106,7 +1106,7 @@ async function storedFiles() {
   const out = [];
   let names = [];
   try { names = (await indexedDB.databases()).map((d) => d.name); } catch (_) { return out; }
-  for (const [db, page, kind] of [["lazynotes-pdfs", "/pdfreader.html", "pdf"], ["lazynotes-slides", "/pptxreader.html", "pptx"], ["lazynotes-docs", "/docxreader.html", "docx"]]) {
+  for (const [db, page, kind] of [["lazynotes-pdfs", "/pdfreader.html", "pdf"], ["lazynotes-slides", "/pptxreader.html", "pptx"], ["lazynotes-docs", "/docxreader.html", "docx"], ["lazynotes-books", "/epubreader.html", "epub"]]) {
     if (!names.includes(db)) continue;
     try {
       const records = await new Promise((resolve, reject) => {
@@ -1144,8 +1144,8 @@ async function updateReading() {
 
   if (key) {
     const icon = document.getElementById("rn-icon");
-    const kind = doc?.kind ?? (key.startsWith("/pptx") ? "pptx" : key.startsWith("/docx") ? "docx" : "pdf");
-    icon.textContent = kind === "pptx" ? "PPT" : kind === "docx" ? "DOC" : "PDF";
+    const kind = doc?.kind ?? (key.startsWith("/pptx") ? "pptx" : key.startsWith("/docx") ? "docx" : key.startsWith("/epub") ? "epub" : "pdf");
+    icon.textContent = kind === "pptx" ? "PPT" : kind === "docx" ? "DOC" : kind === "epub" ? "EPUB" : "PDF";
     icon.className = `doc-icon ${kind}`;
     document.getElementById("rn-name").textContent = doc?.name ?? tab.title.replace(/ — Q-notes$/, "");
     document.getElementById("rn-meta").textContent = doc
@@ -1171,7 +1171,7 @@ async function updateReading() {
     b.className = "cr-item";
     const icon = document.createElement("span");
     icon.className = `doc-icon ${doc.kind}`;
-    icon.textContent = doc.kind === "pptx" ? "PPT" : doc.kind === "docx" ? "DOC" : "PDF";
+    icon.textContent = doc.kind === "pptx" ? "PPT" : doc.kind === "docx" ? "DOC" : doc.kind === "epub" ? "EPUB" : "PDF";
     const text = document.createElement("span");
     text.className = "cr-text";
     const name = document.createElement("div");

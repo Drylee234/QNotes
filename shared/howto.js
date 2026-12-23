@@ -5,7 +5,7 @@
   const mac = /Mac/.test(navigator.platform);
   const C = mac ? "⌘" : "Ctrl";
   const SECTIONS = [
-    { title: "Writing a note while you read (PDF · slides · Word)", rows: [
+    { title: "Writing a note while you read (PDF · slides · Word · ebooks)", rows: [
       [`${C} + .`, "Floating note typer: jump into the Notes box (with words selected: quote them)"],
       [`${C} + Shift + .`, "Pop-up note box right where you're reading (always works)"],
       [`${C} + /`, "Show / hide the Notes panel"],
@@ -19,7 +19,7 @@
       ["Select words", "The save pop-up appears: pick a type (number keys 1–8, or the first letter: H Header, S Sub topic, D Definition, F Formula, L List point, I Important, U Summary, E List head, T Table, N Plain) or press Enter for the lit one. Settings › “Letters on the type chips” shows the letters instead of numbers"],
       ["Tab (in the pop-up)", "Jump from the text box to the type chips"],
       ["Explains: [point]", "After a list, the pop-up offers which list point these words explain (guessed); Enter saves them right under that point, in any order"],
-      ["P  (in the pop-up, PDF · slides · Word)", "Page only: the words turn blue on the page but are not added to your notes. Select them again for Unmark"],
+      ["P  (in the pop-up, PDF · slides · Word · ebooks)", "Page only: the words turn blue on the page but are not added to your notes. Select them again for Unmark"],
       ["S", "Snip a figure (PDF)"],
       ["Shift+S", "Snip a problem straight to the AI: hints one at a time (PDF)"],
       ["Click text, then arrows", "PDF keyboard cursor: ←→↑↓, Home/End = line ends, Shift+arrows select, Enter saves the selection"],
