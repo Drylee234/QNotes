@@ -206,6 +206,12 @@ class Store:
         synced before the copy ran). Those are kept in early_<table>, the old
         data goes in exactly as it was, then the early rows that can't clash
         with it are added back (see _add_early)."""
+        # Checked before connecting to the old database: once copied, it may be
+        # gone, and that must not stop the server from starting.
+        with self._conn() as c:
+            if c.execute("SELECT to_regclass('db_move')").fetchone()[0] and c.execute("SELECT 1 FROM db_move").fetchone():
+                print("  The old database was already copied. Remove OLD_DATABASE_URL on Render.", flush=True)
+                return
         with self._pg_connect(OLD_DATABASE_URL) as old, self._pg_connect(DATABASE_URL, autocommit=False) as new:
             old.execute("SET default_transaction_isolation = 'repeatable read'")
             with old.transaction(), new.transaction():
