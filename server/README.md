@@ -44,11 +44,16 @@ The server only reads `DATABASE_URL`. To move without losing accounts or notes:
 2. On Render › lazy-notes › Environment, set `OLD_DATABASE_URL` to the old
    database's **Internal Database URL** and `DATABASE_URL` to the new string,
    in one save (one deploy).
-3. On start the server sees an empty new database and copies every table
-   over in one go (all or nothing; logs say `Copied: users N, …`). If the copy
-   fails, the deploy fails and Render keeps the old one running.
-4. Check the logs and log in, then delete `OLD_DATABASE_URL`. A database that
-   already has data is never copied into again.
+3. On start the server copies every table over in one go (all or nothing;
+   logs say `Copied: users N, …`) and notes it in `db_move`, so it never copies
+   twice. If the copy fails, the deploy fails and Render keeps the previous
+   one running.
+4. Check the logs and log in, then delete `OLD_DATABASE_URL`.
+
+If something was saved in the new database before the copy ran, those rows are
+kept in `early_<table>`. New accounts (and their notes) are added next to the
+old ones; an account that repeats an old name or email, and the owner's early
+snapshots, only stay in `early_<table>` (the old data wins).
 
 On Postgres the server turns on row level security for its tables (no
 policies), so Supabase's public web API can't read them; the server itself

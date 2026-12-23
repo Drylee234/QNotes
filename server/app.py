@@ -60,8 +60,7 @@ WEB_SIGNUPS = os.environ.get("WEB_SIGNUPS", "on").strip().lower() not in ("off",
 DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 # Moving to another Postgres (e.g. Render → Supabase): set OLD_DATABASE_URL to
 # the old database (Render's *internal* URL) and DATABASE_URL to the new one.
-# On start, if the new database is still empty, everything is copied over
-# once (see Store._copy_from_old). Remove OLD_DATABASE_URL afterwards.
+# On start everything is copied over, once (see Store._copy_from_old). Remove OLD_DATABASE_URL afterwards.
 OLD_DATABASE_URL = os.environ.get("OLD_DATABASE_URL", "").strip()
 
 # AI help: the extension asks this server, and this server adds the AI key —
@@ -198,23 +197,37 @@ class Store:
     SERIALS = ("users", "snapshots", "reports", "phone_changes")
 
     def _copy_from_old(self):
-        """One-time copy of every table from OLD_DATABASE_URL into the (empty)
-        new database, in one transaction: all of it or nothing. If the new
-        database already has anything in it, nothing is copied (so restarts
-        never copy twice or overwrite). A failed copy stops the server from
-        starting, so Render keeps the old, working deploy running."""
-        with self._conn() as c:
-            used = [t for t in self.TABLES if c.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone()]
-        if used:
-            print(f"  OLD_DATABASE_URL is set but the new database already has data ({', '.join(used)}): "
-                  "nothing copied. Remove OLD_DATABASE_URL.", flush=True)
-            return
-        print("  Copying the old database into the new one…", flush=True)
+        """One-time copy of every table from OLD_DATABASE_URL into the new
+        database, in one transaction: all of it or nothing. db_move remembers
+        that it's done, so restarts never copy twice. A failed copy stops the
+        server from starting, so Render keeps the old, working deploy running.
+
+        The new database may already have a few rows (someone signed up or
+        synced before the copy ran). Those are kept in early_<table>, the old
+        data goes in exactly as it was, then the early rows that can't clash
+        with it are added back (see _add_early)."""
         with self._pg_connect(OLD_DATABASE_URL) as old, self._pg_connect(DATABASE_URL, autocommit=False) as new:
-            old_tables = {r[0] for r in old.execute(
-                "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'").fetchall()}
-            counts = {}
-            with new.transaction():
+            old.execute("SET default_transaction_isolation = 'repeatable read'")
+            with old.transaction(), new.transaction():
+                new.execute("SET LOCAL statement_timeout = 0")
+                new.execute("CREATE TABLE IF NOT EXISTS db_move (at TEXT NOT NULL, counts JSONB NOT NULL)")
+                new.execute("ALTER TABLE db_move ENABLE ROW LEVEL SECURITY")
+                # Nobody writes while this runs (the previous deploy is still up).
+                new.execute(f"LOCK TABLE db_move, {', '.join(self.TABLES)} IN SHARE ROW EXCLUSIVE MODE")
+                if new.execute("SELECT 1 FROM db_move").fetchone():
+                    print("  The old database was already copied. Remove OLD_DATABASE_URL on Render.", flush=True)
+                    return
+                print("  Copying the old database into the new one…", flush=True)
+                old_tables = {r[0] for r in old.execute(
+                    "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'").fetchall()}
+                if "users" not in old_tables or "snapshots" not in old_tables:
+                    raise RuntimeError("OLD_DATABASE_URL has no Q-notes tables: is it the right database?")
+                early = [t for t in self.TABLES if new.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone()]
+                for t in early:
+                    new.execute(f"CREATE TABLE early_{t} AS TABLE {t}")
+                    new.execute(f"ALTER TABLE early_{t} ENABLE ROW LEVEL SECURITY")
+                    new.execute(f"DELETE FROM {t}")
+                counts = {}
                 for t in self.TABLES:
                     if t not in old_tables:
                         continue
@@ -233,8 +246,55 @@ class Store:
                 for t in self.SERIALS:
                     new.execute(f"SELECT setval(pg_get_serial_sequence('{t}', 'id'), "
                                 f"COALESCE(MAX(id), 1), MAX(id) IS NOT NULL) FROM {t}")
+                kept = self._add_early(new, early)
+                new.execute("INSERT INTO db_move (at, counts) VALUES (%s, %s)", (now_iso(), json.dumps(counts)))
         print("  Copied: " + ", ".join(f"{t} {n}" for t, n in counts.items())
               + ". Now remove OLD_DATABASE_URL on Render.", flush=True)
+        for t, (n, total) in kept.items():
+            print(f"  Early rows in {t}: {n} of {total} added back (all {total} are kept in early_{t}).", flush=True)
+
+    @staticmethod
+    def _add_early(c, early):
+        """Adds back rows that reached the new database before the copy.
+        - New accounts get a new id, and their rows follow it. One with the
+          name or email of an old account stays aside: anyone could have
+          signed up with it, so it must not touch the old account.
+        - The owner's early snapshots stay aside: the old ones are the real
+          history, and the extension sends its notes again when it syncs."""
+        kept = {}
+        have = lambda t: t in early
+        c.execute("CREATE TEMP TABLE early_ids (early_id BIGINT PRIMARY KEY, id BIGINT NOT NULL) ON COMMIT DROP")
+        if have("users"):
+            c.execute("INSERT INTO early_ids SELECT e.id, nextval(pg_get_serial_sequence('users', 'id')) FROM early_users e "
+                      "WHERE NOT EXISTS (SELECT 1 FROM users u WHERE lower(u.username) IN (lower(e.username), lower(e.email)) "
+                      "OR lower(u.email) IN (lower(e.username), lower(e.email)))")
+        mapped = "JOIN early_ids m ON m.early_id = e.user_id"
+        # "owner" stays "owner"; an account's key is its id as text.
+        by_key = "LEFT JOIN early_ids m ON m.early_id::text = e.user_key WHERE e.user_key = 'owner' OR m.id IS NOT NULL"
+        key = "COALESCE(m.id::text, e.user_key)"
+        adds = {
+            "users": "(id, username, pass_hash, created_at, email) SELECT m.id, e.username, e.pass_hash, e.created_at, e.email "
+                     "FROM early_users e JOIN early_ids m ON m.early_id = e.id",
+            "tokens": f"(hash, user_id, created_at) SELECT e.hash, m.id, e.created_at FROM early_tokens e {mapped}",
+            "resets": f"(hash, user_id, expires) SELECT e.hash, m.id, e.expires FROM early_resets e {mapped}",
+            "snapshots": f"(saved_at, body, user_id) SELECT e.saved_at, e.body, m.id FROM early_snapshots e {mapped} ORDER BY e.id",
+            "shares": "(id, owner_id, to_user_id, created_at, title, body) SELECT e.id, o.id, t.id, e.created_at, e.title, e.body "
+                      "FROM early_shares e LEFT JOIN early_ids o ON o.early_id = e.owner_id "
+                      "LEFT JOIN early_ids t ON t.early_id = e.to_user_id "
+                      "WHERE (e.owner_id IS NULL OR o.id IS NOT NULL) AND (e.to_user_id IS NULL OR t.id IS NOT NULL)",
+            "docs": f"(sha, user_key, name, kind, size, created_at, body) SELECT e.sha, {key}, e.name, e.kind, e.size, e.created_at, e.body "
+                    f"FROM early_docs e {by_key}",
+            "doc_marks": f"(sha, user_key, state, name, kind, at) SELECT e.sha, {key}, e.state, e.name, e.kind, e.at "
+                         f"FROM early_doc_marks e {by_key}",
+            "reports": f"(user_key, saved_at, body) SELECT {key}, e.saved_at, e.body FROM early_reports e {by_key} ORDER BY e.id",
+            "phone_changes": f"(user_key, at, body) SELECT {key}, e.at, e.body FROM early_phone_changes e {by_key} ORDER BY e.id",
+            "drive_links": f"(user_key, email, token, folders, at) SELECT {key}, e.email, e.token, e.folders, e.at "
+                           f"FROM early_drive_links e {by_key}",
+        }
+        for t in filter(have, adds):
+            n = c.execute(f"INSERT INTO {t} {adds[t]} ON CONFLICT DO NOTHING").rowcount
+            kept[t] = (n, c.execute(f"SELECT count(*) FROM early_{t}").fetchone()[0])
+        return kept
 
     def _backfill_emails(self):
         """Old accounts whose username is an email get it as their email too
