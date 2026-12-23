@@ -62,7 +62,7 @@ async function dbRun(mode, fn) {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, mode);
     const result = fn(tx.objectStore(STORE));
-    tx.oncomplete = () => resolve(result?.result ?? result);
+    tx.oncomplete = () => resolve(result instanceof IDBRequest ? result.result : result);   // nothing found: undefined, never the request itself
     tx.onerror    = () => reject(tx.error);
   });
 }
@@ -71,12 +71,12 @@ const getLocalFile   = (id) => dbRun("readonly", (s) => s.get(id));
 const listLocalFiles = async () =>
   ((await dbRun("readonly", (s) => s.getAll())) || []).sort((a, b) => b.openedAt - a.openedAt);
 
-async function saveLocalFile(file) {
+async function saveLocalFile(file, forId = null) {   // forId: the id its notes use (find-file.js)
   // Same name + size = same file: reuse its id so old notes keep working.
-  const existing = (await listLocalFiles()).find((f) => (f.origName || f.name) === file.name && f.size === file.size);
+  const existing = forId ? null : (await listLocalFiles()).find((f) => (f.origName || f.name) === file.name && f.size === file.size);
   const record = {
     ...(existing?.origName ? { origName: existing.origName } : {}),
-    id:       existing?.id ?? crypto.randomUUID(),
+    id:       forId ?? existing?.id ?? await LnFindFile.idFor("pptx", file),
     name:     existing?.origName ? existing.name : file.name,   // keeps a name you gave it
     size:     file.size,
     data:     file,
@@ -794,12 +794,18 @@ async function boot() {
   if (url) {
     await openFromUrl(url);
   } else if (local) {
-    const record = await getLocalFile(local).catch(() => null);
+    let record = await getLocalFile(local).catch(() => null);
+    if (!record) {   // not in this copy (its folder moved, a new computer): readers/find-file.js
+      showMessage("Looking for this file…");
+      const found = await LnFindFile.recover("pptx", local).catch(() => null);
+      hideMessage();
+      if (found) record = await saveLocalFile(found, local);
+    }
     if (record) {
       await openLocalRecord(record);
     } else {
-      showMessage("That file isn't on this computer any more — open it again to keep reading.", true);
       await showStartScreen();
+      LnFindFile.ask({ kind: "pptx", id: local, onFile: async (file) => openLocalRecord(await saveLocalFile(file, local)) });
     }
   } else {
     await showStartScreen();

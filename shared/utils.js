@@ -166,7 +166,7 @@ function courseDocuments(courseName, course, lnDocs = {}, hidden = []) {
     docs.set(key, d);
   };
   Object.entries(course?.topics || {}).forEach(([topicName, t]) =>
-    Object.values(t.highlights || {}).forEach((h) => add(h.sourceUrl, h.sourceTitle, Date.parse(h.timestamp) || 0, topicName)));
+    Object.values(t.highlights || {}).forEach((h) => add(globalThis.lnOwnLink ? lnOwnLink(h.sourceUrl) : h.sourceUrl, h.sourceTitle, Date.parse(h.timestamp) || 0, topicName)));
   // Opened in a reader and set to this course, maybe no notes yet. A web
   // PDF's reader link (?url=…) counts as the same document as its notes.
   Object.values(lnDocs).forEach((d) => {

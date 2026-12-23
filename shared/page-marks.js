@@ -19,7 +19,7 @@ globalThis.LnPageMarks = (() => {
   "use strict";
   const KEY = "lnPageMarks";
   const squash = (s) => String(s || "").replace(/\s+/g, " ").trim().toLowerCase();
-  const base = (u) => String(u || "").split("#")[0];
+  const base = (u) => String((globalThis.lnOwnLink ? lnOwnLink(u) : u) || "").split("#")[0];
   const pageOf = (m) => m?.anchor?.page ?? null;
 
   async function all() {

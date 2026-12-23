@@ -101,7 +101,7 @@ async function dbRun(mode, fn) {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, mode);
     const result = fn(tx.objectStore(STORE));
-    tx.oncomplete = () => resolve(result?.result ?? result);
+    tx.oncomplete = () => resolve(result instanceof IDBRequest ? result.result : result);   // nothing found: undefined, never the request itself
     tx.onerror    = () => reject(tx.error);
   });
 }
@@ -111,16 +111,16 @@ const listLocalFiles = async () =>
   ((await dbRun("readonly", (s) => s.getAll())) || [])
     .sort((a, b) => b.openedAt - a.openedAt);
 
-async function saveLocalFile(file) {
+async function saveLocalFile(file, forId = null) {   // forId: the id its notes use (find-file.js)
   // Same name + size = same file: reuse its id so old notes keep working.
   // A renamed file keeps its first name in origName, so picking it again
   // from disk still finds it (and keeps the name you gave it).
-  const existing = (await listLocalFiles()).find(
+  const existing = forId ? null : (await listLocalFiles()).find(
     (f) => (f.origName || f.name) === file.name && f.size === file.size
   );
   const record = {
     ...(existing?.origName ? { origName: existing.origName } : {}),
-    id:       existing?.id ?? crypto.randomUUID(),
+    id:       forId ?? existing?.id ?? await LnFindFile.idFor("pdf", file),
     name:     existing?.origName ? existing.name : file.name,
     size:     file.size,
     data:     file,
@@ -225,7 +225,7 @@ async function openInSlidesReader(file, kind = "pptx") {
   const store = db.transaction("files").objectStore("files");
   const all = await new Promise((r) => { const q = store.getAll(); q.onsuccess = () => r(q.result || []); });
   const old = all.find((f) => (f.origName || f.name) === file.name && f.size === file.size);
-  const id = old?.id ?? crypto.randomUUID();
+  const id = old?.id ?? await LnFindFile.idFor(kind, file);
   await new Promise((resolve, reject) => {
     const tx = db.transaction("files", "readwrite");
     tx.objectStore("files").put({ ...(old?.origName ? { origName: old.origName } : {}), id, name: old?.origName ? old.name : file.name, size: file.size, data: file, openedAt: Date.now() });
@@ -2173,12 +2173,18 @@ async function boot() {
   if (url) {
     await openFromUrl(url);
   } else if (local) {
-    const record = await getLocalFile(local).catch(() => null);
+    let record = await getLocalFile(local).catch(() => null);
+    if (!record) {   // not in this copy (its folder moved, a new computer): readers/find-file.js
+      showMessage("Looking for this file…");
+      const found = await LnFindFile.recover("pdf", local).catch(() => null);
+      hideMessage();
+      if (found) record = await saveLocalFile(found, local);
+    }
     if (record) {
       await openLocalRecord(record);
     } else {
-      showMessage("That file isn't on this computer any more — open it again to keep reading.", true);
       await showStartScreen();
+      LnFindFile.ask({ kind: "pdf", id: local, onFile: async (file) => openLocalRecord(await saveLocalFile(file, local)) });
     }
   } else {
     await showStartScreen();

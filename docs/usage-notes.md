@@ -14,6 +14,7 @@ seen → cause → what changed (commit) or what's still open.
 ## 2026-12-23 · Moved the folder, logged in, notes didn't come back
 - Owner moved the extension's folder on the PC: Chrome gives an unpacked extension its ID from the folder's path, so the moved copy started empty. Logging in didn't help → **the extension's slip**: sync only ever sent notes, never brought them down, and the first course made in the empty copy would have replaced the account's newest copy.
 - Changed (v4.11, `background/bg_pull.js`): the first sync after logging in adds the account's notes that aren't here (never changes one that is), and nothing is sent until that worked. Don't add a `key` to `manifest.json` to fix the ID: it would change everyone's ID once and empty every installed copy.
+- Then PDFs opened "from their former location" and the reader threw `DataError … key path did not yield a value`. **The extension's slips**: a note's link to a file holds the old copy's extension ID; the files live in that old copy's storage; and `getLocalFile` returned the request itself when a file wasn't there, so the "not on this computer" message never showed. Changed: links open in the copy you're using (`shared/own-link.js`, saved notes untouched), a missing file comes from the account's copy or is asked for once by name, and keeps the id its notes use (`readers/find-file.js`).
 
 ---
 

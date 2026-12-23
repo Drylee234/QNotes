@@ -166,10 +166,10 @@ function renderNote(note, { compact = false, page = false } = {}) {
     a.className = "note-source";
     a.textContent = label;
     if (note.sourceUrl) {
-      a.href = note.sourceUrl;
+      a.href = lnOwnLink(note.sourceUrl);
       a.target = "_blank";
       a.rel = "noopener";
-      a.title = note.sourceUrl;
+      a.title = lnOwnLink(note.sourceUrl);
       a.addEventListener("click", (e) => e.stopPropagation());  // don't open the editor
     }
     meta.appendChild(a);
@@ -572,7 +572,7 @@ const LnReading = (() => {
     return m ? Number(m[1]) : null;
   }
   function docKey(n) {
-    const u = String(n.sourceUrl || "").replace(/#.*$/, "");
+    const u = String(lnOwnLink(n.sourceUrl) || "").replace(/#.*$/, "");
     return u || String(n.sourceTitle || "").replace(/,\s*p\.\s*\d+\s*$/, "");
   }
   function docName(n) {
@@ -650,7 +650,7 @@ const LnReading = (() => {
       const el = els.get(String(n.id));
       if (n.kind === "typed" || !(n.sourceUrl || n.sourceTitle)) return;
       const page = pageOf(n), key = docKey(n);
-      if (!docs.has(key)) docs.set(key, { name: docName(n), url: String(n.sourceUrl || "").replace(/#.*$/, ""), firstUrl: n.sourceUrl, pages: [] });
+      if (!docs.has(key)) docs.set(key, { name: docName(n), url: String(lnOwnLink(n.sourceUrl) || "").replace(/#.*$/, ""), firstUrl: lnOwnLink(n.sourceUrl), pages: [] });
       if (page) docs.get(key).pages.push(page);
       if (!el || el.querySelector(":scope > .note-page-tag")) return;
       const tag = document.createElement(n.sourceUrl ? "a" : "span");
@@ -658,7 +658,7 @@ const LnReading = (() => {
       tag.textContent = page ? `p. ${page}` : (docName(n).length > 22 ? docName(n).slice(0, 20) + "…" : docName(n));
       tag.title = [CATEGORY_LABELS[n.category] || n.category, docName(n) + (page ? `, p. ${page}` : ""), formatWhen(n.timestamp) + (n.edited ? " · edited" : "")].filter(Boolean).join(" · ");
       if (n.sourceUrl) {
-        tag.href = n.sourceUrl; tag.target = "_blank"; tag.rel = "noopener";
+        tag.href = lnOwnLink(n.sourceUrl); tag.target = "_blank"; tag.rel = "noopener";
         tag.addEventListener("click", (e) => e.stopPropagation());
       }
       tag.addEventListener("mousedown", (e) => e.stopPropagation());

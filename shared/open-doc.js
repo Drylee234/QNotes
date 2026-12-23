@@ -29,7 +29,7 @@ globalThis.LazyOpenDoc = (() => {
       req.onerror   = () => reject(req.error);
     });
     const all = await new Promise((r) => { const q = db.transaction("files").objectStore("files").getAll(); q.onsuccess = () => r(q.result || []); });
-    const id = all.find((f) => f.name === file.name && f.size === file.size)?.id ?? crypto.randomUUID();
+    const id = all.find((f) => (f.origName || f.name) === file.name && f.size === file.size)?.id ?? (await globalThis.LnFindFile?.idFor(kind, file)) ?? crypto.randomUUID();
     await new Promise((resolve, reject) => {
       const tx = db.transaction("files", "readwrite");
       tx.objectStore("files").put({ id, name: file.name, size: file.size, data: file, openedAt: Date.now() });
