@@ -1,5 +1,6 @@
 // Q-notes — Course + Topic Workflow Handlers
 
+import '../shared/read-log.js';   // globalThis.LnReadLog
 import {
   storageGet, storageSet, createCourse, createTopic,
   deleteCourse, deleteTopic, deleteHighlight
@@ -189,6 +190,7 @@ export async function handleRenameCourse({ courseName, newName }) {
   lazynotes.courses = renameKey(courses, courseName, name);
   const { activeCourse = null, lnDocs = {} } = await storageGet(["activeCourse", "lnDocs"]);
   Object.values(lnDocs).forEach((d) => { if (d?.course === courseName) d.course = name; });
+  await LnReadLog.change((log) => Object.values(log).forEach((d) => { if (d?.course === courseName) d.course = name; }));
   await storageSet({
     lazynotes,
     lnDocs,
@@ -216,6 +218,7 @@ export async function handleRenameTopic({ courseName, topicName, newName }) {
   lazynotes.courses[courseName].topics = renameKey(topics, topicName, name);
   const { activeCourse = null, activeTopic = null, lnDocs = {} } = await storageGet(["activeCourse", "activeTopic", "lnDocs"]);
   Object.values(lnDocs).forEach((d) => { if (d?.course === courseName && d?.topic === topicName) d.topic = name; });
+  await LnReadLog.change((log) => Object.values(log).forEach((d) => { if (d?.course === courseName && d?.topic === topicName) d.topic = name; }));
   const wasActive = activeCourse === courseName && activeTopic === topicName;
   await storageSet({ lazynotes, lnDocs, ...(wasActive ? { activeTopic: name } : {}) });
   await refreshCourseContextMenuItems();

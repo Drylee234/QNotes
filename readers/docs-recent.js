@@ -34,8 +34,9 @@ globalThis.LazyDocs = (() => {
   }
 
   // A document finished loading: { kind: "pdf" | "pptx" | "docx" | "epub", name, pages, page }
-  async function opened({ kind, name, pages, page }) {
+  async function opened({ kind, name, pages, page, pageEl }) {
     key = keyNow();
+    follow(key, { kind, name, pages }, page ?? 1, pageEl);
     const { lnDocs = {}, lnDocAutoSelect, activeCourse, activeTopic, lazynotes } =
       await chrome.storage.local.get(["lnDocs", "lnDocAutoSelect", "activeCourse", "activeTopic", "lazynotes"]);
     const prev = lnDocs[key];
@@ -275,8 +276,42 @@ globalThis.LazyDocs = (() => {
     });
   }
 
+  // ── What you've read (shared/read-log.js, for "Your stats") ──
+  // A page counts once it's been on screen for 5 seconds (added up; not while
+  // the tab is hidden): the page you're on, and any other that's half in view.
+  const COUNTS_AFTER = 5;
+  let reading = null;
+  function follow(doc, about, at, pageEl) {
+    keep();
+    reading = { doc, about, at, pageEl, secs: new Map(), fresh: [] };
+  }
+  function halfInView(el) {
+    const r = el?.getBoundingClientRect();
+    if (!r?.height) return false;
+    return Math.min(r.bottom, innerHeight) - Math.max(r.top, 0) >= Math.min(r.height, innerHeight) / 2;
+  }
+  setInterval(() => {
+    if (!reading || document.visibilityState !== "visible") return;
+    const { at, about, pageEl, secs, fresh } = reading;
+    const shown = [at];
+    if (pageEl) for (let n = Math.max(1, at - 1); n <= Math.min(about.pages, at + 8); n++) if (n !== at && halfInView(pageEl(n))) shown.push(n);
+    shown.forEach((n) => {
+      const s = (secs.get(n) || 0) + 1;
+      secs.set(n, s);
+      if (s === COUNTS_AFTER) fresh.push(n);
+    });
+    if (fresh.length) keep();
+  }, 1000);
+  function keep() {
+    if (!reading?.fresh.length) return;
+    const { doc, about } = reading, pages = reading.fresh.splice(0);
+    chrome.storage.local.get("lnDocs").then(({ lnDocs = {} }) =>
+      LnReadLog.addPages(doc, { ...about, course: lnDocs[doc]?.course ?? null, topic: lnDocs[doc]?.topic ?? null }, pages)).catch(() => {});
+  }
+
   function page(n) {
     if (!key) return;
+    if (reading) reading.at = n;
     clearTimeout(pageTimer);
     pageTimer = setTimeout(() => update((docs) => { if (docs[key]) docs[key].page = n; }), 800);
   }

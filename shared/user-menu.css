@@ -1,0 +1,83 @@
+/* Q-notes — the user menu (shared/user-menu.js): the corner button, its little
+   window, and the Stats and Sharing windows. Colours come from theme.css. */
+
+.um-btn { position: relative; flex: none; border: 0; border-radius: 999px; padding: 6px 13px; background: var(--accent); color: var(--on-accent); font: 600 12.5px/1.3 var(--font); white-space: nowrap; cursor: pointer; }
+.um-btn:hover { background: var(--accent-hover); }
+.um-btn.um-in { padding: 0; background: none; }
+.um-av { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--accent); color: var(--on-accent); font: 700 13px var(--font); }
+.um-btn.um-in:hover .um-av { background: var(--accent-hover); }
+.um-dot { position: absolute; right: -2px; bottom: -2px; box-sizing: content-box; width: 7px; height: 7px; border-radius: 50%; border: 2px solid var(--bg); background: var(--dim); }
+.um-dot[data-tone="ok"] { background: #16a34a; }
+.um-dot[data-tone="wait"] { background: #d97706; }
+.um-dot[data-tone="bad"] { background: var(--danger); }
+
+.um-pop { position: fixed; z-index: 1000; box-sizing: border-box; max-width: calc(100vw - 16px); overflow-y: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); color: var(--pri); box-shadow: 0 12px 32px rgba(0, 0, 0, .18); font: 13px/1.45 var(--font); }
+.um-pop *, .um-dialog * { box-sizing: border-box; }
+.um-pop [hidden], .um-dialog [hidden] { display: none !important; }
+.um-pop hr { height: 1px; margin: 5px 0; border: 0; background: var(--border); }
+.um-pop button, .um-dialog button { font: inherit; cursor: pointer; }
+.um-pop button:disabled, .um-dialog button:disabled { opacity: .55; cursor: default; }
+:is(.um-btn, .um-pop button, .um-dialog button, .um-pop input, .um-dialog input, .um-dialog select, .um-dialog summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.um-menu { width: 272px; padding: 6px; }
+.um-who { display: flex; align-items: center; gap: 10px; min-width: 0; margin-bottom: 6px; padding: 8px 8px 10px; border-bottom: 1px solid var(--border); }
+.um-who > span:last-child { min-width: 0; }
+.um-who b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
+.um-who small { display: block; color: var(--sec); font-size: 12px; }
+.um-nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; min-height: 62px; padding: 2px; }
+.um-nums div { padding: 7px 4px; border-radius: 8px; background: var(--surface); color: var(--sec); font-size: 11px; line-height: 1.3; text-align: center; }
+.um-nums b { display: block; color: var(--pri); font-size: 18px; }
+.um-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; width: 100%; padding: 8px; border: 0; border-radius: 7px; background: none; color: var(--pri); text-align: left; }
+.um-pop .um-item:hover { background: var(--hover); }
+.um-pop .um-link, .um-dialog .um-link { color: var(--accent); font-weight: 600; }
+.um-out { font-weight: 600; }
+.um-out small { flex-basis: 100%; color: var(--sec); font-size: 12px; font-weight: 400; }
+.um-new { padding: 1px 7px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 600; }
+
+.um-login { width: 300px; padding: 16px; }
+.um-login h3 { margin: 0 0 2px; font-size: 16px; }
+.um-login p { margin: 0 0 14px; color: var(--sec); font-size: 12.5px; }
+/* Google's own button look, as on the main page's card (notes/main-account.css). */
+.um-login .um-google { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; height: 40px; border: 1px solid #747775; border-radius: 20px; background: #fff; color: #1f1f1f; font: 500 14px/20px Roboto, "Segoe UI", Arial, sans-serif; }
+.um-login .um-google:hover { background: #f8f9fb; }
+:root[data-theme="dark"] .um-login .um-google { background: #131314; border-color: #8e918f; color: #e3e3e3; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .um-login .um-google { background: #131314; border-color: #8e918f; color: #e3e3e3; } }
+.um-or { margin: 10px 0; color: var(--dim); font-size: 12px; text-align: center; }
+:is(.um-login, .um-dialog) :is(input, select) { display: block; width: 100%; margin: 0 0 8px; padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--bg); color: var(--pri); font: inherit; }
+.um-pop .um-go, .um-dialog .um-go { width: 100%; padding: 9px; border: 0; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.um-go:hover:not(:disabled) { background: var(--accent-hover); }
+.um-status { margin-top: 8px; color: var(--sec); font-size: 12.5px; }
+.um-status:empty { display: none; }
+.um-foot { display: flex; justify-content: space-between; margin-top: 10px; }
+.um-pop :is(.um-foot button, .um-stats) { padding: 0; border: 0; background: none; color: var(--accent); font-size: 12.5px; font-weight: 600; }
+.um-login hr { margin: 12px 0 10px; }
+
+.um-dialog { width: min(480px, calc(100vw - 16px)); max-height: calc(100vh - 24px); margin: auto; padding: 18px 20px; overflow-y: auto; border: 1px solid var(--border); border-radius: 14px; background: var(--bg); color: var(--pri); box-shadow: 0 20px 60px rgba(0, 0, 0, .3); font: 13px/1.45 var(--font); }
+.um-dialog::backdrop { background: rgba(0, 0, 0, .35); }
+.um-head { display: flex; align-items: center; justify-content: space-between; }
+.um-head h2 { margin: 0; font-size: 18px; }
+.um-x { width: 28px; height: 28px; border: 0; border-radius: 8px; background: none; color: var(--dim); }
+.um-dialog .um-x { font-size: 18px; line-height: 1; }
+.um-x:hover { background: var(--hover); color: var(--pri); }
+.um-dialog p { margin: 0; color: var(--sec); }
+.um-dialog .um-sub { margin: 2px 0 14px; }
+.um-dialog h3 { margin: 16px 0 8px; font-size: 13px; }
+.um-big { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+.um-big div { padding: 10px 12px; border-radius: 10px; background: var(--surface); }
+.um-big b { display: block; font-size: 24px; line-height: 1.2; }
+.um-big small { display: block; color: var(--sec); font-size: 11.5px; }
+.um-course { display: grid; grid-template-columns: minmax(0, 110px) 1fr auto; align-items: center; gap: 10px; padding: 4px 0; }
+.um-course span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.um-course i { height: 7px; overflow: hidden; border-radius: 4px; background: var(--hover); }
+.um-course u { display: block; height: 100%; background: var(--accent); }
+.um-course small, .um-doc small { color: var(--sec); font-size: 12px; }
+.um-fold { margin-top: 12px; }
+.um-fold summary { margin-bottom: 6px; font-weight: 600; cursor: pointer; }
+.um-doc { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 9px; }
+.um-doc span { min-width: 0; }
+.um-doc b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.um-doc button { flex: none; padding: 2px 4px; border: 0; border-radius: 6px; background: none; }
+.um-dialog .um-note { margin-top: 10px; font-size: 12.5px; }
+.um-inbox .um-note { margin-top: 0; }
+.um-need button { padding: 0 6px; border: 0; background: none; }
+.um-dialog .um-made { margin: 6px 0 0; font: 11.5px ui-monospace, monospace; }

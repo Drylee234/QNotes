@@ -179,7 +179,7 @@ async function loadDeck(data, name) {
   globalThis.LazyDocText?.publish(slideEls.map((el) => el.innerText), name);
   await loadDeckNotes();
   goToSlide(slideFromHash(), false);
-  LazyDocs.opened({ kind: "pptx", name, pages: deck.slides.length, page: currentSlide });
+  LazyDocs.opened({ kind: "pptx", name, pages: deck.slides.length, page: currentSlide, pageEl: (n) => slideEls[n - 1] });
 }
 
 // ---------------------------------------------------------------------------

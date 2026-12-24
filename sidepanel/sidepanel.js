@@ -866,15 +866,8 @@ shareBtn.addEventListener("click", () => {
     const out = sharePop.querySelector(".share-out");
     const to = sharePop.querySelector(".share-to").value.trim();
     out.textContent = "Sharing… (a sleeping server can take a minute)";
-    const { lnSyncUrl, lnSyncKey } = await chrome.storage.local.get(["lnSyncUrl", "lnSyncKey"]);
-    const topic = t.course.topics[t.topicName];
     try {
-      const r = await fetch(`${lnSyncUrl.replace(/\/+$/, "")}/api/share`, {
-        method: "POST", headers: { Authorization: `Bearer ${lnSyncKey}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ course: t.courseName, topic: t.topicName, to, notes: { highlights: topic.highlights || {}, notes: topic.notes || {} } })
-      });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok || !j.ok) throw new Error(`${j.reason || `The server answered ${r.status}.`}${j.code ? ` [${j.code}]` : ""}`);
+      const j = await LnAccount.shareTopic({ course: t.courseName, topicName: t.topicName, topic: t.course.topics[t.topicName], to });
       let copied = false;
       try { await navigator.clipboard.writeText(j.url); copied = true; } catch (_) {}
       out.replaceChildren(document.createTextNode(`${to ? `Sent to ${to}. ` : ""}${copied ? "Link copied: " : "Link: "}`));
@@ -1396,7 +1389,7 @@ if (new URLSearchParams(location.search).has("window")) document.body.classList.
 // Sync needs you? Say so in one short line (bg_sync.js keeps lnSyncState).
 // Only for what you must fix yourself: logged out, or notes too big. Being
 // offline, a sleeping or failing server: it keeps retrying on its own, and the
-// online pill in the header shows it ("Waiting"), so no box for those.
+// dot on the user menu's button shows it, so no box for those.
 // ✕ hides it until the problem changes.
 // ---------------------------------------------------------------------------
 (function syncWarning() {
@@ -1419,6 +1412,7 @@ if (new URLSearchParams(location.search).has("window")) document.body.classList.
     box.hidden = false;
   }
   fix.addEventListener("click", () => {
+    if (/log in/i.test(fix.textContent)) { LnUserMenu.openLogin(); return; }
     const settings = document.getElementById("settings");
     settings.open = true;
     const sync = settings.querySelector(".set-sync:has(.set-account)");
@@ -1435,63 +1429,6 @@ if (new URLSearchParams(location.search).has("window")) document.body.classList.
 
 init();
 
-
-// ---------------------------------------------------------------------------
-// Online status (header): is this computer online, and are notes reaching
-// your server? Click it for Settings › Sync. Off: Settings (lnOnlineStatus).
-// ---------------------------------------------------------------------------
-(() => {
-  const btn = document.getElementById("online");
-  if (!btn) return;
-  const label = btn.querySelector(".online-label");
-  const ago = (ms) => {
-    const s = Math.round((Date.now() - ms) / 1000);
-    return s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : new Date(ms).toLocaleDateString();
-  };
-  async function show() {
-    const { lnSyncUrl, lnSyncKey, lnSyncUser, lnSyncState: st = {}, lnOnlineStatus } =
-      await chrome.storage.local.get(["lnSyncUrl", "lnSyncKey", "lnSyncUser", "lnSyncState", "lnOnlineStatus"]);
-    btn.hidden = lnOnlineStatus === false;
-    let tone, text, tip;
-    const who = lnSyncUser ? ` · logged in as ${lnSyncUser}` : "";
-    if (!navigator.onLine) {
-      tone = "off"; text = "Offline";
-      tip = "No internet. Your notes are saved on this computer and sync when you're back online. The AI's offline helpers still work.";
-    } else if (!lnSyncUrl || !lnSyncKey) {
-      tone = "local"; text = "Not syncing";
-      tip = "Your notes are only on this computer. Click to log in (Settings › Account & sync) and back them up, read them on your phone, and use the AI.";
-    } else if (st.stopped || /key|too big/i.test(st.lastError || "")) {
-      tone = "bad"; text = "Sync problem"; tip = `${st.lastError || "Sync stopped."} Click for Settings › Account & sync.`;
-    } else if (st.waking) {
-      tone = "wait"; text = "Waking server"; tip = "Your server was asleep (free plan). It takes about a minute to wake.";
-    } else if (st.pending) {
-      tone = "wait"; text = st.lastError ? "Waiting" : "Syncing";
-      tip = st.lastError ? `Can't reach your server yet: ${st.lastError}` : "Changes are on their way to your server.";
-    } else if (st.lastOkAt) {
-      tone = "ok"; text = "Online"; tip = `Synced ${ago(st.lastOkAt)}${who}.`;
-    } else {
-      tone = "wait"; text = "Online"; tip = `Not synced yet${who}.`;
-    }
-    btn.dataset.tone = tone;
-    label.textContent = text;
-    btn.title = tip;
-    btn.setAttribute("aria-label", `${text}: ${tip}`);
-  }
-  btn.addEventListener("click", () => setTimeout(() => {   // after the "click outside closes settings" handler
-    const settings = document.getElementById("settings");
-    if (!settings) return;
-    settings.open = true;
-    const sync = settings.querySelector(".set-sync:has(.set-account)");
-    if (sync) { sync.open = true; sync.scrollIntoView({ block: "nearest" }); }
-  }, 0));
-  chrome.storage.onChanged.addListener((c, a) => {
-    if (a === "local" && (c.lnSyncState || c.lnSyncUrl || c.lnSyncKey || c.lnSyncUser || c.lnOnlineStatus)) show();
-  });
-  addEventListener("online", show);
-  addEventListener("offline", show);
-  setInterval(show, 60000);   // "Synced 3 min ago" stays true
-  show();
-})();
 
 // Study follows the page you're on (see onAStudyPage): redraw when the tab or
 // its address changes, or the highlighter is switched.

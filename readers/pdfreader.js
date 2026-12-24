@@ -293,7 +293,7 @@ async function loadDocument(data, name) {
   goToPage(startAt, false);
   barOpened();
   loadChapters();
-  LazyDocs.opened({ kind: "pdf", name: title, pages: pdfDoc.numPages, page: currentPage });
+  LazyDocs.opened({ kind: "pdf", name: title, pages: pdfDoc.numPages, page: currentPage, pageEl: (n) => pages[n - 1]?.el });
   buildOutline();
   collectDocWords(pdfDoc, title);
 }
